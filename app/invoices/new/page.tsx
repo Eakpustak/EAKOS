@@ -10,6 +10,7 @@ import { Flash } from "@/lib/task-ui";
 import { todayStr } from "@/lib/tasks";
 import { Field, PageHeader } from "@/lib/ui";
 import { createRecord } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export default async function NewRecord({ searchParams }: { searchParams: P }) {
             <input id="dueDate" name="dueDate" type="date" defaultValue={v.dueDate ?? ""} />
           </Field>
         </div>
-        <div className="btn-row"><button type="submit">Add record</button><Link className="btn ghost" href="/invoices">Cancel</Link></div>
+        <div className="btn-row"><SubmitButton >Add record</SubmitButton><Link className="btn ghost" href="/invoices">Cancel</Link></div>
       </form>
     </Shell>
   );

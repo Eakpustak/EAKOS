@@ -12,6 +12,7 @@ import { fmtDateTime } from "@/lib/tasks";
 import { PageHeader, Person } from "@/lib/ui";
 import { setAssetStatus, updateAsset } from "../actions";
 import { AssetFields } from "../asset-form";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ export default async function AssetDetail({ params, searchParams }: { params: { 
           <form action={updateAsset} className="panel form-narrow">
             <input type="hidden" name="id" value={a.id} /><input type="hidden" name="version" value={String(a.updatedAt.getTime())} />
             <AssetFields v={shown} owners={owners} />
-            <div className="btn-row"><button type="submit">Save changes</button><Link className="btn ghost" href="/assets">Back</Link></div>
+            <div className="btn-row"><SubmitButton >Save changes</SubmitButton><Link className="btn ghost" href="/assets">Back</Link></div>
           </form>
           <form action={setAssetStatus} className="panel form-narrow" style={{ marginTop: "1rem" }}>
             <input type="hidden" name="id" value={a.id} /><input type="hidden" name="to" value={a.status === "ACTIVE" ? "RETIRED" : "ACTIVE"} />
@@ -42,7 +43,7 @@ export default async function AssetDetail({ params, searchParams }: { params: { 
             <p className="muted">{a.status === "ACTIVE" ? "Moves it to the Retired list. Nothing is deleted." : "Puts it back on the active list."}</p>
             <div className="btn-row">{a.status === "ACTIVE"
               ? <ConfirmSubmit danger label="Retire asset" title="Retire this asset?" message="It moves to the Retired list and can be reactivated later." confirmLabel="Retire" />
-              : <button type="submit">Reactivate asset</button>}</div>
+              : <SubmitButton >Reactivate asset</SubmitButton>}</div>
           </form>
         </>
       ) : (

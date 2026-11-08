@@ -10,6 +10,7 @@ import { Flash } from "@/lib/task-ui";
 import { todayStr } from "@/lib/tasks";
 import { PageHeader } from "@/lib/ui";
 import type { Prisma } from "@prisma/client";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -68,7 +69,7 @@ export default async function Invoices({ searchParams }: { searchParams: { view?
         <select id="kind" name="kind" defaultValue={kind ?? ""}>
           <option value="">All</option><option value="INVOICE">Invoices</option><option value="QUOTATION">Quotations</option>
         </select>
-        <button type="submit" className="quiet sm">Filter</button>
+        <SubmitButton  className="quiet sm">Filter</SubmitButton>
       </form>
       <RecordTable rows={rows} today={today} empty={view === "open" ? "No open invoices or quotations." : "Nothing matches this view."} />
       {pages > 1 && (

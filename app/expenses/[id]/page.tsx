@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime } from "@/lib/tasks";
 import { MAX_NOTE, MAX_PAYREF, availableExpenseActions, canViewExpense, formatMoney } from "@/lib/expenses";
 import { actOnExpense } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -69,7 +70,7 @@ export default async function ExpenseDetail({ params, searchParams }: { params: 
                     <input type="hidden" name="expenseId" value={x.id} /><input type="hidden" name="action" value="approve" />
                     <h3>Approve</h3>
                     <Field id="appr" label="Comment" hint="Optional."><textarea id="appr" name="text" rows={2} maxLength={MAX_NOTE} /></Field>
-                    <button type="submit">Approve expense</button>
+                    <SubmitButton >Approve expense</SubmitButton>
                   </form>
                 )}
                 {actions.includes("reject") && (
@@ -78,7 +79,7 @@ export default async function ExpenseDetail({ params, searchParams }: { params: 
                     <Field id="rej" label="Reject with a reason" required hint="The submitter is told why.">
                       <textarea id="rej" name="text" rows={3} maxLength={MAX_NOTE} required />
                     </Field>
-                    <button type="submit" className="quiet danger-text">Reject expense</button>
+                    <SubmitButton  className="quiet danger-text">Reject expense</SubmitButton>
                   </form>
                 )}
                 {actions.includes("pay") && (
@@ -87,7 +88,7 @@ export default async function ExpenseDetail({ params, searchParams }: { params: 
                     <h3>Record payment</h3>
                     <p className="muted">This only records that it was paid. It does not pay anything.</p>
                     <Field id="pay" label="Payment reference" hint="Optional, for example a transfer reference."><input id="pay" name="text" type="text" maxLength={MAX_PAYREF} /></Field>
-                    <button type="submit">Mark as paid</button>
+                    <SubmitButton >Mark as paid</SubmitButton>
                   </form>
                 )}
                 {actions.includes("cancel") && (
@@ -95,7 +96,7 @@ export default async function ExpenseDetail({ params, searchParams }: { params: 
                     <input type="hidden" name="expenseId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the expense. The history is kept.</p>
-                    <button type="submit" className="quiet danger-text">Cancel expense</button>
+                    <SubmitButton  className="quiet danger-text">Cancel expense</SubmitButton>
                   </form>
                 )}
               </div>

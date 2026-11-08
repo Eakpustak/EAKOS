@@ -13,6 +13,7 @@ import {
 } from "@/lib/handovers";
 import { canCreateFromHandover, canAccessProject } from "@/lib/projects";
 import { actOnHandover } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -138,7 +139,7 @@ export default async function HandoverDetail({
                     <input type="hidden" name="action" value="accept" />
                     <h3>Accept</h3>
                     <p className="muted">You become the accountable owner of this work.</p>
-                    <button type="submit">Accept handover</button>
+                    <SubmitButton >Accept handover</SubmitButton>
                   </form>
                 )}
                 {actions.includes("request_clarification") && (
@@ -148,7 +149,7 @@ export default async function HandoverDetail({
                     <Field id="clar-text" label="Ask for clarification" required>
                       <textarea id="clar-text" name="text" rows={3} maxLength={MAX_TEXT} required placeholder="What is unclear or missing?" />
                     </Field>
-                    <button type="submit" className="quiet">Request clarification</button>
+                    <SubmitButton  className="quiet">Request clarification</SubmitButton>
                   </form>
                 )}
                 {actions.includes("reject") && (
@@ -158,7 +159,7 @@ export default async function HandoverDetail({
                     <Field id="rej-text" label="Reject with a reason" required hint="Rejecting ends this handover. The sender is told why.">
                       <textarea id="rej-text" name="text" rows={3} maxLength={MAX_TEXT} required />
                     </Field>
-                    <button type="submit" className="quiet danger-text">Reject handover</button>
+                    <SubmitButton  className="quiet danger-text">Reject handover</SubmitButton>
                   </form>
                 )}
                 {actions.includes("respond") && (
@@ -168,7 +169,7 @@ export default async function HandoverDetail({
                     <Field id="resp-text" label="Answer the clarification request" required hint="Sending this asks the receiver to acknowledge again.">
                       <textarea id="resp-text" name="text" rows={4} maxLength={MAX_TEXT} required />
                     </Field>
-                    <button type="submit">Send answer</button>
+                    <SubmitButton >Send answer</SubmitButton>
                   </form>
                 )}
                 {actions.includes("complete") && (
@@ -178,7 +179,7 @@ export default async function HandoverDetail({
                     <Field id="done-text" label="Completion summary" required hint="What was delivered, with links or evidence where useful.">
                       <textarea id="done-text" name="text" rows={4} maxLength={MAX_TEXT} required />
                     </Field>
-                    <button type="submit">Mark complete</button>
+                    <SubmitButton >Mark complete</SubmitButton>
                   </form>
                 )}
                 {actions.includes("cancel") && (
@@ -187,7 +188,7 @@ export default async function HandoverDetail({
                     <input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the handover. The receiver is notified and the history is kept.</p>
-                    <button type="submit" className="quiet danger-text">Cancel handover</button>
+                    <SubmitButton  className="quiet danger-text">Cancel handover</SubmitButton>
                   </form>
                 )}
               </div>

@@ -12,6 +12,7 @@ import {
   ackCutoff, ackWindowHours, visibleHandoverWhere,
 } from "@/lib/handovers";
 import { todayStr } from "@/lib/tasks";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const PAGE = 25;
@@ -123,7 +124,7 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
         <div className="field check-field">
           <label className="check"><input type="checkbox" name="overdue" value="1" defaultChecked={dueOverdue} /> Overdue</label></div>
         <div className="btn-row">
-          <button type="submit">Apply</button>
+          <SubmitButton >Apply</SubmitButton>
           {filtered && <Link className="btn ghost" href={`/handovers?scope=${scope}`}>Clear</Link>}
         </div>
       </form>

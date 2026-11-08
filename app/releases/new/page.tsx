@@ -8,6 +8,7 @@ import { MAX_SUMMARY, MAX_VERSION, canCreateRelease } from "@/lib/releases";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { createRelease } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 type P = { error?: string; version?: string; assetId?: string; commitRef?: string; clientToken?: string };
@@ -32,7 +33,7 @@ export default async function NewRelease({ searchParams }: { searchParams: P }) 
           <Field id="changeUrl" label="Link to the change" hint="Optional. A GitHub pull request, release or issue."><input id="changeUrl" name="changeUrl" type="url" maxLength={500} /></Field>
           <div className="full"><Field id="summary" label="What changes?" required><textarea id="summary" name="summary" rows={4} maxLength={MAX_SUMMARY} required /></Field></div>
         </div>
-        <div className="btn-row"><button type="submit">Plan release</button><Link className="btn ghost" href="/releases">Cancel</Link></div>
+        <div className="btn-row"><SubmitButton >Plan release</SubmitButton><Link className="btn ghost" href="/releases">Cancel</Link></div>
       </form>
     </Shell>
   );

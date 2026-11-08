@@ -9,10 +9,11 @@ import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
 import {
-  audienceLabel, availableContentActions, canEditItem, canManageItem, canReadItem, safeHttpUrl, splitParagraphs,
+  HUB_UNAVAILABLE, audienceLabel, availableContentActions, canEditItem, canManageItem, canReadItem, safeHttpUrl, splitParagraphs,
   type ContentAction,
 } from "@/lib/hub";
 import { actOnContent } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,8 @@ export default async function ContentDetail({
     audienceDepartmentIds: c.audiences.map((a) => a.departmentId),
   };
   // Same response for "missing" and "forbidden" (including drafts) so IDs cannot be probed.
-  if (!c || !hubItem || !canReadItem(user, hubItem)) redirect("/hub");
+  // The message is generic on purpose, but it says SOMETHING: a silent bounce to the list looked like "the SOP will not open".
+  if (!c || !hubItem || !canReadItem(user, hubItem)) redirect(`/hub?error=${encodeURIComponent(HUB_UNAVAILABLE)}`);
 
   await db.notification.updateMany({ where: { userId: user.id, contentId: c.id, readAt: null }, data: { readAt: new Date() } });
 
@@ -126,9 +128,9 @@ export default async function ContentDetail({
                     <input type="hidden" name="contentId" value={c.id} />
                     <input type="hidden" name="action" value={a} />
                     <p className="muted">{ACTION_UI[a].note}</p>
-                    <button type="submit" className={`${ACTION_UI[a].quiet ? "quiet" : ""} ${ACTION_UI[a].danger ? "danger-text" : ""}`.trim() || undefined}>
+                    <SubmitButton className={`${ACTION_UI[a].quiet ? "quiet" : ""} ${ACTION_UI[a].danger ? "danger-text" : ""}`.trim() || undefined}>
                       {ACTION_UI[a].label}
-                    </button>
+                    </SubmitButton>
                   </form>
                 ))}
               </div>

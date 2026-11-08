@@ -6,6 +6,7 @@ import { loadSmtpConfig } from "@/lib/mail";
 import { Flash } from "@/lib/task-ui";
 import { MAX_NAME, MAX_PASSWORD_BYTES, MIN_PASSWORD } from "@/lib/account";
 import { changePassword, setEmailNotifications, updateProfile } from "./actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
             <Field id="displayName" label="Full name" required>
               <input id="displayName" name="displayName" defaultValue={user.displayName} maxLength={MAX_NAME} required autoComplete="name" />
             </Field>
-            <div className="btn-row"><button type="submit">Save name</button></div>
+            <div className="btn-row"><SubmitButton >Save name</SubmitButton></div>
           </form>
         </div>
       </section>
@@ -51,7 +52,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
                 <input type="checkbox" name="emailNotifications" defaultChecked={user.emailNotifications} />
                 <span>Email me when something is sent to me<span className="hint">Sent to {user.email}. Notifications always appear in the workspace too. An email is not an acknowledgement: open the item to respond.</span></span>
               </label>
-              <div className="btn-row"><button type="submit">Save preference</button></div>
+              <div className="btn-row"><SubmitButton >Save preference</SubmitButton></div>
             </form>
           ) : (
             <p className="hint" style={{ margin: 0 }}>Email is not set up for this workspace yet, so notifications appear in the workspace only. An administrator can turn email on.</p>
@@ -79,7 +80,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
                 <input id="confirmPassword" name="confirmPassword" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" />
               </Field>
             </div>
-            <div className="btn-row"><button type="submit">Change password</button></div>
+            <div className="btn-row"><SubmitButton >Change password</SubmitButton></div>
           </form>
         </div>
       </section>

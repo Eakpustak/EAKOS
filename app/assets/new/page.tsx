@@ -10,6 +10,7 @@ import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { createAsset } from "../actions";
 import { AssetFields } from "../asset-form";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 type P = { error?: string; name?: string; assetType?: string; environment?: string; ownerId?: string; clientToken?: string };
@@ -25,7 +26,7 @@ export default async function NewAsset({ searchParams }: { searchParams: P }) {
       <form action={createAsset} className="panel form-narrow">
         <input type="hidden" name="clientToken" value={searchParams.clientToken || randomUUID()} />
         <AssetFields v={searchParams} owners={owners} />
-        <div className="btn-row"><button type="submit">Add asset</button><Link className="btn ghost" href="/assets">Cancel</Link></div>
+        <div className="btn-row"><SubmitButton >Add asset</SubmitButton><Link className="btn ghost" href="/assets">Cancel</Link></div>
       </form>
     </Shell>
   );

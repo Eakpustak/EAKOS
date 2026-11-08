@@ -6,9 +6,10 @@ import { db } from "@/lib/db";
 import { LeaveStatusBadge } from "@/lib/leave-ui";
 import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
-import { holidaysInRange } from "@/lib/holidays";
+import { occurrencesInRange } from "@/lib/holiday-calendar";
 import { MAX_REASON, availableLeaveActions, canViewLeave, leaveDays } from "@/lib/leave";
 import { actOnLeave } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
   const actions = availableLeaveActions(user, l, todayStr());
   const mine = l.requesterId === user.id;
   const days = leaveDays(l.startDate, l.endDate);
-  const holidays = holidaysInRange(await db.holiday.findMany({ where: { date: { gte: l.startDate, lte: l.endDate } } }), l.startDate, l.endDate);
+  const holidays = occurrencesInRange(await db.holiday.findMany({ where: { OR: [{ date: { gte: l.startDate, lte: l.endDate } }, { recurring: true }] } }), l.startDate.toISOString().slice(0, 10), l.endDate.toISOString().slice(0, 10));
 
   return (
     <Shell>
@@ -60,7 +61,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                   <form action={actOnLeave} className="action-block">
                     <input type="hidden" name="leaveId" value={l.id} /><input type="hidden" name="action" value="approve" />
                     <h3>Approve</h3>
-                    <button type="submit">Approve leave</button>
+                    <SubmitButton >Approve leave</SubmitButton>
                   </form>
                 )}
                 {actions.includes("reject") && (
@@ -69,7 +70,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                     <Field id="rej" label="Reject with a reason" required hint="The requester is told why.">
                       <textarea id="rej" name="text" rows={3} maxLength={MAX_REASON} required />
                     </Field>
-                    <button type="submit" className="quiet danger-text">Reject leave</button>
+                    <SubmitButton  className="quiet danger-text">Reject leave</SubmitButton>
                   </form>
                 )}
                 {actions.includes("cancel") && (
@@ -77,7 +78,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                     <input type="hidden" name="leaveId" value={l.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the request. The history is kept.</p>
-                    <button type="submit" className="quiet danger-text">Cancel request</button>
+                    <SubmitButton  className="quiet danger-text">Cancel request</SubmitButton>
                   </form>
                 )}
               </div>
@@ -90,7 +91,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
               <dl className="props">
                 <div><dt>Person</dt><dd><Person name={l.requester.displayName} /></dd></div>
                 <div><dt>Type</dt><dd>{l.leaveType}</dd></div>
-                {holidays.length > 0 && <div><dt>Company holidays inside</dt><dd>{holidays.map((h) => `${fmtDate(h.date)} ${h.name}`).join(", ")}</dd></div>}
+                {holidays.length > 0 && <div><dt>Company holidays inside</dt><dd>{holidays.map((h) => `${fmtDate(new Date(`${h.date}T00:00:00.000Z`))} ${h.name}`).join(", ")}</dd></div>}
                 <div><dt>Approver</dt><dd>Head of {l.approverDepartment.name}</dd></div>
                 <div><dt>Requested</dt><dd className="num">{fmtDateTime(l.createdAt)}</dd></div>
                 {l.decidedAt && <div><dt>Decided</dt><dd className="num">{fmtDateTime(l.decidedAt)}{l.decidedBy ? ` by ${l.decidedBy.displayName}` : ""}</dd></div>}

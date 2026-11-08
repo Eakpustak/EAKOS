@@ -9,6 +9,7 @@ import { MAX_NOTE, MAX_PAYREF, availableRecordActions, canViewRecords, formatMon
 import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { actOnRecord } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -66,21 +67,21 @@ export default async function RecordDetail({ params, searchParams }: { params: {
                     <Field id="payref" label="Payment reference" required hint="For example a bank transfer or cheque number.">
                       <input id="payref" name="text" type="text" minLength={3} maxLength={MAX_PAYREF} required autoComplete="off" />
                     </Field>
-                    <button type="submit">Mark as paid</button>
+                    <SubmitButton >Mark as paid</SubmitButton>
                   </form>
                 )}
                 {actions.includes("accept") && (
                   <form action={actOnRecord} className="action-block">
                     <input type="hidden" name="recordId" value={x.id} /><input type="hidden" name="action" value="accept" />
                     <h3>Accept quotation</h3>
-                    <button type="submit">Accept</button>
+                    <SubmitButton >Accept</SubmitButton>
                   </form>
                 )}
                 {actions.includes("decline") && (
                   <form action={actOnRecord} className="action-block">
                     <input type="hidden" name="recordId" value={x.id} /><input type="hidden" name="action" value="decline" />
                     <Field id="dec" label="Decline with a reason" required><textarea id="dec" name="text" rows={2} maxLength={MAX_NOTE} required /></Field>
-                    <button type="submit" className="quiet danger-text">Decline quotation</button>
+                    <SubmitButton  className="quiet danger-text">Decline quotation</SubmitButton>
                   </form>
                 )}
                 {actions.includes("void") && (

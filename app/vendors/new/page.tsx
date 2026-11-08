@@ -8,6 +8,7 @@ import { PageHeader } from "@/lib/ui";
 import { canManageVendors } from "@/lib/vendors";
 import { createVendor } from "../actions";
 import { VendorFields } from "../vendor-form";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function NewVendor({ searchParams }: { searchParams: P }) {
       <form action={createVendor} className="panel form-narrow">
         <input type="hidden" name="clientToken" value={searchParams.clientToken || randomUUID()} />
         <VendorFields v={searchParams} />
-        <div className="btn-row"><button type="submit">Add vendor</button><Link className="btn ghost" href="/vendors">Cancel</Link></div>
+        <div className="btn-row"><SubmitButton >Add vendor</SubmitButton><Link className="btn ghost" href="/vendors">Cancel</Link></div>
       </form>
     </Shell>
   );

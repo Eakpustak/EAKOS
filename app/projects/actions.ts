@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { canAssignRole } from "@/lib/project-roles";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import {
   MAX_DESCRIPTION, MAX_NAME, canAccessProject, canCreateFromHandover, canManageProject, decideProjectStatus,
@@ -236,12 +237,15 @@ export async function addMember(formData: FormData) {
   const { user, project } = await loadManageable(id, { needOpen: true });
   const person = await activeDeptMember(String(formData.get("userId") ?? ""), project.departmentId);
   if (!person) back(path, "error", "Only active members of the delivering department can be added.");
+  // The role comes from the configured list and must be active; a posted id is never trusted.
+  const role = await db.projectRole.findUnique({ where: { id: String(formData.get("roleId") ?? "") }, select: { id: true, name: true, active: true } });
+  if (!canAssignRole(role)) back(path, "error", "Choose a project role from the list.");
   if (person!.id === project.ownerId || project.members.some((m) => m.userId === person!.id)) back(path, "ok", `${person!.displayName} is already on this project.`);
   try {
     await db.$transaction(async (tx) => {
-      await tx.projectMember.create({ data: { projectId: project.id, userId: person!.id } });
+      await tx.projectMember.create({ data: { projectId: project.id, userId: person!.id, roleId: role!.id } });
       await tx.notification.create({ data: { userId: person!.id, type: "project.member", title: "You were added to a project", projectId: project.id } });
-      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "project.member_add", resourceType: "project", resourceId: project.id, outcome: "success", metadata: { userId: person!.id } } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "project.member_add", resourceType: "project", resourceId: project.id, outcome: "success", metadata: { userId: person!.id, roleId: role!.id } } });
     });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") back(path, "ok", `${person!.displayName} is already on this project.`);
@@ -249,7 +253,31 @@ export async function addMember(formData: FormData) {
     back(path, "error", "The member could not be added. Nothing was changed.");
   }
   revalidatePath(path);
-  back(path, "ok", `${person!.displayName} added.`);
+  back(path, "ok", `${person!.displayName} added as ${role!.name}.`);
+}
+
+/** Change a member's role. Owner or department head only; the new role must be active; a no-op writes nothing. */
+export async function changeMemberRole(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const path = `/projects/${id}`;
+  const { user, project } = await loadManageable(id, { needOpen: true });
+  const uid = String(formData.get("userId") ?? "");
+  const role = await db.projectRole.findUnique({ where: { id: String(formData.get("roleId") ?? "") }, select: { id: true, name: true, active: true } });
+  if (!canAssignRole(role)) back(path, "error", "Choose a project role from the list.");
+  const current = await db.projectMember.findUnique({ where: { projectId_userId: { projectId: project.id, userId: uid } }, select: { id: true, roleId: true, user: { select: { displayName: true } } } });
+  if (!current) back(path, "error", "That person is not a member of this project.");
+  if (current!.roleId === role!.id) back(path, "ok", "No changes to save.");
+  try {
+    await db.$transaction([
+      db.projectMember.update({ where: { id: current!.id }, data: { roleId: role!.id } }),
+      db.auditEvent.create({ data: { actorUserId: user.id, action: "project.member_role", resourceType: "project", resourceId: project.id, outcome: "success", metadata: { userId: uid, from: current!.roleId, to: role!.id } } }),
+    ]);
+  } catch (e) {
+    console.error("changeMemberRole failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath(path);
+  back(path, "ok", `${current!.user.displayName} is now ${role!.name}.`);
 }
 
 export async function removeMember(formData: FormData) {

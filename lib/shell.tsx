@@ -7,7 +7,7 @@ import { isSalesMember } from "./leads";
 import { isHrHead } from "./leave";
 import { canViewPipelineSummary } from "./pipeline";
 import { canManageCases } from "./checklists";
-import { isDocHrHead } from "./documents";
+import { documentReadWhere, isDocHrHead } from "./documents";
 import { canViewVendors } from "./vendors";
 import { canViewRecords } from "./finance-records";
 import { attentionCount, canViewRenewals } from "./renewals";
@@ -27,7 +27,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
   // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
   const openIncidents = canViewAssets(user) ? await db.incident.count({ where: { status: { not: "RESOLVED" }, OR: [{ assigneeId: user.id }, ...(isTechHead(user) ? [{ assigneeId: null }] : [])] } }) : 0;
-  const ownDocs = await db.employeeDocument.count({ where: { subjectId: user.id } });
+  const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
   const departments = sortForDisplay(user.memberships);
@@ -54,7 +54,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="holidays" href="/holidays" label="Holidays" icon="holidays" />,
         <NavItem key="directory" href="/directory" label="Directory" icon="people" />,
         isHrHead(user) && <NavItem key="hr" href="/hr" label="HR overview" icon="hr" />,
-        (isDocHrHead(user) || ownDocs > 0) && <NavItem key="docs" href="/documents" label={isDocHrHead(user) ? "Employee documents" : "Your documents"} icon="documents" />,
+        (isDocHrHead(user) || ownDocs > 0) && <NavItem key="docs" href="/documents" label={isDocHrHead(user) ? "Employee documents" : "Documents"} icon="documents" />,
       ],
     },
     {
@@ -65,6 +65,9 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="service" href="/service-requests" label="Service requests" icon="service" count={assignedService} countLabel="assigned to you" />,
         canViewVendors(user) && <NavItem key="vendors" href="/vendors" label="Vendors" icon="vendors" />,
         canViewRecords(user) && <NavItem key="invoices" href="/invoices" label="Invoices & quotes" icon="invoices" />,
+        canViewRecords(user) && <NavItem key="quotations" href="/quotations" label="Sales quotations" icon="invoices" />,
+        canViewRecords(user) && <NavItem key="sales-invoices" href="/sales-invoices" label="Sales invoices" icon="invoices" />,
+        canViewRecords(user) && <NavItem key="clients" href="/clients" label="Clients" icon="people" />,
         canViewRenewals(user) && <NavItem key="renewals" href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />,
       ],
     },
@@ -89,6 +92,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       label: "Administration",
       items: user.systemRole === "ADMIN" ? [
         <NavItem key="people" href="/admin/users" label="Manage people" icon="admin" />,
+        <NavItem key="roles" href="/admin/project-roles" label="Project roles" icon="projects" />,
         <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
       ] : [],
     },

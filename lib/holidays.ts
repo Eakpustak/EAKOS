@@ -42,3 +42,22 @@ export function untilLabel(dateStr: string, todayStr: string): string {
   const n = Math.round((new Date(`${dateStr}T00:00:00Z`).getTime() - new Date(`${todayStr}T00:00:00Z`).getTime()) / 86_400_000);
   return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 ? `in ${n} days` : `${-n} day${n === -1 ? "" : "s"} ago`;
 }
+
+// ---- Type and recurrence (V2 3.1) ---------------------------------------------------------------------
+
+export const HOLIDAY_TYPES = ["PUBLIC", "COMPANY", "OPTIONAL"] as const;
+export type HolidayKind = (typeof HOLIDAY_TYPES)[number];
+export const HOLIDAY_TYPE_LABEL: Record<HolidayKind, string> = { PUBLIC: "Public holiday", COMPANY: "Company holiday", OPTIONAL: "Optional holiday" };
+
+export function isHolidayType(v: string): v is HolidayKind {
+  return (HOLIDAY_TYPES as readonly string[]).includes(v);
+}
+
+/** Boundary validation for add and edit. Returns a user-facing message, or null when valid. */
+export function validateHolidayInput(i: { name: string; date: string; type: string; recurring: boolean }): string | null {
+  const base = validateHoliday(i.name, i.date);
+  if (base) return base;
+  if (!isHolidayType(i.type)) return "Choose a holiday type.";
+  if (i.recurring && i.date.slice(5) === "02-29") return "A holiday on 29 February cannot repeat every year. Add it for the specific leap years instead.";
+  return null;
+}

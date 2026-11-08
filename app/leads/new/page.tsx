@@ -3,17 +3,17 @@ import Link from "next/link";
 import { Briefcase } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
-import { LEAD_SOURCES, SALES_SLUG, canCreateLead } from "@/lib/leads";
+import { LEAD_SOURCES, canCreateLead } from "@/lib/leads";
 import { createLead } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
 type P = {
   error?: string; organizationName?: string; contactName?: string; contactEmail?: string; contactPhone?: string;
-  source?: string; ownerId?: string; nextFollowUpAt?: string; clientToken?: string;
+  source?: string; nextFollowUpAt?: string; clientToken?: string;
 };
 
 export default async function NewLead({ searchParams }: { searchParams: P }) {
@@ -28,13 +28,9 @@ export default async function NewLead({ searchParams }: { searchParams: P }) {
     );
   }
   const v = searchParams;
-  const owners = await db.user.findMany({
-    where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } },
-    orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
-  });
   return (
     <Shell>
-      <PageHeader title="New lead" crumbs={crumbs} description="One named owner is accountable for every lead. Add a first follow-up date so it is never left without a next step." />
+      <PageHeader title="New lead" crumbs={crumbs} description={`You will be the owner of this lead (${user.displayName}). The Sales head can reassign it later. Add a first follow-up date so it is never left without a next step.`} />
       <Flash error={v.error} />
       <form action={createLead} className="panel form-narrow">
         <input type="hidden" name="clientToken" value={v.clientToken || randomUUID()} />
@@ -57,17 +53,12 @@ export default async function NewLead({ searchParams }: { searchParams: P }) {
           <Field id="contactPhone" label="Phone">
             <input id="contactPhone" name="contactPhone" type="tel" defaultValue={v.contactPhone ?? ""} maxLength={25} />
           </Field>
-          <Field id="ownerId" label="Owner" required hint="Accountable for follow-up. Must be in Sales & Marketing.">
-            <select id="ownerId" name="ownerId" defaultValue={v.ownerId || user.id} required>
-              {owners.map((o) => <option key={o.id} value={o.id}>{o.displayName}{o.id === user.id ? " (you)" : ""}</option>)}
-            </select>
-          </Field>
           <Field id="nextFollowUpAt" label="First follow-up">
             <input id="nextFollowUpAt" name="nextFollowUpAt" type="date" defaultValue={v.nextFollowUpAt ?? ""} />
           </Field>
         </div>
         <div className="btn-row">
-          <button type="submit">Create lead</button>
+          <SubmitButton >Create lead</SubmitButton>
           <Link className="btn ghost" href="/leads">Cancel</Link>
         </div>
         <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>

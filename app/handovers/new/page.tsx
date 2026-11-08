@@ -10,6 +10,7 @@ import { EmptyState, Field, PageHeader } from "@/lib/ui";
 import { Handshake } from "lucide-react";
 import { OPEN_STATUSES, canAccessTask, visibleTaskWhere } from "@/lib/tasks";
 import { createHandover } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -129,7 +130,7 @@ export default async function NewHandover({ searchParams }: { searchParams: P })
           </Field>
         </div>
         <div className="btn-row">
-          <button type="submit">Send handover</button>
+          <SubmitButton >Send handover</SubmitButton>
           <Link className="btn ghost" href="/handovers">Cancel</Link>
         </div>
         <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>

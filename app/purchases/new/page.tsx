@@ -8,6 +8,7 @@ import { todayStr } from "@/lib/tasks";
 import { CATEGORIES, MAX_JUSTIFICATION, MAX_QTY, MAX_TITLE, NEEDED_BY_MAX_DAYS } from "@/lib/purchases";
 import { CURRENCIES } from "@/lib/expenses";
 import { submitPurchase } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -55,7 +56,7 @@ export default async function NewPurchase({ searchParams }: { searchParams: P })
           </Field></div>
         </div>
         <div className="btn-row">
-          <button type="submit">Submit request</button>
+          <SubmitButton >Submit request</SubmitButton>
           <Link className="btn ghost" href="/purchases">Cancel</Link>
         </div>
       </form>

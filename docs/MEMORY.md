@@ -3,7 +3,7 @@
 
 > This file is the compact handoff note for future development sessions. Keep it factual, current and concise.
 
-- Last updated: 2026-11-26
+- Last updated: 2026-11-08 (latest section: 49, V2 Phase 4.2 quotations)
 - Status: Phase 3 (handovers) written and partially verified (see section 14); Phase 1 scaffolded, Phase 2 (tasks) written, UI redesigned per DESIGN.md, Phase 2 known gaps closed (admin silent failures, form-input preservation, creator-only edit); NOTHING build-verified against a real toolchain/database yet (see sections 10, 12, 13).
 - Current milestone: Phase 9 start (restore of documents, rollout doc, section 35) on top of Phase 8 slice 4 (technical SOPs via the hub, section 34, completes Phase 8 as written) on top of slice 3 (releases, section 33) on top of slice 2 (incidents, section 32) on top of slice 1 (technical assets, section 31) on top of Phase 7 slice 6 (renewals, section 30; completes Phase 7 as written) on top of slice 5 (invoice/quotation register, section 29) on top of slice 4 (service requests, section 28) on top of slice 3 (purchase requests, section 27) on top of slice 2 (vendor register, section 26) on top of slice 1 (expenses, section 25) on top of Phase 6 (complete as written; slice 5 restricted document register, section 24) on top of slice 4 (HR checklist widget, section 23) on top of slice 3 (onboarding/offboarding checklists, section 22) written on top of Phase 5 (complete as written, section 21), account settings (section 21) and Phase 6 slices 1-2 (sections 19-20). NOTHING has run against a live Prisma engine or database; build, apply migrations and click through before adding more.
 
@@ -773,3 +773,276 @@ Scope: SMTP email copies of in-app notifications; admin screens that put one per
 - NOT verified: `npm install`, `tsc`, `next build`, the Prisma migration, any page against a real database, or a send to a real SMTP provider. `experimental.instrumentationHook` is required by Next 14.2 and is set in `next.config.mjs`.
 
 **Next action:** on a machine with Docker: build, run the migration, sign in as admin, open Administration → Email and send a test, add a person to two departments, then fix whatever the first build reports.
+
+## 37. V2 start — Phase 1.2 slice 1: button-level loading and duplicate-submit prevention (2026-11-08)
+
+Scope: first slice of the V2 roadmap (`docs/PHASES.md`, "EAKOS V2", Phase 1 → 1.2). NOT in this slice: global page-progress bar, toast notifications, file-upload progress, dashboard revamp (1.3), and all of V2 Phases 2-10.
+
+**Added / changed**
+- `lib/submit-button.tsx`: `SubmitButton` (client) built on `useFormStatus`. While its form is submitting it is disabled, shows the `.spin` spinner, sets `aria-busy`, and may show a `pendingLabel`. The caller cannot override `type`.
+- All 98 submit buttons in 47 files (`app/**/page.tsx`, `lib/*.tsx`) now use it (mechanical conversion; one multi-line case in `app/hub/[id]/page.tsx` by hand).
+- `lib/confirm.tsx` rewritten: the confirm button shows pending state, Cancel and Escape are blocked while the action runs, and the dialog closes itself when the action ends without leaving the page (previously it could stay open over the refreshed page).
+- Left as they were (own pending state via `onSubmit`): `app/login/page.tsx`, `lib/hub-form.tsx`.
+- `tests/submit-button.test.ts` (+2): fails if a raw `<button type="submit">` or untyped `<button>` appears outside the allow-list, and source-checks `SubmitButton`. `npm test` total 242.
+
+**Finding:** `useFormStatus` is NOT in react-dom 18.3.1; it exists only inside Next's App Router React build. `tsc` passes (types include it) but the component cannot be rendered in bare Node, so it has no unit render test. Do not "fix" this by upgrading React without testing.
+
+**Verification (actual results)**
+- First run in this project where the whole thing was executed together: `npm ci`, `prisma generate --no-engine`, `tsc --noEmit` clean, `next build` succeeds (47 pages), `npm test` 242/242 (baseline before changes: 240/240, tsc clean, build OK).
+- Real Chromium against `next start` using a throwaway static probe page (deleted afterwards): button disabled + spinner + "Saving…" while pending; a second click during pending produced exactly ONE POST; button restored afterwards; confirm dialog button and Cancel disabled while pending, Escape ignored while pending, dialog closed on completion, one POST.
+- NOT verified: any real page or server action against a database (Prisma engines still unavailable here, so everything from sections 14-36 remains database-unverified); the 98 converted buttons were verified by type-check, build and the source-scan test, not clicked one by one.
+
+**Next action:** create the `v2` branch before merging this (V2 plan: V1 stays stable), run the DB click-throughs from sections 14-36 on a machine with Docker/Postgres, then V2 Phase 1.2 slice 2 (success/error toasts replacing `?ok=`/`?error=` banners, navigation progress bar), then 1.3 dashboard.
+
+## 38. V2 Phase 1.2 slice 2 — success toasts and navigation progress bar (2026-11-08)
+
+Scope: V2 roadmap Phase 1.2 ("success notifications", "global page loading indicators"). NOT in this slice: file-upload progress, table loading states beyond existing `loading.tsx` skeletons, dashboard revamp (1.3).
+
+**Added / changed**
+- `lib/toast.tsx` `SuccessToast` (client): shown for `?ok=`. Role `status`, close button, auto-hides after 6 s, and removes only the `ok` parameter from the URL (`history.replaceState`) so a refresh does not replay it and other parameters survive. `Flash` (`lib/task-ui.tsx`, used by 54 pages) now renders it for success.
+- DECISION: errors (`?error=`) stay as the inline `Alert` next to the form (persistent, `role=alert`, form values preserved in the query string). Only successes became toasts.
+- `lib/nav-progress.tsx` + `lib/nav-progress-logic.ts` (pure, unit tested): thin top bar mounted once in `app/layout.tsx`. Starts on clicks that begin an in-app navigation (internal link, different path or query; ignores modified clicks, new tab, download, hash-only, other origins, `mailto:`/`javascript:`), stops when path or query changes, on `popstate`, or after 15 s.
+- CSS: `.nav-progress`, `.toasts`, `.toast` (reduced-motion respected).
+- Tests: `tests/nav-progress.test.ts` (4). `npm test` total 246.
+
+**Lessons**
+- The click listener must use the CAPTURE phase: Next's `<Link>` calls `preventDefault()` before the event reaches `document`, so a bubbling listener that honours `defaultPrevented` never fires. (Found by browser test, not by unit test.)
+- A GET `<form>` is a full document load and Next streams the shell at once, so no progress bar can live across it; a first attempt to handle GET submits was removed as dead code. POST server-action forms are covered by `SubmitButton`.
+- Playwright `click()` waits for the navigation it causes; use `no_wait_after=True` when observing in-flight state.
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds (47 pages), `npm test` 246/246.
+- Real Chromium against `next start` with a throwaway probe page (deleted, middleware restored): toast text and `role=status`, `ok` removed from the URL while other params stayed, no toast after refresh, dismiss works, auto-hide at 6 s, `?error=` renders inline and produces no toast; progress bar idle, ON during a slow link navigation, OFF on arrival, OFF for Ctrl-click and for a POST action form; Back during a load clears it.
+- NOT verified: behaviour on real pages with a database (same limitation as sections 14-37); screen-reader announcement of the toast was not tested with an actual screen reader; the bar was not checked in dark mode or on a phone viewport.
+
+**Next action:** V2 Phase 1.3 dashboard revamp (role-aware widgets: employees, active projects, open leads, pending tasks, upcoming holidays, pending approvals, outstanding invoices, active incidents), keeping every widget behind the existing access rules; or first run the database click-throughs from sections 14-36.
+
+## 39. Fix: "My work" opened a different page (2026-11-08)
+
+Symptom: the home page (`/`, nav "My work") showed another module's page. In the uploaded snapshot `app/page.tsx` was a copy of the Vendors page and `app/page.tsx.broken-backup` a copy of Documents (it imported `./actions`, which does not exist beside `app/page.tsx`). This is the same defect MEMORY 12 and 14 describe as fixed, so the file was overwritten again outside this history.
+Fix: `app/page.tsx` rebuilt as the real dashboard: six tiles (open, overdue, due in 7 days, blocked, handovers awaiting your response, unread notifications) plus a "Next up" list of 5 tasks. Counts use `visibleTaskWhere` and the same filters as `/tasks`, so a tile and its list agree; each tile links to the filtered list.
+Tests: `tests/home-page.test.ts` (2): home must say "My work", must not import `./actions`, must not equal any other `app/*/page.tsx`, and its links must point to existing pages. `npm test` total 248.
+Verified: `tsc --noEmit` clean, `next build` OK, tests pass. NOT verified: the page against a database or in a browser (no DB here).
+Do NOT "fix" it by changing the import to `./documents/actions`: that only makes a Documents copy compile.
+
+## 40. V2 Phase 1.3 — dashboard revamp (2026-11-08)
+
+Scope: V2 roadmap 1.3. "My work" (`/`) keeps its six personal task/handover/notification tiles and gains role-aware sections. NOT in this slice: service availability (there is no monitoring to read; do not fake it), a company-wide activity feed, charts.
+
+**Added / changed**
+- `lib/dashboard.ts` (pure): `visibleWidgets(user)`, `approvalQueues(user)`, `leaveReviewWhere(user)`, `outstandingLabel`, `severeNote`. No new permissions: each widget is gated by the module's own helper (`isSalesMember`, `canViewRecords`, `canViewAssets`) and counted with the module's own `where` (`visibleProjectWhere`, `visibleLeadWhere`, `expenseWhere(..,"review"|"pay")`, `purchaseWhere(..,"review"|"order")`, the /leave "To decide" filter).
+- `app/page.tsx`: new sections "Waiting on your decision" (heads only; leave, expenses, purchases, plus "to pay" for the Finance head and "to order" for the Operations head), "Company" tiles (People and Active projects for everyone; Open leads for Sales; Outstanding invoices for Finance/Operations heads, per currency, never summed across currencies; Active incidents for Technology), "Upcoming holidays" (next 3) and "Recent activity" (the person's OWN last 5 notifications, generic titles, linked via `notificationPath`). A restricted widget is neither rendered nor queried.
+- `app/globals.css`: `.dash-cols` two-column layout, stacked under 52rem.
+- `tests/dashboard.test.ts` (14). `npm test` total 262.
+
+**Decisions**
+- "Recent activities" is the person's own notification feed, not an audit feed: audit events include other people's actions and have no per-viewer access rule yet.
+- "Pending tasks" is the existing Open tasks tile; "Pending approvals" is the decision list above.
+- People count = active users, same audience as the Directory page (every signed-in user).
+
+**Verification (actual results)**
+- `prisma generate --no-engine` types only (engine download blocked by the sandbox proxy, so a placeholder engine path was used for generation). `tsc --noEmit` clean, `next build` succeeds, `npm test` 262/262 (baseline before changes 248/248). Mutation check: showing incidents to everyone made 3 dashboard tests fail.
+- NOT verified: the page against a database or in a browser (no Postgres or Prisma engine here), so the queries (`groupBy`, `notification` select, `holiday` range) have only been type-checked. Same limitation as sections 14-39.
+
+**Housekeeping found, not changed:** the zip contains stray files at the repo root (`o docker compose ps`, `tore docker-compose.yml`, two `docker-compose.yml.*backup` files) and `app/page.tsx.broken-backup`. They look like shell typos and old copies; delete after checking.
+
+**Next action:** run the DB click-throughs from sections 14-36 on a machine with Docker, and open `/` as an ordinary member, a Sales intern, the Sales head, the Finance head and a Technology member to confirm each sees only their widgets. Then V2 Phase 2.1 (employee management) or 1.2's remaining file-upload progress.
+
+## 41. V2 Phase 2.1 slice 1 — employee directory and profiles (2026-11-08)
+
+Scope: searchable directory, profile page, designation and joining date. NOT in this slice: employee activity overview, per-person access management beyond the existing admin screens, role definitions, HR-head editing of profiles, bulk import.
+
+**Added / changed**
+- Schema: `User.designation` (optional, 1-80 chars, DB CHECK) and `User.joinedOn` (optional date); migration `20261202000000_employee_profile`.
+- `lib/employees.ts` (pure): `parseFilters`, `directoryWhere`, `canSeeInactive`, `canViewProfile`, `validateProfile`, `tenureLabel`.
+- `/directory`: search (name, email, designation, case-insensitive), department filter, status filter, joining date column, 25 per page. `/directory/[id]`: profile (designation, departments, joined + tenure, status).
+- `/admin/users/[id]`: Profile card; `updateProfile` action (admin only, no-op saves write nothing, audited as `user.profile` with before/after).
+
+**Decisions**
+- Audience unchanged: every signed-in user sees active people's name, email, designation, departments, joining date. Deactivated people are listed only for Administrators and the HR head; a status filter anyone else sends falls back to Active, and their profile URL redirects.
+- Only Administrators edit profiles for now (same screen as departments). Whether the HR head should is an open question.
+- Joining date may be up to 90 days ahead (people added before they start) and not before 1980-01-01.
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds, `npm test` 273/273 (262 before).
+- First real-database check in this project's recent sessions: Postgres 16 was available. All migrations applied in order with `ON_ERROR_STOP` and no error; the new columns and CHECK exist; an empty designation is rejected and a valid one accepted.
+- NOT verified: the pages and `updateProfile` against Prisma (engine download blocked), and in a browser. Search `contains/insensitive` and the `AND` filters are type-checked and unit-tested as plain objects only.
+
+**Next action:** click through as a member (search "sales", filter by department, `?status=ALL` must still show active only, open a deactivated person's URL: redirected), then as admin set a designation and joining date and confirm the audit row. Then Phase 2.2 (project ownership and member roles).
+
+## 42. V2 Phase 2.2 — project owners and member roles (2026-11-08)
+
+Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation, per-role permissions (a role is a label; access still comes from owner / member / department head), an "administrator may modify any project" override (RULES 2.7: the Administrator role alone grants nothing; owner and department head manage).
+
+**Root cause of the confusing labels:** `ProjectMember` had no role at all. The page printed a hard-coded "Member" for everyone and "Delivery owner" for the owner, so no real role could ever be shown.
+
+**Added / changed**
+- Models `ProjectRole` (name, unique `nameKey`, active, sortOrder) and `ProjectMember.roleId` (required, FK RESTRICT); migration `20261203000000_project_roles`. It seeds Project Manager, Developer, Designer, Tester, Reviewer, Stakeholder, Member and backfills every existing member to "Member".
+- `lib/project-roles.ts` (pure): `validateRoleName`, `roleNameKey`, `canAssignRole`, `peopleRows`, `OWNER_LABEL`.
+- Project page People list: owner first, always "Project owner" (it is `Project.ownerId`, never a member row); each member shows the role stored on their membership record; owner/head get a role selector per member and a role field when adding. New action `changeMemberRole` (owner or department head, project open, active role only, no-op writes nothing, audited `project.member_role`). `addMember` now requires an active role. Duplicates stay impossible (unique `[projectId, userId]`, plus the owner cannot be added).
+- `/admin/project-roles` (Administrators): add, rename, retire/restore. Roles are never deleted (FK blocks it and no delete action exists), so retired roles still display on existing members and show as "(retired)" in the selector. The name "Project owner" is reserved.
+- Nav: Administration → Project roles. `tests/project-roles.test.ts` (9). `npm test` total 282.
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds, `npm test` 282/282.
+- Real Postgres 16: all migrations up to 2.1 applied, a project with one member inserted, then the new migration applied: member became "Member", 7 roles seeded, a duplicate name key (`developer ` vs `Developer`) rejected, deleting an in-use role rejected by the FK.
+- NOT verified: the pages and actions through Prisma (engine download blocked) or in a browser.
+
+**Next action:** click through: owner adds a person as Developer, changes them to Reviewer (page shows Reviewer, audit row written); a plain member sees no selectors; admin retires Reviewer (existing member still shows it, add form no longer offers it); try a posted role id of a retired role (refused). Then Phase 2.3/2.4 (lead owner = creator, search and filters).
+
+## 43. V2 Phase 2.3 and 2.4 — lead owner = creator, lead search and filters (2026-11-08)
+
+**2.3 Lead ownership**
+- The creator is always the owner. The owner picker is gone from `/leads/new` (page says "You will be the owner"); `createLead` ignores any posted `ownerId` and uses `eligibleSalesUser(user.id)`. The audit event records `metadata.ownerId`; the timeline says "Lead created".
+- Reassignment is unchanged and already tracked: `reassignLead` (owner or Sales head, open leads only) writes a timeline `OWNER` entry, notifies the new and previous owner and audits `lead.reassign`.
+- DECISION (differs from the spec text): the spec says "Admins can reassign"; the code lets the lead's owner and the SALES HEAD reassign, because the Administrator role alone grants nothing over department data (RULES 2.7). Say if the Administrator should be able to as well.
+
+**2.4 Search and filters**
+- `lib/lead-search.ts` (pure): `parseLeadFilters`, `leadFilterWhere`, `searchWhere`, `dayStartUtc`, `isFiltered`. The page always ANDs `visibleLeadWhere(user)` first, so no filter widens access.
+- Search: company, contact name, email (case-insensitive contains) and phone (digits only: `+91 98765-43210` is found by `9876543210`). Filters: stage (existing tabs), assigned employee, source, created-from/to (inclusive, in the company timezone `APP_TZ`), follow-up state. Choosing an assigned employee replaces the "My leads" scope.
+- Schema: `Lead.contactPhoneDigits` (set at creation) and indexes on `createdAt`, `source`; migration `20261204000000_lead_search` backfills existing rows.
+
+**Known gap:** a lead's contact details cannot be edited after creation yet, so `contactPhoneDigits` is only written by `createLead`. When lead editing is added it must update that column too (a test pins that createLead sets it).
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds, `npm test` 292/292 (282 before).
+- Real Postgres 16: migrations up to 2.2 applied, three leads inserted (formatted phone, no phone, "n/a"), new migration applied: digits backfilled as `919876543210`, empty and non-numeric left NULL.
+- NOT verified: the list page and `createLead` through Prisma (engine blocked) or in a browser; `contains/insensitive` and date-range filters are type-checked and unit-tested as plain objects.
+
+**Next action:** click through: Sales intern creates a lead (owner shown as them, no picker; a forged POST with another ownerId still makes them owner); search by phone with a different format, by email fragment, by company; Sales head filters by employee and date range. Then V2 Phase 3 (holidays, HR, employee documents).
+
+## 44. Fix: "My work" was a Documents copy again + V2 Phase 3.1 — holiday calendar (2026-11-08)
+
+**Regression found first.** In this upload `app/page.tsx` was again a byte copy of another module's page (Documents; it imported `./actions`, which does not exist beside it, so `next build` would have failed), and `app/page.tsx.broken-backup` was a stale copy. This is the third time (MEMORY 12, 14/39). `app/page.tsx` was rebuilt from `lib/dashboard.ts` exactly as section 40 describes (six personal tiles, Next up, Waiting on your decision, Company tiles, Upcoming holidays, Recent activity) and the backup file was deleted. `tests/home-page.test.ts` and the source guards in `tests/dashboard.test.ts` pass against it. The overwrite happens outside this history: check `git diff` on `app/page.tsx` before every merge.
+
+**3.1 Holiday management (PHASES V2 3.1)**
+- Schema: `Holiday.type` (`HolidayType`: PUBLIC / COMPANY / OPTIONAL, default COMPANY) and `Holiday.recurring`; migration `20261205000000_holiday_types` (existing rows become COMPANY, not recurring; DB CHECK refuses a recurring 29 Feb).
+- `lib/holiday-calendar.ts` (pure): `occurrencesForYear`, `filterOccurrences`, `upcomingOccurrences`, `occurrencesInRange`, `monthGrid` (Monday first), `shiftMonth`, `parseCalendarParams`, `calendarHref`. Month view, year view, dashboard, HR overview, leave form and leave detail all expand the SAME rows through these.
+- `/holidays`: Month (grid on wide screens, list below, grid hidden under 40rem) and Year (12 month panels) modes replace the year toggle; month/year navigation, Today, name search and type filter that carry across both views. HR head sees Add (date, name, type, "repeat every year") and Edit on each row.
+- `/holidays/[id]` (HR head only, redirects others): edit date/name/type/recurrence, and Remove behind the confirm dialog (says a recurring holiday disappears from every year). Actions `addHoliday`, `updateHoliday`, `removeHoliday` each check `canManageHolidays` first, return to a URL built from validated parameters (never a client URL), and write audit events `holiday.add|update|remove` (update stores before/after).
+
+**Decisions**
+- Recurring = same month and day in every LATER year, never earlier. A stored row on the same date in a later year overrides the repeat for that year only; that is how "configure holidays for specific years" works (documented in the add form).
+- 29 Feb cannot recur (the message tells HR to add each leap year).
+- Editing or removing a repeated occurrence edits/removes the stored row it repeats (the list says "Repeats every year from <year>").
+- Still informational: holidays do not change leave day counts.
+- Removal is a hard delete with an audit event (as before); no archive state was added.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 309 pass, 0 fail (292 before; +17 in `tests/holiday-calendar.test.ts`). Mutation check: letting repeats leak into the same/earlier year made 2 tests fail; restored.
+- All touched files parse with the TypeScript compiler (syntax only).
+- NOT verified: `tsc --noEmit` and `next build` (this sandbox has no `node_modules`, so React/Next/Prisma types are missing and tsc output is only module-not-found noise, also present in untouched files); the migration against Postgres (no `psql` here); any page or action against a database; the calendar in a browser (grid, dark mode, 390 px). The dashboard queries (`groupBy`, `notification`, `holiday` OR filter) are type-unchecked here.
+
+**Not done in 3.1:** dashboard "upcoming holidays" is built, but nothing else from Phase 3 (3.2 employee document library redesign, 3.3 document visibility Private / Employee / Organization) is started.
+
+**Next action:** on a machine with Docker: `npm ci`, `npx prisma migrate deploy`, `tsc --noEmit`, `next build`, then as the HR head add a recurring holiday, view it in a later year, override it for one year, edit and remove; as a member confirm there is no Edit/Add and `/holidays/<id>` redirects. Then V2 Phase 3.2/3.3 (employee documents and visibility).
+
+## 45. V2 Phase 3.2 + 3.3 — employee document library and visibility (2026-11-08)
+
+**Added / changed**
+- Schema: `EmployeeDocument.visibility` (`DocumentVisibility`: PRIVATE / EMPLOYEE / ORGANIZATION, DB default EMPLOYEE) and `expiresOn` (optional date), indexes on both; migration `20261206000000_document_visibility` (existing documents become EMPLOYEE, which is exactly who could read them before).
+- `lib/documents.ts` (pure): `canReadDocument(user, {subjectId, visibility})` (signature changed from a bare subject id), `documentReadWhere` (Prisma twin), `documentStatus` (derived, never stored), `validateDocMeta`, `parseDocFilters`, `documentFilterWhere`, `inlineHeader`.
+- `/documents`: searchable library (file name, note, person), category and status filters, HR-only visibility and person filters, 25 per page, columns for person, category, status, visibility, size, added. `/documents/[id]`: metadata (category, visibility, status, file type and size, uploaded date and by, note), Download, Preview, and for the HR head an edit form (category, expiry, note, visibility) and Remove.
+- Upload form: expiry date and a required visibility choice (Employee preselected). New action `updateDocument`; `uploadDocument` stores both fields.
+- `/api/documents/[id]?inline=1` serves a preview (inline disposition, audited as `document.preview`); without it, behaviour is unchanged (attachment, audited `document.download`).
+- Sidebar: "Documents" for non-HR (count uses `documentReadWhere`), "Employee documents" for the HR head.
+
+**Decisions (NOT confirmed by stakeholders)**
+- Private = HR head only, even the employee it is about cannot open it. "Authorized administrators" is read as the HR head because the Administrator role alone grants nothing (RULES 2.7).
+- Employee = HR head + the employee it is about (the previous behaviour).
+- Organization = every signed-in active employee. This is the widest setting; the form says so. Whether it should be narrower (for example department heads only) is an open question.
+- Management of documents is unchanged: HR head only, never about themselves. The file cannot be replaced; add a new one and remove the old.
+- Status is derived: valid through the expiry date itself, "expires soon" = today to 30 days ahead, otherwise valid; no expiry date = "No expiry". There is no reminder or notification for expiring documents yet.
+- Categories are the existing five kinds; no new categories were added.
+- A missing document and a forbidden one both show not-found (page) or 404 (route). Filters are ANDed after the read filter, and HR-only filters are dropped from the URL for everyone else.
+- Audit: `document.update` records which fields changed and before/after for category, visibility and expiry, never the note text; visibility and "has expiry" are added to `document.upload`.
+- PDF preview opens in a new tab: Caddy sends `X-Frame-Options: DENY`, so no iframe, and the PDF response drops `sandbox` from its CSP (a sandboxed response cannot use the browser's PDF viewer) but keeps `default-src 'none'`, `nosniff` and the exact mime type. Images preview inline through an `<img>` tag.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 315 pass, 0 fail (309 before; documents tests 8 to 14). Two mutations (EMPLOYEE readable by anyone; PRIVATE readable by the subject) each fail the read test. All touched files parse (syntax only).
+- NOT verified: `tsc`, `next build`, the migration, any page or action against a database, uploads, previews or downloads in a browser, and above all that Chrome shows the PDF preview under the new CSP. This sandbox has no `node_modules`, Postgres or browser session against the app. As before, none of the earlier document risks (multipart body size, volume ownership, redirect inside the route handler) are re-checked.
+
+**Not done in 3.2/3.3:** expiry reminders, replacing a file, version history, a library view for the HR head's own records, per-category permissions, document restore in `restore.sh`.
+
+**Next action:** with Docker: build, apply the migration, then as HR head add a PDF and a PNG with each visibility; as the employee confirm Employee and Organization open and Private is 404 (and an audit `denied`); as another employee confirm only Organization opens; check the PDF preview tab renders; filter by status and search by name. Then the next V2 phase (see PHASES).
+
+
+## 46. Fix: dashboard overwritten again + V2 Phase 3.4 — Technical SOP opening (2026-11-08)
+
+**Regression (4th time).** `app/page.tsx` in `EAKOS-dev.zip` was again a byte copy of `app/documents/page.tsx`. Rebuilt as the My work dashboard from `lib/dashboard.ts` per section 40 (six personal tiles, Waiting on your decision, Company tiles, Next up, Upcoming holidays, Recent activity); restricted queries sit behind `has(...)`. `app/page.tsx.broken-backup` deleted. Check `app/page.tsx` before every merge. The overwrite happens outside this history.
+
+**3.4 findings.** Technical SOPs are hub items (type POLICY, audience Technology) holding plain text; there are NO files, so storage paths, MIME types, preview and download do not apply. Links checked: hub list -> `/hub/<id>`, nav -> `/hub?type=POLICY&dept=technology`, notification -> `/hub/<id>` (contentId). Defect fixed: `/hub/[id]` redirected to `/hub` with no message when the item was missing, unpublished, archived or for another department, which looks like "the SOP will not open". It now redirects to `/hub?error=` with `HUB_UNAVAILABLE` (same text for missing and forbidden). Test added in `tests/sops.test.ts`.
+
+**Verified:** `tsx --test tests/*.test.ts` 316/316. NOT verified: `tsc`, `next build` (no node_modules here), any DB or browser. Not changed: the nav item is never marked active (path compare ignores the query); stray root files `o docker compose ps`, `tore docker-compose.yml`, `docker-compose.yml.*backup`.
+
+**Next action:** build and click through as a Technology member and a Sales member (above), then V2 Phase 4 (finance invoices and quotations).
+
+## 47. V2 Phase 4.1 slice 1 — clients and draft sales invoices (2026-11-08, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES 4.1 minus PDF/print. Invoices WE send, as a NEW module beside the vendor register (`/invoices` is invoices we RECEIVE and is untouched; the user left this choice to me). Not in this slice: PDF, download/print, quotations (4.2), templates (4.3), client notification, tax-inclusive pricing, credit notes.
+
+**Added**
+- Schema + migration `20261207000000_sales_invoices`: `Client`, `SalesInvoice`, `SalesInvoiceLine`, `SalesInvoiceEvent`, `DocCounter`; enums `ClientStatus`, `SalesInvoiceStatus` (DRAFT, SENT, PARTIALLY_PAID, PAID, CANCELLED; Overdue is derived). DB CHECKs: paid <= total, total > 0, due >= issue, discount/tax 0..10000 bps, line qty and price > 0. Money = integer minor units, quantity = thousandths, rates = basis points.
+- `lib/sales-invoices.ts` (pure): `computeTotals`, `parseQuantity`, `parsePercent`, `validateInvoice`, `displayStatus`, `availableInvoiceActions`, `decideInvoice`, numbering (`INV-<year>-0001` from `DocCounter`, one row per year). `lib/clients.ts`: `validateClient`.
+- Pages: `/clients` (list + add + deactivate), `/sales-invoices` (view tabs, paging), `/sales-invoices/new`, `/sales-invoices/[id]` (lines, totals, history, send / record payment / cancel), `/sales-invoices/[id]/edit` (drafts only). Nav items "Sales invoices" and "Clients".
+- Actions (`app/sales-invoices/actions.ts`): every one starts with `requireManager()`; writes are guarded on status (and on `paidMinor` for payments) inside a transaction; idempotency by `clientToken`; audit `client.create|status`, `sales-invoice.create|edit|send|pay|cancel` (amounts, never notes text).
+- Also this session: `app/page.tsx` rebuilt (4th overwrite, section 46).
+
+**Decisions (NOT confirmed)**
+- Manage = Finance head; read = Finance + Operations heads (same as vendor register). Admin role grants nothing.
+- Maths: line net = qty x price; the invoice discount % applies to every line; tax % is per line, on the discounted amount; each step rounds half up PER LINE and totals are the sum of lines. 100% discount (zero total) is refused. Limits: 10 lines, line <= 1,000,000.00, total <= 10,000,000.00, due within 365 days of issue, qty <= 10000.
+- Only a DRAFT is editable; a sent invoice with no payment can be cancelled with a reason; a part-paid one cannot be cancelled. Payments need an amount (<= outstanding) and a reference; no payment deletion or refund yet.
+- The form has 10 fixed line slots (no client script); a rejected save returns every typed value in the query string.
+- Number is assigned at draft creation, so a cancelled draft leaves a gap.
+
+**Verification (actual):** `tsx --test tests/*.test.ts` 330/330 (315 before; `tests/sales-invoices.test.ts` 15 incl. source guards). NOT verified: `prisma validate`/`generate` (the new schema text has never been parsed by Prisma), the migration on Postgres, `tsc` proper, `next build`, any page or action against a DB or browser. Raw `tsc` here only reports missing-module noise, identical in untouched files.
+
+**Risks to check first:** Prisma accepts the new back-relations on `User`; `docCounter.upsert` with `increment`; `status: i.status as "DRAFT"` typing in `actOnInvoice`; a `required` input beside `ConfirmSubmit` in the cancel form; Finance head sees a form with 10 rows on a phone.
+
+**Next action:** build, apply the migration, as the Finance head add a client, create a draft with 2 lines + 10% discount + 18% tax, edit it, mark sent, record a part then full payment, try to overpay, cancel a second invoice; as the Operations head confirm read-only; as Sales head confirm redirect. Then slice 2: PDF + print, then quotations (4.2).
+
+## 48. V2 Phase 4.1 slice 2 — print / save as PDF for sales invoices (2026-11-08, WRITTEN, NOT BUILT)
+
+- `/sales-invoices/[id]/print`: standalone A4 page (no app shell), same readers as the invoice (`canViewSales`), audit `sales-invoice.print` on every open, same maths as the detail page (`computeTotals`). DRAFT and CANCELLED carry a visible mark. Company name from `COMPANY_NAME` (default "EAK PUSTAK"; added to `.env.example`). "Print or save as PDF" button (`lib/print-button.tsx`) calls `window.print()`; print CSS in `app/globals.css` hides the buttons.
+- DECISION: no PDF library. A real server-side PDF needs a new dependency (and lockfile change) that could not be installed here; the browser's Save as PDF gives a PDF from the same page. Consequence: no file is generated or stored by the server, and the layout is the browser's. A true PDF route (e.g. pdf-lib) is a later option; the company logo, colours, header/footer, payment details and terms wait for 4.3 templates.
+- Also: `scripts/check-home.mjs` runs before `next build` (section 46 guard).
+- Verified: `npm test` 331/331. NOT verified: the page in a browser, print preview, A4 pagination of long invoices, `next build`.
+- **Next action:** build, open an invoice, Print / PDF, check preview on A4 and in Chrome and Firefox; a 10-line invoice must not clip. Then 4.2 quotations (reuse `computeTotals`, `Client`, `DocCounter` key `QUO-<year>`; conversion to invoice creates a DRAFT).
+
+## 49. V2 Phase 4.2 — sales quotations (2026-11-08, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES 4.2 (create, edit, line items, pricing, terms and conditions, expiry, print/PDF, convert accepted to invoice, track status). Not in this slice: a server-side PDF (same decision as section 48: browser "Save as PDF" from `/quotations/[id]/print`), templates (4.3), emailing a quotation to the client, editing a sent quotation, withdrawing a quotation.
+
+**Checked first:** `app/page.tsx` is the real dashboard in this upload (not a copy of another page); a stale `app/page.tsx.broken-backup` is back in the zip (not compiled, left alone; delete it).
+
+**Added / changed**
+- Schema + migration `20261208000000_quotations`: `Quotation`, `QuotationLine`, `QuotationEvent`, enum `QuotationStatus` (DRAFT, SENT, ACCEPTED, REJECTED, CONVERTED; Expired is derived), `SalesInvoice.quotationId` (nullable, UNIQUE, FK SET NULL, so one invoice per quotation). DB CHECKs: total > 0, amounts >= 0, discount 0..10000 bps, validUntil >= issueDate, `sentAt` set exactly when status <> DRAFT, `decidedAt` set exactly when ACCEPTED/REJECTED/CONVERTED, line values positive.
+- `lib/quotations.ts` (pure): `validateQuotation`, `displayQuoteStatus`, `availableQuoteActions`, `decideQuotation`, `validateConversion`, `canConvert`, numbering `QUO-<year>-0001` from `DocCounter` key `QUO-<year>`.
+- REFACTOR in `lib/sales-invoices.ts`: the line-item loop of `validateInvoice` moved to an exported `validateLines(rows, currency, discountBps, noun)`; `validateInvoice` calls it (messages unchanged for invoices). `lib/sales-invoice-ui.tsx`: the line grid became the shared `LineFields`. So invoices and quotations cannot drift apart on money rules.
+- `app/quotations/actions.ts`: `saveQuotation`, `actOnQuotation` (send / accept / reject), `convertQuotation`. Pages `/quotations` (tabs: All, Drafts, Awaiting reply, Accepted, Rejected, Expired, Converted), `/new`, `/[id]`, `/[id]/edit`, `/[id]/print`. Nav item "Sales quotations". Invoice detail shows "From quotation <number>".
+- Tests: `tests/quotations.test.ts` (17). `npm test` total 348.
+
+**Decisions (NOT confirmed by stakeholders)**
+- Same people as sales invoices: Finance head manages, Finance + Operations heads read; Admin role and everyone else get nothing. A refused write is audited as `quotation.write` / `denied`.
+- Flow: DRAFT -> SENT -> ACCEPTED | REJECTED; ACCEPTED -> CONVERTED. Only a DRAFT is edited. Rejecting needs a reason (3+ chars); accepting takes an optional note. Writes are status-guarded (`updateMany where status = what was read`); a stale click changes nothing.
+- Expired = SENT and past `validUntil` (valid through that day). An expired quotation can be neither accepted nor rejected; issue a new one. Acceptance is not time-limited: a quotation accepted in time converts later.
+- Conversion creates a DRAFT sales invoice (same client, currency, discount, lines; issue date = today in `APP_TZ`; due date chosen on the convert form, default today + 30, between today and +365 days). The Finance head then reviews and sends it. It is one transaction: guard ACCEPTED -> CONVERTED, take the next `INV-` number, create invoice, lines and both histories, audit `quotation.convert`. The unique `quotationId` is the second lock against a double conversion. The invoice total is recomputed from the stored lines and compared with the quotation's stored total; if they differ the conversion is refused. Conversion needs an ACTIVE client.
+- Terms and conditions (plain text, 2000 chars) are shown on the quotation and its print view and are NOT copied to the invoice (invoices have no terms field yet). Internal notes are never printed and never copied to the invoice.
+- Money maths is the invoice maths (`computeTotals`, round half up per line); validity window at most 365 days; same line/total limits.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 348/348 pass (331 baseline + 17). Mutation checks, each made at least one test fail: Operations head may manage; expired quotation still actionable; convert offered on SENT; reject without a reason; inactive client convertible; expiry off by one; valid-until before issue allowed; convert guard dropped; internal notes copied to the invoice; a write action without the manager check. (One first attempt at "convert from SENT" was an equivalent mutation, a duplicate `case` label, and was redone properly.)
+- Migration CHECK logic exercised on real rows in SQLite (enum replaced by TEXT, since there is no PostgreSQL here): 11 allowed/refused cases behave as specified. Columns and nullability of all three models cross-checked against the SQL by script: match.
+- `tsc --noEmit` on the whole project was run, but this sandbox has no registry access (the `npm ci` stopped half way: no `@types/node`, no Prisma client, JSX types unresolved), so the output is 7,500 lines of environment noise. The new files produce the same error classes in the same proportions as the existing `sales-invoices` files and no others (missing JSX types, untyped Prisma callbacks, missing node types, the same `back()` `TS2534`). `lib/quotations.ts` itself type-checks clean in isolation under `--strict`. Prisma field and model names were checked by hand against the schema.
+- NOT run: `prisma generate` / `validate` (the new schema text has never been parsed by Prisma), the migration on PostgreSQL, `next build`, any page or action against a database or browser, print preview.
+
+**Risks to check first with a toolchain**
+- Prisma accepts the one-to-one relation `Quotation.invoice` / `SalesInvoice.quotation` (named relation `QuotationInvoice`) and the new back-relations on `User` and `Client`.
+- `isUnique(e, "quotationId")` relies on `meta.target` containing the column name for the UNIQUE index on `SalesInvoice`.
+- `data: { status, ...(send ? { sentAt } : { decidedAt }) }` typing in `actOnQuotation`; `status: cur.status` in the guard.
+- The convert form's `min={today}` date input and the reject form's `required` input on mobile.
+
+**Not done / gaps:** server-side PDF; template customisation (4.3); emailing; a "withdrawn" status; copying terms onto the invoice; per-client quotation history on `/clients`; dashboard widget for open quotations; DB-backed authorization tests.
+
+**Next action:** on a machine with Docker: `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`, then click through as the Finance head: add a quotation with 2 lines, 10% discount, 18% tax and terms; edit it; mark sent; try to accept after changing the valid-until date into the past (must be refused as expired); accept, convert (invoice is DRAFT, same total, linked both ways, a second convert is refused); reject path with and without a reason; as the Operations head confirm read-only; as Sales head confirm redirect. Then V2 Phase 4.3 (template management: company details, payment information, footer, default terms, numbering format, applied to both print views).
+

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
 import { VENDOR_CATEGORIES, canManageVendors, canViewVendors, vendorStatusLabel } from "@/lib/vendors";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,7 @@ export default async function Vendors({ searchParams }: { searchParams: { view?:
           <option value="">All</option>
           {VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
-        <button type="submit" className="quiet sm">Filter</button>
+        <SubmitButton  className="quiet sm">Filter</SubmitButton>
       </form>
       {rows.length === 0 ? (
         <div className="table-wrap"><EmptyState icon={Store} title="No vendors">{inactive ? "Deactivated vendors appear here." : "Add the first vendor to start the register."}</EmptyState></div>

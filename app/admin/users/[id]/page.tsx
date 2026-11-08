@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
 import { Avatar, DepartmentTags, PageHeader } from "@/lib/ui";
-import { updateMemberships } from "../actions";
+import { updateMemberships, updateProfile } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +18,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
     db.user.findUnique({
       where: { id: params.id },
       select: {
-        id: true, displayName: true, email: true, status: true, systemRole: true, emailNotifications: true,
+        id: true, displayName: true, email: true, designation: true, joinedOn: true, status: true, systemRole: true, emailNotifications: true,
         memberships: { select: { departmentId: true, type: true, isPrimary: true, department: { select: { name: true } } } },
       },
     }),
@@ -35,6 +36,22 @@ export default async function ManagePerson({ params, searchParams }: { params: {
       <Flash error={searchParams.error} ok={searchParams.ok} />
 
       <div className="layout-2">
+        <div className="stack">
+        <section className="card" aria-labelledby="profile-h">
+          <div className="card-head"><h2 id="profile-h">Profile</h2></div>
+          <div className="card-body">
+            <form action={updateProfile}>
+              <input type="hidden" name="id" value={person.id} />
+              <div className="filters" style={{ padding: 0, margin: 0 }}>
+                <div className="field" style={{ maxWidth: "none" }}><label htmlFor="designation">Designation</label>
+                  <input id="designation" name="designation" maxLength={80} defaultValue={person.designation ?? ""} placeholder="e.g. Sales Executive" /></div>
+                <div className="field"><label htmlFor="joinedOn">Joining date</label>
+                  <input id="joinedOn" name="joinedOn" type="date" defaultValue={person.joinedOn?.toISOString().slice(0, 10) ?? ""} /></div>
+              </div>
+              <div className="btn-row"><SubmitButton><Save className="ic" aria-hidden="true" />Save profile</SubmitButton></div>
+            </form>
+          </div>
+        </section>
         <section className="card" aria-labelledby="dept-h">
           <div className="card-head"><h2 id="dept-h">Departments</h2></div>
           <div className="card-body">
@@ -42,12 +59,13 @@ export default async function ManagePerson({ params, searchParams }: { params: {
               <input type="hidden" name="id" value={person.id} />
               <MembershipEditor departments={departments} initial={person.memberships.map((m) => ({ departmentId: m.departmentId, type: m.type, isPrimary: m.isPrimary }))} />
               <div className="btn-row">
-                <button type="submit"><Save className="ic" aria-hidden="true" />Save departments</button>
+                <SubmitButton ><Save className="ic" aria-hidden="true" />Save departments</SubmitButton>
                 <Link className="btn quiet" href="/admin/users">Back to people</Link>
               </div>
             </form>
           </div>
         </section>
+        </div>
 
         <aside className="stack" aria-label="Person summary">
           <div className="card">

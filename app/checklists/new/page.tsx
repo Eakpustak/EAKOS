@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { CASE_TYPES, TEMPLATES, canManageCases, caseDateLabel, caseTypeLabel } from "@/lib/checklists";
 import { createCase } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function NewChecklist({ searchParams }: { searchParams: P }
           </Field>
         </div>
         <div className="btn-row">
-          <button type="submit">Open checklist</button>
+          <SubmitButton >Open checklist</SubmitButton>
           <Link className="btn ghost" href="/checklists">Cancel</Link>
         </div>
       </form>

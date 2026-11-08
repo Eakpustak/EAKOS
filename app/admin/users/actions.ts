@@ -7,6 +7,8 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validatePassword } from "@/lib/account";
+import { todayStr } from "@/lib/tasks";
+import { validateProfile } from "@/lib/employees";
 import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMemberships, type MembershipRow } from "@/lib/memberships";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -141,6 +143,36 @@ export async function updateMemberships(formData: FormData) {
   revalidatePath(`/admin/users/${id}`);
   const warn = headless.length ? ` Warning: ${headless.join(", ")} now ${headless.length === 1 ? "has" : "have"} no active head, so requests that need that head's approval cannot be decided until one is assigned.` : "";
   backToPerson(id, "ok", `Departments updated for ${target.displayName}.${warn}`);
+}
+
+/** Designation and joining date. Admin only; no-op saves write nothing; every change is audited. */
+export async function updateProfile(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) back("error", "Choose a person first.");
+  const target = await db.user.findUnique({ where: { id }, select: { displayName: true, designation: true, joinedOn: true } });
+  if (!target) back("error", "That person no longer exists.");
+
+  const v = validateProfile(String(formData.get("designation") ?? ""), String(formData.get("joinedOn") ?? ""), todayStr());
+  if (!v.ok) backToPerson(id, "error", v.error);
+  const beforeJoined = target.joinedOn ? target.joinedOn.toISOString().slice(0, 10) : null;
+  if (v.designation === target.designation && v.joinedOn === beforeJoined) backToPerson(id, "ok", "No changes to save.");
+
+  try {
+    await db.$transaction([
+      db.user.update({ where: { id }, data: { designation: v.designation, joinedOn: v.joinedOn ? new Date(`${v.joinedOn}T00:00:00.000Z`) : null } }),
+      db.auditEvent.create({
+        data: { actorUserId: admin.id, action: "user.profile", resourceType: "user", resourceId: id, outcome: "success", metadata: { before: { designation: target.designation, joinedOn: beforeJoined }, after: { designation: v.designation, joinedOn: v.joinedOn } } },
+      }),
+    ]);
+  } catch (e) {
+    console.error("updateProfile failed", e);
+    backToPerson(id, "error", "The profile could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/directory");
+  revalidatePath(`/directory/${id}`);
+  revalidatePath(`/admin/users/${id}`);
+  backToPerson(id, "ok", `Profile updated for ${target.displayName}.`);
 }
 
 export async function setUserStatus(formData: FormData) {

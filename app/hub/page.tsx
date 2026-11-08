@@ -8,6 +8,7 @@ import { ContentList } from "@/lib/hub-ui";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { CONTENT_TYPES, STATUS_LABEL, TYPE_LABEL_PLURAL, canAuthor, visibleContentWhere } from "@/lib/hub";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const PAGE = 25;
@@ -87,7 +88,7 @@ export default async function Hub({ searchParams }: { searchParams: SP }) {
           {dept && <input type="hidden" name="dept" value={dept} />}
           {status !== "published" && <input type="hidden" name="status" value={status} />}
           <input name="q" defaultValue={q} placeholder="Search the hub" aria-label="Search the hub" maxLength={100} />
-          <button type="submit" className="quiet"><Search className="ic" aria-hidden="true" />Search</button>
+          <SubmitButton  className="quiet"><Search className="ic" aria-hidden="true" />Search</SubmitButton>
         </form>
       </div>
 

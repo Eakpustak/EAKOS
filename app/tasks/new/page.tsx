@@ -7,6 +7,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/tasks";
 import { createTask } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +60,7 @@ export default async function NewTask({ searchParams }: { searchParams: NewTaskP
           <Field id="dueAt" label="Due date"><input id="dueAt" name="dueAt" type="date" defaultValue={v.dueAt ?? ""} /></Field>
         </div>
         <div className="btn-row">
-          <button type="submit">Create task</button>
+          <SubmitButton >Create task</SubmitButton>
           <Link className="btn ghost" href="/tasks">Cancel</Link>
         </div>
         <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>

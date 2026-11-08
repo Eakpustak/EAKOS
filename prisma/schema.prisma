@@ -34,6 +34,10 @@ model User {
   mustChangePassword Boolean              @default(false)
   /// Send an email copy of in-app notifications (only when SMTP is configured). Users can turn this off in Account settings.
   emailNotifications Boolean              @default(true)
+  /// Job title shown in the directory. Free text, optional.
+  designation       String?
+  /// Date the person joined the company (date only, midnight UTC). Optional.
+  joinedOn          DateTime?
   status            UserStatus             @default(ACTIVE)
   systemRole        SystemRole             @default(MEMBER)
   createdAt         DateTime               @default(now())
@@ -77,6 +81,11 @@ model User {
   purchasesOrdered  PurchaseRequest[]      @relation("PurchaseOrderer")
   purchaseEvents    PurchaseEvent[]
   recordsCreated    FinanceRecord[]        @relation("RecordCreator")
+  clientsCreated    Client[]               @relation("ClientCreator")
+  salesInvoicesCreated SalesInvoice[]      @relation("SalesInvoiceCreator")
+  salesInvoiceEvents SalesInvoiceEvent[]   @relation("SalesInvoiceActor")
+  quotationsCreated  Quotation[]           @relation("QuotationCreator")
+  quotationEvents    QuotationEvent[]      @relation("QuotationActor")
   recordsSettled    FinanceRecord[]        @relation("RecordSettler")
   recordEvents      FinanceRecordEvent[]
   renewalsCreated   Renewal[]              @relation("RenewalCreator")
@@ -415,6 +424,8 @@ model Lead {
   contactName      String
   contactEmail     String?
   contactPhone     String?
+  /// Digits of contactPhone only (no spaces, +, dashes), so a search for 9876543210 finds "+91 98765-43210".
+  contactPhoneDigits String?
   source           String
   stage            LeadStage         @default(NEW)
   ownerId          String
@@ -437,6 +448,8 @@ model Lead {
   @@index([ownerId, stage])
   @@index([stage, nextFollowUpAt])
   @@index([createdById])
+  @@index([createdAt])
+  @@index([source])
 }
 
 model LeadInteraction {
@@ -494,16 +507,34 @@ model Project {
   @@index([ownerId, status])
 }
 
+/// A member's role on ONE project, taken from the configurable ProjectRole list. The project owner is a separate,
+/// fixed relation (Project.ownerId) and is never a member row.
 model ProjectMember {
-  id        String   @id @default(cuid())
+  id        String      @id @default(cuid())
   projectId String
   userId    String
-  createdAt DateTime @default(now())
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User     @relation("ProjectMemberUser", fields: [userId], references: [id])
+  roleId    String
+  createdAt DateTime    @default(now())
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User        @relation("ProjectMemberUser", fields: [userId], references: [id])
+  role      ProjectRole @relation(fields: [roleId], references: [id])
 
   @@unique([projectId, userId])
   @@index([userId])
+  @@index([roleId])
+}
+
+/// Administrator-managed list of roles a project member can hold. Never deleted (members keep showing their role);
+/// deactivated roles cannot be given to new assignments.
+model ProjectRole {
+  id        String          @id @default(cuid())
+  name      String
+  /// Lower-cased, whitespace-collapsed name: unique, so "developer" and "Developer " cannot both exist.
+  nameKey   String          @unique
+  active    Boolean         @default(true)
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+  members   ProjectMember[]
 }
 
 model Milestone {
@@ -559,13 +590,23 @@ model LeaveRequest {
 
 /// Company holiday (reference data, one per calendar date). Date-only (midnight UTC). Informational:
 /// it does not change leave day counts, because weekend/holiday counting rules are unconfirmed.
+/// `recurring` repeats the holiday on the same month and day in every LATER year; a row dated on a
+/// specific day in a later year overrides the repeated one. Feb 29 cannot recur (DB CHECK).
 model Holiday {
-  id          String   @id @default(cuid())
-  date        DateTime @unique
+  id          String      @id @default(cuid())
+  date        DateTime    @unique
   name        String
+  type        HolidayType @default(COMPANY)
+  recurring   Boolean     @default(false)
   createdById String
-  createdAt   DateTime @default(now())
-  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime    @default(now())
+  createdBy   User        @relation(fields: [createdById], references: [id])
+}
+
+enum HolidayType {
+  PUBLIC
+  COMPANY
+  OPTIONAL
 }
 
 enum CaseType {
@@ -653,6 +694,10 @@ model EmployeeDocument {
   sha256       String
   storageKey   String       @unique
   note         String?
+  /// Who may open it besides the HR head: PRIVATE nobody, EMPLOYEE the person it is about, ORGANIZATION every signed-in employee.
+  visibility   DocumentVisibility @default(EMPLOYEE)
+  /// Optional; the status (valid / expiring soon / expired) is derived from it, never stored.
+  expiresOn    DateTime?    @db.Date
   uploadedById String
   clientToken  String?      @unique
   createdAt    DateTime     @default(now())
@@ -660,6 +705,14 @@ model EmployeeDocument {
   uploadedBy   User         @relation("DocumentUploader", fields: [uploadedById], references: [id])
 
   @@index([subjectId, createdAt])
+  @@index([visibility])
+  @@index([expiresOn])
+}
+
+enum DocumentVisibility {
+  PRIVATE
+  EMPLOYEE
+  ORGANIZATION
 }
 
 enum ExpenseStatus {
@@ -1097,4 +1150,176 @@ model ReleaseEvent {
   actor      User     @relation(fields: [actorId], references: [id])
 
   @@index([releaseId, createdAt])
+}
+
+
+// ---- Phase 4 slice 1: clients and sales invoices (invoices WE send; the vendor register above is invoices we RECEIVE) ----
+
+enum ClientStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum SalesInvoiceStatus {
+  DRAFT
+  SENT
+  PARTIALLY_PAID
+  PAID
+  CANCELLED
+}
+
+model Client {
+  id          String       @id @default(cuid())
+  name        String
+  nameKey     String       @unique
+  email       String?
+  phone       String?
+  address     String?
+  taxId       String?
+  status      ClientStatus @default(ACTIVE)
+  createdById String
+  clientToken String?      @unique
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  createdBy   User         @relation("ClientCreator", fields: [createdById], references: [id])
+  invoices    SalesInvoice[]
+  quotations  Quotation[]
+}
+
+/// Money is integer minor units. Quantity is in thousandths. Rates are basis points (1% = 100). "Overdue" is derived, never stored.
+model SalesInvoice {
+  id            String             @id @default(cuid())
+  number        String             @unique
+  clientId      String
+  status        SalesInvoiceStatus @default(DRAFT)
+  currency      String
+  issueDate     DateTime           @db.Date
+  dueDate       DateTime           @db.Date
+  discountBps   Int                @default(0)
+  subtotalMinor Int
+  discountMinor Int
+  taxMinor      Int
+  totalMinor    Int
+  paidMinor     Int                @default(0)
+  notes         String?
+  createdById   String
+  clientToken   String?            @unique
+  quotationId   String?            @unique
+  sentAt        DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+  client        Client             @relation(fields: [clientId], references: [id])
+  createdBy     User               @relation("SalesInvoiceCreator", fields: [createdById], references: [id])
+  quotation     Quotation?         @relation("QuotationInvoice", fields: [quotationId], references: [id])
+  lines         SalesInvoiceLine[]
+  events        SalesInvoiceEvent[]
+
+  @@index([status, dueDate])
+  @@index([clientId])
+}
+
+model SalesInvoiceLine {
+  id             String       @id @default(cuid())
+  invoiceId      String
+  position       Int
+  description    String
+  quantityMilli  Int
+  unitPriceMinor Int
+  taxBps         Int          @default(0)
+  invoice        SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([invoiceId, position])
+}
+
+model SalesInvoiceEvent {
+  id          String       @id @default(cuid())
+  invoiceId   String
+  actorId     String
+  action      String
+  fromStatus  String?
+  toStatus    String
+  amountMinor Int?
+  comment     String?
+  createdAt   DateTime     @default(now())
+  invoice     SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  actor       User         @relation("SalesInvoiceActor", fields: [actorId], references: [id])
+
+  @@index([invoiceId, createdAt])
+}
+
+/// Gap-free-per-attempt sequence for document numbers, one row per key such as "INV-2026".
+model DocCounter {
+  key  String @id
+  next Int    @default(1)
+}
+
+
+// ---- V2 Phase 4.2: sales quotations (offers WE send; convert to a DRAFT sales invoice) ----
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  CONVERTED
+}
+
+/// Same money conventions as SalesInvoice (minor units, thousandths, basis points). "Expired" is derived from validUntil, never stored.
+model Quotation {
+  id            String          @id @default(cuid())
+  number        String          @unique
+  clientId      String
+  status        QuotationStatus @default(DRAFT)
+  currency      String
+  issueDate     DateTime        @db.Date
+  validUntil    DateTime        @db.Date
+  discountBps   Int             @default(0)
+  subtotalMinor Int
+  discountMinor Int
+  taxMinor      Int
+  totalMinor    Int
+  terms         String?
+  notes         String?
+  createdById   String
+  clientToken   String?         @unique
+  sentAt        DateTime?
+  decidedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  client        Client          @relation(fields: [clientId], references: [id])
+  createdBy     User            @relation("QuotationCreator", fields: [createdById], references: [id])
+  lines         QuotationLine[]
+  events        QuotationEvent[]
+  invoice       SalesInvoice?   @relation("QuotationInvoice")
+
+  @@index([status, validUntil])
+  @@index([clientId])
+}
+
+model QuotationLine {
+  id             String    @id @default(cuid())
+  quotationId    String
+  position       Int
+  description    String
+  quantityMilli  Int
+  unitPriceMinor Int
+  taxBps         Int       @default(0)
+  quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId, position])
+}
+
+model QuotationEvent {
+  id          String    @id @default(cuid())
+  quotationId String
+  actorId     String
+  action      String
+  fromStatus  String?
+  toStatus    String
+  comment     String?
+  createdAt   DateTime  @default(now())
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  actor       User      @relation("QuotationActor", fields: [actorId], references: [id])
+
+  @@index([quotationId, createdAt])
 }

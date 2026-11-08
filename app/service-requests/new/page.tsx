@@ -6,6 +6,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { MAX_DESCRIPTION, MAX_TITLE, PRIORITIES, PRIORITY_LABEL, SERVICE_CATEGORIES } from "@/lib/service-requests";
 import { submitService } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function NewService({ searchParams }: { searchParams: P }) 
           </Field></div>
         </div>
         <div className="btn-row">
-          <button type="submit">Submit request</button>
+          <SubmitButton >Submit request</SubmitButton>
           <Link className="btn ghost" href="/service-requests">Cancel</Link>
         </div>
       </form>

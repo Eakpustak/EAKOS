@@ -10,6 +10,7 @@ import { PageHeader, Person } from "@/lib/ui";
 import { canManageVendors, canViewVendors, vendorStatusLabel } from "@/lib/vendors";
 import { setVendorStatus, updateVendor } from "../actions";
 import { VendorFields } from "../vendor-form";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export default async function VendorDetail({ params, searchParams }: { params: {
             <input type="hidden" name="id" value={v.id} />
             <input type="hidden" name="version" value={String(v.updatedAt.getTime())} />
             <VendorFields v={shown} />
-            <div className="btn-row"><button type="submit">Save changes</button><Link className="btn ghost" href="/vendors">Back</Link></div>
+            <div className="btn-row"><SubmitButton >Save changes</SubmitButton><Link className="btn ghost" href="/vendors">Back</Link></div>
           </form>
           <form action={setVendorStatus} className="panel form-narrow" style={{ marginTop: "1rem" }}>
             <input type="hidden" name="id" value={v.id} />
@@ -41,7 +42,7 @@ export default async function VendorDetail({ params, searchParams }: { params: {
             <div className="btn-row">
               {v.status === "ACTIVE"
                 ? <ConfirmSubmit danger label="Deactivate vendor" title="Deactivate this vendor?" message="It moves to the Inactive list and can be reactivated later." confirmLabel="Deactivate" />
-                : <button type="submit">Reactivate vendor</button>}
+                : <SubmitButton >Reactivate vendor</SubmitButton>}
             </div>
           </form>
         </>

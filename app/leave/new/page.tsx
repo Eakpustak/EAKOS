@@ -3,13 +3,14 @@ import Link from "next/link";
 import { Shell } from "@/lib/shell";
 import { db } from "@/lib/db";
 import { fmtDate } from "@/lib/tasks";
-import { upcomingHolidays } from "@/lib/holidays";
+import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
 import { requireUser } from "@/lib/auth";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { LEAVE_TYPES, MAX_BACKDATE_DAYS, MAX_DAYS, MAX_REASON } from "@/lib/leave";
 import { submitLeave } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -19,14 +20,14 @@ export default async function NewLeave({ searchParams }: { searchParams: P }) {
   await requireUser();
   const v = searchParams;
   const today = todayStr();
-  const holidays = upcomingHolidays(await db.holiday.findMany({ where: { date: { gte: new Date(`${today}T00:00:00.000Z`) } }, orderBy: { date: "asc" }, take: 5 }), today, 3);
+  const holidays = upcomingOccurrences(await db.holiday.findMany({ where: relevantHolidayWhere(new Date(`${today}T00:00:00.000Z`)), orderBy: { date: "asc" }, take: 500 }), today, 3);
   const earliest = new Date(new Date(`${today}T00:00:00.000Z`).getTime() - MAX_BACKDATE_DAYS * 86_400_000).toISOString().slice(0, 10);
   return (
     <Shell>
       <PageHeader title="Request leave" crumbs={[{ label: "Leave", href: "/leave" }, { label: "Request leave" }]}
         description="Your department head decides. You are told the outcome here; nothing is approved until they respond." />
       <Flash error={v.error} />
-      {holidays.length > 0 && <p className="hint" style={{ marginBottom: "1rem" }}>Upcoming company holidays: {holidays.map((h) => `${fmtDate(h.date)} ${h.name}`).join(" · ")}. They still count as leave days.</p>}
+      {holidays.length > 0 && <p className="hint" style={{ marginBottom: "1rem" }}>Upcoming company holidays: {holidays.map((h) => `${fmtDate(new Date(`${h.date}T00:00:00.000Z`))} ${h.name}`).join(" · ")}. They still count as leave days.</p>}
       <form action={submitLeave} className="panel form-narrow">
         <input type="hidden" name="clientToken" value={v.clientToken || randomUUID()} />
         <div className="form-grid">
@@ -44,7 +45,7 @@ export default async function NewLeave({ searchParams }: { searchParams: P }) {
           </Field></div>
         </div>
         <div className="btn-row">
-          <button type="submit">Send request</button>
+          <SubmitButton >Send request</SubmitButton>
           <Link className="btn ghost" href="/leave">Cancel</Link>
         </div>
       </form>
