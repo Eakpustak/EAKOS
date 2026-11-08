@@ -764,7 +764,7 @@ Scope: SMTP email copies of in-app notifications; admin screens that put one per
 - Email content follows RULES 3: generic title plus a link, never the item; the text says an email is not an acknowledgement.
 - Departments: the schema already allowed many memberships, and permission code already handled them. The gap was admin UI. Added the member / head / primary editor (`lib/membership-editor.tsx`), `normalizeMemberships` (pure, tested), `/admin/users/[id]`, audit event `user.departments`, and a warning when a change leaves a department with no active head. Plain membership still grants no access to other people's work.
 - Per-person switch in Account settings (`User.emailNotifications`); admin page `/admin/email` shows status (no password), sends a test to the admin's own address (rate limited), queue counts, failures, Retry.
-- UI: tokens rewritten (corporate palette: navy sidebar `#0b1b33`, blue accent `#1d4ed8` (dark theme `#6d9bff`), cool-grey surfaces; all text pairs checked WCAG AA in light and dark. The palette is one token block at the top of `app/globals.css`), sidebar grouped into sections, top bar with department tags, bell and light/dark/system toggle, redesigned dashboard, department tags in people lists.
+- UI: tokens rewritten (slate neutrals plus the brand teal `#0f766e`, all text pairs checked WCAG AA in light and dark), sidebar grouped into sections, top bar with department tags, bell and light/dark/system toggle, redesigned dashboard, department tags in people lists.
 
 **Verification (actual results)**
 - `tsx --test tests/*.test.ts`: 240 pass, 0 fail (includes 17 SMTP tests against a local fake server with real STARTTLS and implicit TLS handshakes, plus membership and email-policy tests).
@@ -773,9 +773,3 @@ Scope: SMTP email copies of in-app notifications; admin screens that put one per
 - NOT verified: `npm install`, `tsc`, `next build`, the Prisma migration, any page against a real database, or a send to a real SMTP provider. `experimental.instrumentationHook` is required by Next 14.2 and is set in `next.config.mjs`.
 
 **Next action:** on a machine with Docker: build, run the migration, sign in as admin, open Administration → Email and send a test, add a person to two departments, then fix whatever the first build reports.
-
-**Addendum (same day): activity feedback and command palette**
-- `lib/activity.tsx` (mounted in `app/layout.tsx`): watches the browser's server-action and navigation requests (prefetch ignored) and shows a top progress bar, a spinner on the pressed button, blocks double submits, shows "Still working" after 8 s and "taking longer than expected" after 30 s, and an offline notice. It ends when the requests end, so it cannot be left spinning.
-- `lib/command-palette.tsx`: Ctrl/⌘ K or "/" opens a go-to-page list built from the same links the sidebar shows (nothing the person cannot already open).
-- Print stylesheet hides the sidebar and buttons.
-- Verified by bundling the real components with esbuild and driving them in Chromium with a mocked network (11 activity checks, 9 palette checks, all pass). Still NOT verified: inside a real `next build`, and the exact headers Next 14.2 sends for server actions (`Next-Action`) and navigations (`RSC: 1`), which the tracker relies on.
