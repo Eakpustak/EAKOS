@@ -661,6 +661,7 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
 .invoice-table th, .invoice-table td { padding: .45rem .5rem; border-bottom: 1px solid #ccc; text-align: left; }
 .invoice-table th:not(:first-child), .invoice-table td:not(:first-child) { text-align: right; }
 .invoice-table tfoot td { border-bottom: 0; }
+.invoice-foot { margin-top: 2rem; padding-top: .75rem; border-top: 1px solid #111; font-size: .85rem; color: #333; }
 .invoice-mark { margin: 0 0 .5rem; font-weight: 700; letter-spacing: .1em; color: #b00020; }
 @media print {
   .no-print { display: none !important; }

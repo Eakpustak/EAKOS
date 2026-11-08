@@ -85,6 +85,7 @@ model User {
   salesInvoicesCreated SalesInvoice[]      @relation("SalesInvoiceCreator")
   salesInvoiceEvents SalesInvoiceEvent[]   @relation("SalesInvoiceActor")
   quotationsCreated  Quotation[]           @relation("QuotationCreator")
+  docTemplatesEdited DocTemplate[]         @relation("DocTemplateEditor")
   quotationEvents    QuotationEvent[]      @relation("QuotationActor")
   recordsSettled    FinanceRecord[]        @relation("RecordSettler")
   recordEvents      FinanceRecordEvent[]
@@ -1322,4 +1323,27 @@ model QuotationEvent {
   actor       User      @relation("QuotationActor", fields: [actorId], references: [id])
 
   @@index([quotationId, createdAt])
+}
+
+/// V2 Phase 4.3: the single company-wide template for printed invoices and quotations. One row, id "default"; a missing row means the built-in defaults.
+model DocTemplate {
+  id            String   @id @default("default")
+  companyName   String
+  tagline       String?
+  address       String?
+  email         String?
+  phone         String?
+  taxId         String?
+  footerText    String?
+  paymentInfo   String?
+  quoteTerms    String?
+  accentColor   String   @default("#1F4E79")
+  invoicePrefix String   @default("INV")
+  quotePrefix   String   @default("QUO")
+  numberYear    Boolean  @default(true)
+  numberDigits  Int      @default(4)
+  version       Int      @default(1)
+  updatedById   String
+  updatedAt     DateTime @updatedAt
+  updatedBy     User     @relation("DocTemplateEditor", fields: [updatedById], references: [id])
 }
