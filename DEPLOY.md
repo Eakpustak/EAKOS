@@ -38,3 +38,25 @@ git push   # then on the VM: ./update.sh
 ## Employee documents (private files)
 
 Uploaded HR documents are stored in the `docdata` Docker volume (`/data/documents` in the app container), never in the web root. The nightly backup service also writes `backups/documents-*.tar.gz`. `./restore.sh backups/<db>.sql.gz backups/documents-<stamp>.tar.gz` restores the database and the documents together (use files from the same night). With only the database file it restores the database and warns that documents were not restored. It always saves the current database to `backups/pre-restore-<stamp>.sql.gz` first. See `docs/ROLLOUT.md` for the pre-launch checklist and rollback table.
+
+## Email notifications (SMTP)
+
+Every in-app notification is also emailed to the person it is for (one email per person when several arrive together). Turn it on by adding these to `.env` on the VM, then `docker compose up -d`:
+
+```bash
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587            # 587 = STARTTLS; use 465 together with SMTP_SECURE=true
+SMTP_USER=postmaster@example.com
+SMTP_PASS=app-password-here
+SMTP_FROM="EAK PUSTAK <no-reply@example.com>"
+```
+
+Then sign in as an administrator, open **Administration → Email**, and press **Send test email**. The page also shows the queue, recent failures and a Retry button.
+
+Notes
+- Leave `SMTP_HOST` empty and nothing changes: notifications stay in the workspace.
+- The password is only read from the environment; it is never stored in the database or shown in the UI.
+- The password is refused over an unencrypted connection unless `SMTP_ALLOW_INSECURE_AUTH=true`.
+- Emails carry a generic message and a link, never the task, leave request or document itself. A person can switch them off in **Account settings**.
+- A failed send is retried 5 times (1, 2, 4, 8 minutes), then marked failed. Notifications older than a day are never emailed. Existing notifications at upgrade time are not emailed.
+- Deliverability: send from a domain you control and add SPF and DKIM records for it at your DNS provider, or messages will land in spam.

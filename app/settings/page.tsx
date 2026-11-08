@@ -1,10 +1,11 @@
-import { KeyRound, UserRound } from "lucide-react";
+import { Bell, KeyRound, UserRound } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { Alert, Field, PageHeader } from "@/lib/ui";
+import { Alert, DepartmentTags, Field, PageHeader } from "@/lib/ui";
+import { loadSmtpConfig } from "@/lib/mail";
 import { Flash } from "@/lib/task-ui";
 import { MAX_NAME, MAX_PASSWORD_BYTES, MIN_PASSWORD } from "@/lib/account";
-import { changePassword, updateProfile } from "./actions";
+import { changePassword, setEmailNotifications, updateProfile } from "./actions";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +14,7 @@ type Params = { error?: string; ok?: string; required?: string };
 export default async function AccountSettings({ searchParams }: { searchParams: Params }) {
   const user = await requireUser({ allowPasswordChange: true });
   const mustChange = user.mustChangePassword;
-  const departments = user.memberships.map((m) => `${m.department.name}${m.type === "HEAD" ? " (head)" : ""}`);
+  const emailAvailable = loadSmtpConfig() !== null;
 
   return (
     <Shell allowPasswordChange>
@@ -30,7 +31,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
         <div className="card-body">
           <dl className="props" style={{ marginBottom: "1.25rem" }}>
             <div><dt>Email</dt><dd>{user.email}</dd></div>
-            <div><dt>Departments</dt><dd>{departments.length ? departments.join(", ") : "None"}</dd></div>
+            <div><dt>Departments</dt><dd><DepartmentTags memberships={user.memberships} /></dd></div>
           </dl>
           <form action={updateProfile}>
             <Field id="displayName" label="Full name" required>
@@ -38,6 +39,23 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
             </Field>
             <div className="btn-row"><button type="submit">Save name</button></div>
           </form>
+        </div>
+      </section>
+
+      <section className="card form-narrow" aria-labelledby="notify-h" style={{ marginBottom: "1.5rem" }}>
+        <div className="card-head"><h2 id="notify-h"><Bell className="ic" aria-hidden="true" /> Email notifications</h2></div>
+        <div className="card-body">
+          {emailAvailable ? (
+            <form action={setEmailNotifications}>
+              <label className="check switch-row">
+                <input type="checkbox" name="emailNotifications" defaultChecked={user.emailNotifications} />
+                <span>Email me when something is sent to me<span className="hint">Sent to {user.email}. Notifications always appear in the workspace too. An email is not an acknowledgement: open the item to respond.</span></span>
+              </label>
+              <div className="btn-row"><button type="submit">Save preference</button></div>
+            </form>
+          ) : (
+            <p className="hint" style={{ margin: 0 }}>Email is not set up for this workspace yet, so notifications appear in the workspace only. An administrator can turn email on.</p>
+          )}
         </div>
       </section>
 

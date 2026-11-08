@@ -13,7 +13,8 @@ import { canViewRecords } from "./finance-records";
 import { attentionCount, canViewRenewals } from "./renewals";
 import { todayStr } from "./tasks";
 import { canViewAssets, isTechHead } from "./assets";
-import { Avatar } from "./ui";
+import { Avatar, DepartmentTags } from "./ui";
+import { sortForDisplay } from "./memberships";
 
 export async function Shell({ children, allowPasswordChange }: { children: React.ReactNode; allowPasswordChange?: boolean }) {
   const user = await requireUser({ allowPasswordChange });
@@ -29,6 +30,70 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const ownDocs = await db.employeeDocument.count({ where: { subjectId: user.id } });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
+  const departments = sortForDisplay(user.memberships);
+  const others = departments.filter((m) => m !== primary);
+
+  // Navigation grouped by what people are trying to do. A group only shows when it has something in it.
+  const groups: { label: string | null; items: React.ReactNode[] }[] = [
+    {
+      label: null,
+      items: [
+        <NavItem key="home" href="/" label="My work" icon="work" />,
+        <NavItem key="tasks" href="/tasks" label="Tasks" icon="tasks" />,
+        <NavItem key="handovers" href="/handovers" label="Handovers" icon="handovers" count={awaitingHandovers} countLabel="awaiting your response" />,
+        <NavItem key="projects" href="/projects" label="Projects" icon="projects" />,
+        (canManageCases(user) || openCaseItems > 0) && <NavItem key="checklists" href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />,
+        isSalesMember(user) && <NavItem key="leads" href="/leads" label="Leads" icon="leads" />,
+        canViewPipelineSummary(user) && <NavItem key="pipeline" href="/pipeline" label="Pipeline summary" icon="pipeline" />,
+      ],
+    },
+    {
+      label: "People & time",
+      items: [
+        <NavItem key="leave" href="/leave" label="Leave" icon="leave" />,
+        <NavItem key="holidays" href="/holidays" label="Holidays" icon="holidays" />,
+        <NavItem key="directory" href="/directory" label="Directory" icon="people" />,
+        isHrHead(user) && <NavItem key="hr" href="/hr" label="HR overview" icon="hr" />,
+        (isDocHrHead(user) || ownDocs > 0) && <NavItem key="docs" href="/documents" label={isDocHrHead(user) ? "Employee documents" : "Your documents"} icon="documents" />,
+      ],
+    },
+    {
+      label: "Money & requests",
+      items: [
+        <NavItem key="expenses" href="/expenses" label="Expenses" icon="expenses" />,
+        <NavItem key="purchases" href="/purchases" label="Purchases" icon="purchases" />,
+        <NavItem key="service" href="/service-requests" label="Service requests" icon="service" count={assignedService} countLabel="assigned to you" />,
+        canViewVendors(user) && <NavItem key="vendors" href="/vendors" label="Vendors" icon="vendors" />,
+        canViewRecords(user) && <NavItem key="invoices" href="/invoices" label="Invoices & quotes" icon="invoices" />,
+        canViewRenewals(user) && <NavItem key="renewals" href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />,
+      ],
+    },
+    {
+      label: "Technology",
+      items: canViewAssets(user) ? [
+        <NavItem key="assets" href="/assets" label="Technical assets" icon="assets" />,
+        <NavItem key="incidents" href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />,
+        <NavItem key="releases" href="/releases" label="Releases" icon="releases" />,
+        <NavItem key="sops" href="/hub?type=POLICY&dept=technology" label="Technical SOPs" icon="hub" />,
+      ] : [],
+    },
+    {
+      label: "Company",
+      items: [
+        <NavItem key="hub" href="/hub" label="Company hub" icon="hub" />,
+        <NavItem key="notifications" href="/notifications" label="Notifications" icon="bell" count={unread} />,
+        <NavItem key="settings" href="/settings" label="Account settings" icon="settings" />,
+      ],
+    },
+    {
+      label: "Administration",
+      items: user.systemRole === "ADMIN" ? [
+        <NavItem key="people" href="/admin/users" label="Manage people" icon="admin" />,
+        <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
+      ] : [],
+    },
+  ];
+
   const sidebar = (
     <>
       <div className="brand">
@@ -37,43 +102,21 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       </div>
       <div className="workspace-chip">
         <Building2 className="ic" aria-hidden="true" />
-        <div><b>{primary?.department.name ?? "No department"}</b><span>{user.memberships.length > 1 ? `+${user.memberships.length - 1} more` : "Your department"}</span></div>
-      </div>
-      <nav aria-label="Main" className="nav-group">
-        <div className="nav">
-          <NavItem href="/" label="My work" icon="work" />
-          <NavItem href="/tasks" label="Tasks" icon="tasks" />
-          <NavItem href="/handovers" label="Handovers" icon="handovers" count={awaitingHandovers} countLabel="awaiting your response" />
-          <NavItem href="/projects" label="Projects" icon="projects" />
-          <NavItem href="/leave" label="Leave" icon="leave" />
-          <NavItem href="/expenses" label="Expenses" icon="expenses" />
-          <NavItem href="/purchases" label="Purchases" icon="purchases" />
-          <NavItem href="/service-requests" label="Service requests" icon="service" count={assignedService} countLabel="assigned to you" />
-          {canViewVendors(user) && <NavItem href="/vendors" label="Vendors" icon="vendors" />}
-          {canViewRecords(user) && <NavItem href="/invoices" label="Invoices & quotes" icon="invoices" />}
-          {canViewRenewals(user) && <NavItem href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />}
-          {canViewAssets(user) && <NavItem href="/assets" label="Technical assets" icon="assets" />}
-          {canViewAssets(user) && <NavItem href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />}
-          {canViewAssets(user) && <NavItem href="/releases" label="Releases" icon="releases" />}
-          {canViewAssets(user) && <NavItem href="/hub?type=POLICY&dept=technology" label="Technical SOPs" icon="hub" />}
-          <NavItem href="/holidays" label="Holidays" icon="holidays" />
-          {isHrHead(user) && <NavItem href="/hr" label="HR overview" icon="hr" />}
-          {(canManageCases(user) || openCaseItems > 0) && <NavItem href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />}
-          {(isDocHrHead(user) || ownDocs > 0) && <NavItem href="/documents" label={isDocHrHead(user) ? "Employee documents" : "Your documents"} icon="documents" />}
-          <NavItem href="/hub" label="Company hub" icon="hub" />
-          {isSalesMember(user) && <NavItem href="/leads" label="Leads" icon="leads" />}
-          {canViewPipelineSummary(user) && <NavItem href="/pipeline" label="Pipeline summary" icon="pipeline" />}
-          <NavItem href="/notifications" label="Notifications" icon="bell" count={unread} />
-          <NavItem href="/directory" label="Directory" icon="people" />
-          <NavItem href="/settings" label="Account settings" icon="settings" />
+        <div>
+          <b>{primary?.department.name ?? "No department"}</b>
+          <span>{others.length ? `Also in ${others.map((m) => m.department.name).join(", ")}` : primary ? "Your department" : "Ask an administrator to add you"}</span>
         </div>
-      </nav>
-      {user.systemRole === "ADMIN" && (
-        <nav aria-label="Administration" className="nav-group">
-          <div className="nav-label">Administration</div>
-          <div className="nav"><NavItem href="/admin/users" label="Manage people" icon="admin" /></div>
-        </nav>
-      )}
+      </div>
+      {groups.map((g) => {
+        const items = g.items.filter(Boolean);
+        if (items.length === 0) return null;
+        return (
+          <nav key={g.label ?? "main"} aria-label={g.label ?? "Main"} className="nav-group">
+            {g.label && <div className="nav-label">{g.label}</div>}
+            <div className="nav">{items}</div>
+          </nav>
+        );
+      })}
       <div className="sidebar-foot">
         <Avatar name={user.displayName} />
         <div className="who"><b>{user.displayName}</b><span>{user.email}</span></div>
@@ -81,5 +124,11 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       </div>
     </>
   );
-  return <ShellFrame sidebar={sidebar}>{children}</ShellFrame>;
+  const context = (
+    <>
+      <Building2 className="ic" aria-hidden="true" />
+      <DepartmentTags memberships={user.memberships} />
+    </>
+  );
+  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName}>{children}</ShellFrame>;
 }

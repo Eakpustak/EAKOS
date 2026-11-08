@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertCircle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 import { PRIORITY_LABEL, STATUS_LABEL } from "./tasks";
+import { sortForDisplay } from "./memberships";
 
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -89,5 +90,21 @@ export function Field({
       {children}
       {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
     </div>
+  );
+}
+
+/** A person's departments as tags: primary first (marked), "Head" where they lead. */
+export function DepartmentTags({ memberships }: { memberships: { isPrimary: boolean; type: string; department: { name: string } }[] }) {
+  if (memberships.length === 0) return <span className="muted">No department</span>;
+  return (
+    <span className="dept-tags">
+      {sortForDisplay(memberships).map((m) => (
+        <span key={m.department.name} className={`dept-tag${m.isPrimary ? " primary" : ""}`}>
+          {m.department.name}
+          {m.isPrimary && <span className="sr-only"> (primary)</span>}
+          {m.type === "HEAD" && <em>Head</em>}
+        </span>
+      ))}
+    </span>
   );
 }

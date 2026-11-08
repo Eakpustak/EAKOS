@@ -1,0 +1,76 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Bell, BellOff, Save } from "lucide-react";
+import { Shell } from "@/lib/shell";
+import { requireAdmin } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { MembershipEditor } from "@/lib/membership-editor";
+import { Flash } from "@/lib/task-ui";
+import { Avatar, DepartmentTags, PageHeader } from "@/lib/ui";
+import { updateMemberships } from "../actions";
+
+export const dynamic = "force-dynamic";
+
+export default async function ManagePerson({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+  await requireAdmin();
+  const [person, departments] = await Promise.all([
+    db.user.findUnique({
+      where: { id: params.id },
+      select: {
+        id: true, displayName: true, email: true, status: true, systemRole: true, emailNotifications: true,
+        memberships: { select: { departmentId: true, type: true, isPrimary: true, department: { select: { name: true } } } },
+      },
+    }),
+    db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
+  if (!person) notFound();
+
+  return (
+    <Shell>
+      <PageHeader
+        title={person.displayName}
+        crumbs={[{ label: "Administration" }, { label: "Manage people", href: "/admin/users" }, { label: person.displayName }]}
+        description="A person can belong to several departments, with one primary. Being head of a department lets them approve its requests and see its tasks; plain members do not see other people's work."
+      />
+      <Flash error={searchParams.error} ok={searchParams.ok} />
+
+      <div className="layout-2">
+        <section className="card" aria-labelledby="dept-h">
+          <div className="card-head"><h2 id="dept-h">Departments</h2></div>
+          <div className="card-body">
+            <form action={updateMemberships}>
+              <input type="hidden" name="id" value={person.id} />
+              <MembershipEditor departments={departments} initial={person.memberships.map((m) => ({ departmentId: m.departmentId, type: m.type, isPrimary: m.isPrimary }))} />
+              <div className="btn-row">
+                <button type="submit"><Save className="ic" aria-hidden="true" />Save departments</button>
+                <Link className="btn quiet" href="/admin/users">Back to people</Link>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <aside className="stack" aria-label="Person summary">
+          <div className="card">
+            <div className="card-body">
+              <div className="person-hero">
+                <Avatar name={person.displayName} size="lg" />
+                <div><b>{person.displayName}</b><span className="muted">{person.email}</span></div>
+              </div>
+              <dl className="props" style={{ marginTop: "1.1rem" }}>
+                <div><dt>Role</dt><dd>{person.systemRole === "ADMIN" ? "Administrator" : "Member"}</dd></div>
+                <div><dt>Status</dt><dd>{person.status === "ACTIVE" ? <span className="badge ok">Active</span> : <span className="badge off">Deactivated</span>}</dd></div>
+                <div><dt>Current departments</dt><dd><DepartmentTags memberships={person.memberships} /></dd></div>
+                <div>
+                  <dt>Email notifications</dt>
+                  <dd>{person.emailNotifications
+                    ? <span className="inline-ic"><Bell className="ic" aria-hidden="true" /> On</span>
+                    : <span className="inline-ic muted"><BellOff className="ic" aria-hidden="true" /> Off (their choice)</span>}</dd>
+                </div>
+              </dl>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </Shell>
+  );
+}

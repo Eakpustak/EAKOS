@@ -753,3 +753,23 @@ Scope: the parts of PHASES 9 that need no database: closing the "restore.sh does
 - NOT verified: real Docker. In particular `docker compose run --rm --no-deps -T --entrypoint sh -v <abs path>:... app -c ...`, that the `node` user can delete and write in a fresh `docdata` volume, and that `find ... -delete` followed by `tar` leaves files readable by the app. No shellcheck here.
 
 **Next action:** on the VM or a laptop with Docker: run Part 1 of `docs/ROLLOUT.md` end to end, including a real restore of a dump and a documents archive, then fix whatever the first build reports. That is the single most valuable next step; adding more features before it only adds more unverified code.
+
+## 36. Email notifications, multi-department people, UI refresh (2026-11-08, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: SMTP email copies of in-app notifications; admin screens that put one person in several departments; a visual refresh; and the home page ("My work") rebuilt, because `app/page.tsx` in the uploaded snapshot was a byte-for-byte copy of the Documents page.
+
+**Decisions**
+- Email: the `Notification` table is the outbox (`emailStatus` PENDING/SENDING/SENT/FAILED/SKIPPED, default PENDING), so none of the ~40 notification call sites changed. `instrumentation.ts` starts a worker (every 15 s) that groups pending rows per person into ONE email, retries 5 times (1, 2, 4, 8 min), never mails anything older than 24 h, skips rows already read in-app or for people who opted out, and releases rows stuck in SENDING after 5 min. The migration marks every existing notification SKIPPED so nothing is mailed in a burst on first deploy.
+- No `nodemailer`: the sandbox had no network, so `lib/mail.ts` is a small dependency-free SMTP client (implicit TLS, STARTTLS, AUTH PLAIN/LOGIN, RFC 2047 subjects, multipart text+HTML). It refuses to send the password unencrypted unless `SMTP_ALLOW_INSECURE_AUTH=true`. Config is environment-only (never in the DB). Swapping in nodemailer later only means replacing `sendMail`.
+- Email content follows RULES 3: generic title plus a link, never the item; the text says an email is not an acknowledgement.
+- Departments: the schema already allowed many memberships, and permission code already handled them. The gap was admin UI. Added the member / head / primary editor (`lib/membership-editor.tsx`), `normalizeMemberships` (pure, tested), `/admin/users/[id]`, audit event `user.departments`, and a warning when a change leaves a department with no active head. Plain membership still grants no access to other people's work.
+- Per-person switch in Account settings (`User.emailNotifications`); admin page `/admin/email` shows status (no password), sends a test to the admin's own address (rate limited), queue counts, failures, Retry.
+- UI: tokens rewritten (slate neutrals plus the brand teal `#0f766e`, all text pairs checked WCAG AA in light and dark), sidebar grouped into sections, top bar with department tags, bell and light/dark/system toggle, redesigned dashboard, department tags in people lists.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 240 pass, 0 fail (includes 17 SMTP tests against a local fake server with real STARTTLS and implicit TLS handshakes, plus membership and email-policy tests).
+- All 205 TS/TSX files parse with the TypeScript compiler (syntax only); every import and named export in the touched files resolves.
+- CSS checked in a static harness (Chromium) in light, dark and 390 px mobile: no horizontal overflow.
+- NOT verified: `npm install`, `tsc`, `next build`, the Prisma migration, any page against a real database, or a send to a real SMTP provider. `experimental.instrumentationHook` is required by Next 14.2 and is set in `next.config.mjs`.
+
+**Next action:** on a machine with Docker: build, run the migration, sign in as admin, open Administration → Email and send a test, add a person to two departments, then fix whatever the first build reports.

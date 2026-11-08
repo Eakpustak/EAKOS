@@ -32,6 +32,8 @@ model User {
   passwordChangedAt DateTime?
   /// True for a temporary password (new person, admin reset, bootstrap admin) until they choose their own.
   mustChangePassword Boolean              @default(false)
+  /// Send an email copy of in-app notifications (only when SMTP is configured). Users can turn this off in Account settings.
+  emailNotifications Boolean              @default(true)
   status            UserStatus             @default(ACTIVE)
   systemRole        SystemRole             @default(MEMBER)
   createdAt         DateTime               @default(now())
@@ -226,6 +228,12 @@ model Notification {
   serviceId  String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
+  /// Email outbox: PENDING -> SENDING -> SENT | FAILED | SKIPPED. Rows are created PENDING by default, so no call site needs to change.
+  emailStatus      String    @default("PENDING")
+  emailAttempts    Int       @default(0)
+  emailAttemptedAt DateTime?
+  emailedAt        DateTime?
+  emailError       String?
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   task       Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   handover   Handover? @relation(fields: [handoverId], references: [id], onDelete: Cascade)
@@ -240,6 +248,7 @@ model Notification {
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
+  @@index([emailStatus, createdAt])
 }
 
 enum HandoverStatus {

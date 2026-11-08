@@ -1,61 +1,75 @@
 import Link from "next/link";
-import { AlertTriangle, Bell, CalendarClock, ClipboardList, Inbox, OctagonAlert } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { OPEN_STATUSES, todayStr } from "@/lib/tasks";
-import { ackCutoff } from "@/lib/handovers";
-import { PageHeader } from "@/lib/ui";
+import { ConfirmSubmit } from "@/lib/confirm";
+import { fmtDate } from "@/lib/tasks";
+import { Flash } from "@/lib/task-ui";
+import { EmptyState, PageHeader, Person } from "@/lib/ui";
+import { canManageDocuments, docKindLabel, fmtSize, isDocHrHead } from "@/lib/documents";
+import { deleteDocument } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function MyWork() {
+export default async function Documents({ searchParams }: { searchParams: { error?: string; ok?: string; person?: string } }) {
   const user = await requireUser();
-  const open = [...OPEN_STATUSES];
-  const start = new Date(`${todayStr()}T00:00:00.000Z`);
-  const weekEnd = new Date(start.getTime() + 7 * 86_400_000);
-  const mine = { assigneeId: user.id, status: { in: open } };
-
-  const [openCount, overdue, dueWeek, blocked, unread, awaiting, unacked] = await Promise.all([
-    db.task.count({ where: mine }),
-    db.task.count({ where: { ...mine, dueAt: { lt: start } } }),
-    db.task.count({ where: { ...mine, dueAt: { gte: start, lt: weekEnd } } }),
-    db.task.count({ where: { assigneeId: user.id, status: "BLOCKED" } }),
-    db.notification.count({ where: { userId: user.id, readAt: null } }),
-    db.handover.count({ where: { receiverId: user.id, status: "PENDING" } }),
-    db.handover.count({ where: { receiverId: user.id, status: "PENDING", sentAt: { lt: ackCutoff() } } }),
-  ]);
+  const hr = isDocHrHead(user);
+  // The HR head sees everyone's; anyone else sees only documents about themselves. Enforced in the query, not the page.
+  const person = hr && searchParams.person ? searchParams.person : null;
+  const docs = await db.employeeDocument.findMany({
+    where: hr ? (person ? { subjectId: person } : {}) : { subjectId: user.id },
+    orderBy: { createdAt: "desc" }, take: 200,
+    select: { id: true, kind: true, fileName: true, sizeBytes: true, note: true, createdAt: true, subjectId: true, subject: { select: { displayName: true } } },
+  });
+  const people = hr ? await db.user.findMany({ where: { status: "ACTIVE" }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }) : [];
 
   return (
     <Shell>
-      <PageHeader title="My work" description={`Hello, ${user.displayName}. Counts below are for tasks assigned to you and handovers sent to you.`} />
-      <div className="stats">
-        <Link className="stat" href="/tasks?scope=assigned">
-          <span className="stat-top">Open tasks<ClipboardList className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{openCount}</span><span className="stat-note">To do, in progress or blocked</span>
-        </Link>
-        <Link className={`stat${overdue > 0 ? " warn" : ""}`} href="/tasks?scope=assigned&overdue=1">
-          <span className="stat-top">Overdue<AlertTriangle className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{overdue}</span><span className="stat-note">Past their due date</span>
-        </Link>
-        <Link className="stat" href="/tasks?scope=assigned&due=week">
-          <span className="stat-top">Due in 7 days<CalendarClock className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{dueWeek}</span><span className="stat-note">Open tasks due this week</span>
-        </Link>
-        <Link className={`stat${blocked > 0 ? " warn" : ""}`} href="/tasks?scope=assigned&status=BLOCKED">
-          <span className="stat-top">Blocked<OctagonAlert className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{blocked}</span><span className="stat-note">Waiting on something</span>
-        </Link>
-        <Link className={`stat${unacked > 0 ? " warn" : ""}`} href="/handovers">
-          <span className="stat-top">Handovers to answer<Inbox className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{awaiting}</span>
-          <span className="stat-note">{unacked > 0 ? `${unacked} not acknowledged in time` : "Awaiting your response"}</span>
-        </Link>
-        <Link className="stat" href="/notifications">
-          <span className="stat-top">Unread notifications<Bell className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{unread}</span><span className="stat-note">Since you last looked</span>
-        </Link>
-      </div>
+      <PageHeader
+        title={hr ? "Employee documents" : "Your documents"}
+        description={hr ? "Restricted. Only you and the employee concerned can open a document; every download is recorded." : "Documents HR holds about you. Only you and the HR head can open them."}
+        actions={hr && <Link className="btn" href="/documents/new"><Plus className="ic" aria-hidden="true" />Add document</Link>}
+      />
+      <Flash error={searchParams.error} ok={searchParams.ok} />
+      {hr && (
+        <form method="get" className="btn-row" style={{ marginBottom: "1rem" }}>
+          <label htmlFor="person" className="muted">Person</label>
+          <select id="person" name="person" defaultValue={person ?? ""}>
+            <option value="">Everyone</option>
+            {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+          </select>
+          <button type="submit" className="quiet sm">Filter</button>
+        </form>
+      )}
+      {docs.length === 0 ? (
+        <div className="table-wrap"><EmptyState icon={FileText} title="No documents">{hr ? "Add a document to start the register." : "HR has not added any documents about you."}</EmptyState></div>
+      ) : (
+        <div className="table-wrap"><div className="table-scroll">
+          <table className="responsive">
+            <thead><tr><th>Document</th>{hr && <th>Person</th>}<th>Type</th><th>Size</th><th>Added</th><th><span className="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              {docs.map((d) => (
+                <tr key={d.id}>
+                  <td className="primary"><a href={`/api/documents/${d.id}`} download>{d.fileName}</a>{d.note && <div className="muted">{d.note}</div>}</td>
+                  {hr && <td data-label="Person"><Person name={d.subject.displayName} /></td>}
+                  <td data-label="Type">{docKindLabel(d.kind)}</td>
+                  <td data-label="Size" className="num">{fmtSize(d.sizeBytes)}</td>
+                  <td data-label="Added" className="num">{fmtDate(d.createdAt)}</td>
+                  <td>
+                    {canManageDocuments(user, d.subjectId) && (
+                      <form action={deleteDocument}>
+                        <input type="hidden" name="id" value={d.id} />
+                        <ConfirmSubmit danger label="Remove" title="Remove this document?" message="The file is deleted and cannot be recovered. The removal is recorded without the file name." confirmLabel="Remove document" />
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div></div>
+      )}
     </Shell>
   );
 }

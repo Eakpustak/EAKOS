@@ -89,3 +89,26 @@ export async function changePassword(formData: FormData) {
   // Every sign-in that began before now (including this one) is stale from here on.
   redirect("/login?notice=password-changed");
 }
+
+/**
+ * Turn the email copy of your notifications on or off. In-app notifications are unaffected, and an
+ * email is never an acknowledgement: anything that needs a response still has to be opened in the app.
+ */
+export async function setEmailNotifications(formData: FormData) {
+  const user = await requireUser({ allowPasswordChange: true });
+  const on = formData.get("emailNotifications") === "on";
+  if (on === user.emailNotifications) back("ok", "Nothing to change.");
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { emailNotifications: on } });
+      await tx.auditEvent.create({
+        data: { actorUserId: user.id, action: on ? "account.email_on" : "account.email_off", resourceType: "user", resourceId: user.id, outcome: "success" },
+      });
+    });
+  } catch (e) {
+    console.error("setEmailNotifications failed", e);
+    back("error", "Your preference could not be saved. Nothing was changed; please try again.");
+  }
+  revalidatePath("/settings");
+  back("ok", on ? "You will now get an email for new notifications." : "Email notifications are off. You will still see them in the workspace.");
+}

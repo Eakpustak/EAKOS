@@ -1,32 +1,45 @@
-import { UserPlus } from "lucide-react";
+import Link from "next/link";
+import { Settings2, UserPlus } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ConfirmSubmit } from "@/lib/confirm";
+import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
-import { Field, PageHeader, Person } from "@/lib/ui";
+import { DepartmentTags, Field, PageHeader, Person } from "@/lib/ui";
 import { createUser, resetUserPassword, setUserStatus } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-type Params = { error?: string; ok?: string; email?: string; displayName?: string; departmentId?: string };
+type Params = { error?: string; ok?: string; email?: string; displayName?: string; depts?: string; heads?: string; primary?: string };
+
+const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
 
 export default async function ManageUsers({ searchParams }: { searchParams: Params }) {
   const admin = await requireAdmin();
   const [users, departments] = await Promise.all([
-    db.user.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, displayName: true, email: true, status: true, systemRole: true } }),
-    db.department.findMany({ orderBy: { name: "asc" } }),
+    db.user.findMany({
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true, displayName: true, email: true, status: true, systemRole: true,
+        memberships: { select: { type: true, isPrimary: true, department: { select: { name: true } } } },
+      },
+    }),
+    db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   const v = searchParams;
+  // Re-fill the department picker after a validation error.
+  const heads = new Set(csv(v.heads));
+  const restored = csv(v.depts).map((departmentId) => ({ departmentId, type: heads.has(departmentId) ? "HEAD" : "MEMBER", isPrimary: departmentId === v.primary }));
   return (
     <Shell>
       <PageHeader
         title="Manage people"
         crumbs={[{ label: "Administration" }, { label: "Manage people" }]}
-        description="Add people with a temporary password and deactivate accounts that should no longer sign in."
+        description="Add people, put them in one or more departments, and deactivate accounts that should no longer sign in."
       />
 
-      <section className="card form-narrow" aria-labelledby="add-h">
+      <section className="card" aria-labelledby="add-h" style={{ marginBottom: "1.75rem" }}>
         <div className="card-head"><h2 id="add-h">Add a person</h2></div>
         <div className="card-body">
           <Flash error={v.error} ok={v.ok} />
@@ -35,19 +48,15 @@ export default async function ManageUsers({ searchParams }: { searchParams: Para
               <Field id="displayName" label="Full name" required>
                 <input id="displayName" name="displayName" defaultValue={v.displayName ?? ""} maxLength={120} required />
               </Field>
-              <Field id="email" label="Email" required>
+              <Field id="email" label="Email" required hint="Notification emails are sent to this address.">
                 <input id="email" name="email" type="email" defaultValue={v.email ?? ""} required />
               </Field>
-              <Field id="password" label="Temporary password" required hint="At least 10 characters. Share it securely. They must replace it when they first sign in.">
-                <input id="password" name="password" type="text" minLength={10} required autoComplete="off" />
-              </Field>
-              <Field id="departmentId" label="Primary department" required>
-                <select id="departmentId" name="departmentId" defaultValue={v.departmentId ?? ""} required>
-                  <option value="" disabled>Choose a department</option>
-                  {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </Field>
-              <div className="full"><label className="check"><input type="checkbox" name="isHead" /> Department head</label></div>
+              <div className="full">
+                <Field id="password" label="Temporary password" required hint="At least 10 characters. Share it securely. They must replace it when they first sign in.">
+                  <input id="password" name="password" type="text" minLength={10} required autoComplete="off" />
+                </Field>
+              </div>
+              <div className="full"><MembershipEditor departments={departments} initial={restored} /></div>
             </div>
             <div className="btn-row"><button type="submit"><UserPlus className="ic" aria-hidden="true" />Add person</button></div>
           </form>
@@ -59,23 +68,27 @@ export default async function ManageUsers({ searchParams }: { searchParams: Para
         <div className="table-wrap">
           <div className="table-scroll">
             <table className="responsive">
-              <thead><tr><th>Name</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+              <thead><tr><th>Name</th><th>Departments</th><th>Role</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={u.id}>
                     <td className="primary"><Person name={u.displayName} sub={u.email} /></td>
+                    <td data-label="Departments"><DepartmentTags memberships={u.memberships} /></td>
                     <td data-label="Role">{u.systemRole === "ADMIN" ? <span className="badge head">Administrator</span> : "Member"}</td>
                     <td data-label="Status">{u.status === "ACTIVE" ? <span className="badge ok">Active</span> : <span className="badge off">Deactivated</span>}</td>
                     <td data-label="">
-                      <form action={setUserStatus}>
-                        <input type="hidden" name="id" value={u.id} />
-                        <input type="hidden" name="status" value={u.status === "ACTIVE" ? "DEACTIVATED" : "ACTIVE"} />
-                        {u.status === "ACTIVE" ? (
-                          <ConfirmSubmit danger label="Deactivate" title={`Deactivate ${u.displayName}?`}
-                            message="They will be signed out of new requests immediately and can no longer sign in. Their tasks and history are kept. You can reactivate them later."
-                            confirmLabel="Deactivate" />
-                        ) : <button className="quiet sm" type="submit">Reactivate</button>}
-                      </form>
+                      <div className="row-actions">
+                        <Link className="btn quiet sm" href={`/admin/users/${u.id}`}><Settings2 className="ic" aria-hidden="true" />Departments</Link>
+                        <form action={setUserStatus}>
+                          <input type="hidden" name="id" value={u.id} />
+                          <input type="hidden" name="status" value={u.status === "ACTIVE" ? "DEACTIVATED" : "ACTIVE"} />
+                          {u.status === "ACTIVE" ? (
+                            <ConfirmSubmit danger label="Deactivate" title={`Deactivate ${u.displayName}?`}
+                              message="They will be signed out of new requests immediately and can no longer sign in. Their tasks and history are kept. You can reactivate them later."
+                              confirmLabel="Deactivate" />
+                          ) : <button className="quiet sm" type="submit">Reactivate</button>}
+                        </form>
+                      </div>
                       {u.id !== admin.id && (
                         <details style={{ marginTop: ".5rem" }}>
                           <summary>Reset password</summary>

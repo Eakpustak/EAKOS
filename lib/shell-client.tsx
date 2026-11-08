@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Bell, Briefcase, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Settings, Users, UserCog, X } from "lucide-react";
+import { BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Settings, Users, UserCog, X } from "lucide-react";
 
-const ICONS = { work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, releases: Rocket } as const;
+const ICONS = { work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, releases: Rocket } as const;
 export type NavIcon = keyof typeof ICONS;
 
 export function NavItem({ href, label, icon, count, countLabel = "unread" }: { href: string; label: string; icon: NavIcon; count?: number; countLabel?: string }) {
@@ -20,11 +20,42 @@ export function NavItem({ href, label, icon, count, countLabel = "unread" }: { h
   );
 }
 
+type Theme = "system" | "light" | "dark";
+const THEME_KEY = "eakos-theme";
+
+/** Cycles system -> light -> dark. The choice is remembered in this browser only; the OS setting is the default. */
+function ThemeToggle() {
+  const [theme, setTheme] = useState<Theme>("system");
+  useEffect(() => {
+    try {
+      const t = localStorage.getItem(THEME_KEY);
+      if (t === "light" || t === "dark") setTheme(t);
+    } catch { /* storage can be blocked; the OS setting still applies */ }
+  }, []);
+  function next() {
+    const n: Theme = theme === "system" ? "light" : theme === "light" ? "dark" : "system";
+    setTheme(n);
+    if (n === "system") document.documentElement.removeAttribute("data-theme");
+    else document.documentElement.setAttribute("data-theme", n);
+    try { if (n === "system") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, n); } catch { /* ignore */ }
+  }
+  const Icon = theme === "light" ? Sun : theme === "dark" ? Moon : Monitor;
+  const label = theme === "system" ? "Theme: follows your device. Switch to light" : theme === "light" ? "Theme: light. Switch to dark" : "Theme: dark. Switch to follow your device";
+  return (
+    <button type="button" className="icon-btn" aria-label={label} title={label} onClick={next}>
+      <Icon className="ic" aria-hidden="true" />
+    </button>
+  );
+}
+
 /** Desktop: sidebar is always visible. Mobile: a drawer toggled from the top bar. */
-export function ShellFrame({ sidebar, children }: { sidebar: React.ReactNode; children: React.ReactNode }) {
+export function ShellFrame({ sidebar, context, unread, userName, children }: {
+  sidebar: React.ReactNode; context: React.ReactNode; unread: number; userName: string; children: React.ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
   const toggle = useRef<HTMLButtonElement>(null);
+  const initials = userName.trim().split(/\s+/).filter(Boolean).map((p, i, a) => (i === 0 || i === a.length - 1 ? p[0] : "")).join("").toUpperCase() || "?";
 
   useEffect(() => setOpen(false), [path]);
   useEffect(() => {
@@ -42,12 +73,21 @@ export function ShellFrame({ sidebar, children }: { sidebar: React.ReactNode; ch
       <div id="sidebar" className="sidebar">{sidebar}</div>
       <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="content-col">
-        <div className="mobilebar">
-          <span className="brand"><span className="brand-mark" aria-hidden="true">EP</span><span className="brand-name">EAK PUSTAK</span></span>
-          <button ref={toggle} type="button" className="quiet icon" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen((v) => !v)}>
+        <header className="topbar">
+          <button ref={toggle} type="button" className="icon-btn menu-btn" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen((v) => !v)}>
             {open ? <X className="ic" aria-hidden="true" /> : <Menu className="ic" aria-hidden="true" />}
           </button>
-        </div>
+          <span className="brand"><span className="brand-mark" aria-hidden="true">EP</span><span className="brand-name">EAK PUSTAK</span></span>
+          <div className="topbar-ctx">{context}</div>
+          <div className="topbar-actions">
+            <ThemeToggle />
+            <Link href="/notifications" className="icon-btn" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications">
+              <Bell className="ic" aria-hidden="true" />
+              {unread > 0 && <span className="dot" aria-hidden="true">{unread > 9 ? "9+" : unread}</span>}
+            </Link>
+            <Link href="/settings" className="avatar" aria-label="Account settings" title="Account settings">{initials}</Link>
+          </div>
+        </header>
         <main id="main" tabIndex={-1}>{children}</main>
       </div>
     </div>

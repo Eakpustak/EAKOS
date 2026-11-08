@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validatePassword } from "@/lib/account";
+import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMemberships, type MembershipRow } from "@/lib/memberships";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -14,12 +15,15 @@ function back(kind: "error" | "ok", msg: string, keep?: Record<string, string>):
   redirect(`/admin/users?${params.toString()}`);
 }
 
+/** Same, for one person's page. */
+function backToPerson(id: string, kind: "error" | "ok", msg: string): never {
+  redirect(`/admin/users/${encodeURIComponent(id)}?${new URLSearchParams({ [kind]: msg }).toString()}`);
+}
+
 const createSchema = z.object({
   email: z.string().trim().email("Enter a valid email address").transform((s) => s.toLowerCase()),
   displayName: z.string().trim().min(1, "Full name is required").max(120, "Name is too long (max 120)"),
   password: z.string().min(10, "Temporary password must be at least 10 characters").max(200),
-  departmentId: z.string().min(1, "Choose a department"),
-  isHead: z.boolean(),
 });
 
 export async function createUser(formData: FormData) {
@@ -28,16 +32,22 @@ export async function createUser(formData: FormData) {
     email: String(formData.get("email") ?? ""),
     displayName: String(formData.get("displayName") ?? ""),
     password: String(formData.get("password") ?? ""),
-    departmentId: String(formData.get("departmentId") ?? ""),
-    isHead: formData.get("isHead") === "on",
   };
+  const form = readMembershipForm(formData);
   // Preserve non-secret input on a validation error so the admin isn't retyping everything.
-  const keep = { email: raw.email, displayName: raw.displayName, departmentId: raw.departmentId };
+  const keep: Record<string, string> = {
+    email: raw.email, displayName: raw.displayName,
+    depts: form.member.join(","), heads: form.head.join(","), primary: form.primary ?? "",
+  };
   const parsed = createSchema.safeParse(raw);
   if (!parsed.success) back("error", parsed.error.issues[0].message, keep);
   const d = parsed.data;
   const weak = validatePassword(d.password, { email: d.email, displayName: d.displayName });
   if (weak) back("error", weak.replace("Password", "Temporary password"), keep);
+
+  const valid = new Set((await db.department.findMany({ select: { id: true } })).map((x) => x.id));
+  const norm = normalizeMemberships(form, valid);
+  if (!norm.ok) back("error", norm.error, keep);
 
   if (await db.user.findUnique({ where: { email: d.email } })) {
     back("error", "A person with that email already exists.", keep);
@@ -52,13 +62,11 @@ export async function createUser(formData: FormData) {
           displayName: d.displayName,
           passwordHash: await bcrypt.hash(d.password, 12),
           mustChangePassword: true,
-          memberships: {
-            create: { departmentId: d.departmentId, type: d.isHead ? "HEAD" : "MEMBER", isPrimary: true },
-          },
+          memberships: { create: norm.rows.map((r) => ({ departmentId: r.departmentId, type: r.type, isPrimary: r.isPrimary })) },
         },
       });
       await tx.auditEvent.create({
-        data: { actorUserId: admin.id, action: "user.create", resourceType: "user", resourceId: u.id, outcome: "success" },
+        data: { actorUserId: admin.id, action: "user.create", resourceType: "user", resourceId: u.id, outcome: "success", metadata: { departments: norm.rows } },
       });
       return u;
     });
@@ -67,13 +75,72 @@ export async function createUser(formData: FormData) {
       back("error", "A person with that email already exists.", keep);
     }
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
-      back("error", "That department no longer exists.", keep);
+      back("error", "One of those departments no longer exists.", keep);
     }
     console.error("createUser failed", e);
     back("error", "The person could not be added. Nothing was created; please try again.", keep);
   }
   revalidatePath("/admin/users");
-  back("ok", `${created.displayName} was added.`);
+  const n = norm.rows.length;
+  back("ok", `${created.displayName} was added to ${n} department${n === 1 ? "" : "s"}.`);
+}
+
+/**
+ * Replace a person's department memberships: which departments, head or member in each, and which is
+ * primary. The stored rows are replaced inside one transaction, so a failure leaves them unchanged.
+ * Existing work is untouched; access is re-derived from the new memberships on the next request.
+ */
+export async function updateMemberships(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) back("error", "Choose a person first.");
+
+  const target = await db.user.findUnique({
+    where: { id },
+    select: { displayName: true, memberships: { select: { departmentId: true, type: true, isPrimary: true } } },
+  });
+  if (!target) back("error", "That person no longer exists.");
+
+  const valid = new Set((await db.department.findMany({ select: { id: true } })).map((x) => x.id));
+  const norm = normalizeMemberships(readMembershipForm(formData), valid);
+  if (!norm.ok) backToPerson(id, "error", norm.error);
+
+  const before: MembershipRow[] = target.memberships.map((m) => ({ departmentId: m.departmentId, type: m.type, isPrimary: m.isPrimary }));
+  if (sameMemberships(before, norm.rows)) backToPerson(id, "ok", "No changes to save.");
+
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.departmentMembership.deleteMany({ where: { userId: id, departmentId: { notIn: norm.rows.map((r) => r.departmentId) } } });
+      for (const r of norm.rows) {
+        await tx.departmentMembership.upsert({
+          where: { userId_departmentId: { userId: id, departmentId: r.departmentId } },
+          update: { type: r.type, isPrimary: r.isPrimary },
+          create: { userId: id, departmentId: r.departmentId, type: r.type, isPrimary: r.isPrimary },
+        });
+      }
+      await tx.auditEvent.create({
+        data: { actorUserId: admin.id, action: "user.departments", resourceType: "user", resourceId: id, outcome: "success", metadata: { before, after: norm.rows } },
+      });
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") {
+      backToPerson(id, "error", "One of those departments no longer exists. Reload and try again.");
+    }
+    console.error("updateMemberships failed", e);
+    backToPerson(id, "error", "The departments could not be saved. Nothing was changed.");
+  }
+
+  // Approvals and head-only views depend on a head existing. Say so if this change left a department without one.
+  const lost = droppedHeadships(before, norm.rows);
+  const headless: string[] = [];
+  for (const departmentId of lost) {
+    const others = await db.departmentMembership.count({ where: { departmentId, type: "HEAD", userId: { not: id }, user: { status: "ACTIVE" } } });
+    if (others === 0) headless.push((await db.department.findUnique({ where: { id: departmentId }, select: { name: true } }))?.name ?? "a department");
+  }
+  revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${id}`);
+  const warn = headless.length ? ` Warning: ${headless.join(", ")} now ${headless.length === 1 ? "has" : "have"} no active head, so requests that need that head's approval cannot be decided until one is assigned.` : "";
+  backToPerson(id, "ok", `Departments updated for ${target.displayName}.${warn}`);
 }
 
 export async function setUserStatus(formData: FormData) {

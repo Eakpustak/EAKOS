@@ -1,0 +1,40 @@
+/**
+ * Where a notification points, and what kind of thing it is. Pure: shared by the in-app
+ * notifications page and the email templates so both always link to the same place.
+ * Order matters only if a row carried two references; none does today.
+ */
+export type NotificationRefs = {
+  handoverId?: string | null; contentId?: string | null; leadId?: string | null; projectId?: string | null;
+  leaveId?: string | null; caseId?: string | null; expenseId?: string | null; purchaseId?: string | null;
+  serviceId?: string | null; taskId?: string | null;
+};
+
+export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "general";
+
+const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string; label: string }[] = [
+  { key: "handoverId", kind: "handover", base: "/handovers", label: "Handover" },
+  { key: "contentId", kind: "hub", base: "/hub", label: "Company hub" },
+  { key: "leadId", kind: "lead", base: "/leads", label: "Lead" },
+  { key: "projectId", kind: "project", base: "/projects", label: "Project" },
+  { key: "leaveId", kind: "leave", base: "/leave", label: "Leave" },
+  { key: "caseId", kind: "checklist", base: "/checklists", label: "Checklist" },
+  { key: "expenseId", kind: "expense", base: "/expenses", label: "Expense" },
+  { key: "purchaseId", kind: "purchase", base: "/purchases", label: "Purchase" },
+  { key: "serviceId", kind: "service", base: "/service-requests", label: "Service request" },
+  { key: "taskId", kind: "task", base: "/tasks", label: "Task" },
+];
+
+function hit(n: NotificationRefs) {
+  return TABLE.find((t) => !!n[t.key]);
+}
+
+/** In-app path of the item, or null for a notification with no target. Ids are encoded defensively. */
+export function notificationPath(n: NotificationRefs): string | null {
+  const t = hit(n);
+  return t ? `${t.base}/${encodeURIComponent(String(n[t.key]))}` : null;
+}
+
+export function notificationKind(n: NotificationRefs): { kind: NotificationKind; label: string } {
+  const t = hit(n);
+  return t ? { kind: t.kind, label: t.label } : { kind: "general", label: "Notification" };
+}
