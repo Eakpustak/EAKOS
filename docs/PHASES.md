@@ -202,7 +202,7 @@ Acceptance:
 **Project:** EAK PUSTAK Operations System (EAKOS)  
 **Approach:** Incremental development, backward compatibility and phased releases.
 
-> V2 status 2026-11-08: started. Phase 1.2 slice 1 done (button-level loading, duplicate-submit prevention, safer confirm dialog; MEMORY 37). Everything else in V2 is not started.
+> V2 status 2026-11-08: started. Phase 1.2 done except file-upload progress: button-level loading, duplicate-submit prevention, safer confirm dialog (MEMORY 37), success toasts and navigation progress bar (MEMORY 38). Everything else in V2 is not started.
 
 ---
 

@@ -604,3 +604,18 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
   .stats.dash-stats .stat .stat-num { font-size: 1.6rem; }
   .stats.dash-stats .stat-note { display: none; }
 }
+
+/* ---------- Navigation progress bar and toasts (V2 1.2) ---------- */
+.nav-progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 100; pointer-events: none; opacity: 0; background: var(--primary); transform-origin: left; transform: scaleX(0); }
+.nav-progress[data-active] { opacity: 1; transform: scaleX(.85); }
+@media (prefers-reduced-motion: no-preference) {
+  .nav-progress { transition: opacity .2s, transform .2s; }
+  .nav-progress[data-active] { transition: opacity .1s, transform 8s cubic-bezier(.1, .6, .2, 1); }
+}
+.toasts { position: fixed; z-index: 90; top: 1rem; right: 1rem; left: 1rem; display: flex; justify-content: flex-end; pointer-events: none; }
+.toast { pointer-events: auto; display: flex; gap: .65rem; align-items: flex-start; max-width: 26rem; padding: .7rem .6rem .7rem .9rem; border: 1px solid; border-radius: var(--radius); font-size: .9rem; background: var(--surface); box-shadow: var(--shadow-md, 0 8px 24px rgb(0 0 0 / .18)); }
+.toast.ok { border-color: color-mix(in srgb, var(--success) 45%, transparent); }
+.toast.ok .ic { color: var(--success); margin-top: .1rem; }
+.toast > span { color: var(--text); flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.toast-x { min-height: 1.6rem; padding: .1rem .3rem; }
+@media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in .18s ease-out; } @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } } }

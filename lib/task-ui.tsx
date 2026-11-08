@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { fmtDate, isOverdue } from "./tasks";
 import { Alert, EmptyState, Person, PriorityBadge, StatusBadge } from "./ui";
+import { SuccessToast } from "@/lib/toast";
 
 type Row = {
   id: string; title: string; status: string; priority: string; dueAt: Date | null;
@@ -40,7 +41,8 @@ export function TaskTable({ rows, empty, children }: { rows: Row[]; empty: strin
 }
 
 export function Flash({ error, ok }: { error?: string; ok?: string }) {
+  // Errors stay inline next to the form (persistent, form values are kept); successes are toasts.
   if (error) return <Alert kind="err">{error}</Alert>;
-  if (ok) return <Alert kind="ok">{ok}</Alert>;
+  if (ok) return <SuccessToast message={ok} />;
   return null;
 }

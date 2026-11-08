@@ -793,3 +793,26 @@ Scope: first slice of the V2 roadmap (`docs/PHASES.md`, "EAKOS V2", Phase 1 → 
 - NOT verified: any real page or server action against a database (Prisma engines still unavailable here, so everything from sections 14-36 remains database-unverified); the 98 converted buttons were verified by type-check, build and the source-scan test, not clicked one by one.
 
 **Next action:** create the `v2` branch before merging this (V2 plan: V1 stays stable), run the DB click-throughs from sections 14-36 on a machine with Docker/Postgres, then V2 Phase 1.2 slice 2 (success/error toasts replacing `?ok=`/`?error=` banners, navigation progress bar), then 1.3 dashboard.
+
+## 38. V2 Phase 1.2 slice 2 — success toasts and navigation progress bar (2026-11-08)
+
+Scope: V2 roadmap Phase 1.2 ("success notifications", "global page loading indicators"). NOT in this slice: file-upload progress, table loading states beyond existing `loading.tsx` skeletons, dashboard revamp (1.3).
+
+**Added / changed**
+- `lib/toast.tsx` `SuccessToast` (client): shown for `?ok=`. Role `status`, close button, auto-hides after 6 s, and removes only the `ok` parameter from the URL (`history.replaceState`) so a refresh does not replay it and other parameters survive. `Flash` (`lib/task-ui.tsx`, used by 54 pages) now renders it for success.
+- DECISION: errors (`?error=`) stay as the inline `Alert` next to the form (persistent, `role=alert`, form values preserved in the query string). Only successes became toasts.
+- `lib/nav-progress.tsx` + `lib/nav-progress-logic.ts` (pure, unit tested): thin top bar mounted once in `app/layout.tsx`. Starts on clicks that begin an in-app navigation (internal link, different path or query; ignores modified clicks, new tab, download, hash-only, other origins, `mailto:`/`javascript:`), stops when path or query changes, on `popstate`, or after 15 s.
+- CSS: `.nav-progress`, `.toasts`, `.toast` (reduced-motion respected).
+- Tests: `tests/nav-progress.test.ts` (4). `npm test` total 246.
+
+**Lessons**
+- The click listener must use the CAPTURE phase: Next's `<Link>` calls `preventDefault()` before the event reaches `document`, so a bubbling listener that honours `defaultPrevented` never fires. (Found by browser test, not by unit test.)
+- A GET `<form>` is a full document load and Next streams the shell at once, so no progress bar can live across it; a first attempt to handle GET submits was removed as dead code. POST server-action forms are covered by `SubmitButton`.
+- Playwright `click()` waits for the navigation it causes; use `no_wait_after=True` when observing in-flight state.
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds (47 pages), `npm test` 246/246.
+- Real Chromium against `next start` with a throwaway probe page (deleted, middleware restored): toast text and `role=status`, `ok` removed from the URL while other params stayed, no toast after refresh, dismiss works, auto-hide at 6 s, `?error=` renders inline and produces no toast; progress bar idle, ON during a slow link navigation, OFF on arrival, OFF for Ctrl-click and for a POST action form; Back during a load clears it.
+- NOT verified: behaviour on real pages with a database (same limitation as sections 14-37); screen-reader announcement of the toast was not tested with an actual screen reader; the bar was not checked in dark mode or on a phone viewport.
+
+**Next action:** V2 Phase 1.3 dashboard revamp (role-aware widgets: employees, active projects, open leads, pending tasks, upcoming holidays, pending approvals, outstanding invoices, active incidents), keeping every widget behind the existing access rules; or first run the database click-throughs from sections 14-36.
