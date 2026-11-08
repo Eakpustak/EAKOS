@@ -816,3 +816,11 @@ Scope: V2 roadmap Phase 1.2 ("success notifications", "global page loading indic
 - NOT verified: behaviour on real pages with a database (same limitation as sections 14-37); screen-reader announcement of the toast was not tested with an actual screen reader; the bar was not checked in dark mode or on a phone viewport.
 
 **Next action:** V2 Phase 1.3 dashboard revamp (role-aware widgets: employees, active projects, open leads, pending tasks, upcoming holidays, pending approvals, outstanding invoices, active incidents), keeping every widget behind the existing access rules; or first run the database click-throughs from sections 14-36.
+
+## 39. Fix: "My work" opened a different page (2026-11-08)
+
+Symptom: the home page (`/`, nav "My work") showed another module's page. In the uploaded snapshot `app/page.tsx` was a copy of the Vendors page and `app/page.tsx.broken-backup` a copy of Documents (it imported `./actions`, which does not exist beside `app/page.tsx`). This is the same defect MEMORY 12 and 14 describe as fixed, so the file was overwritten again outside this history.
+Fix: `app/page.tsx` rebuilt as the real dashboard: six tiles (open, overdue, due in 7 days, blocked, handovers awaiting your response, unread notifications) plus a "Next up" list of 5 tasks. Counts use `visibleTaskWhere` and the same filters as `/tasks`, so a tile and its list agree; each tile links to the filtered list.
+Tests: `tests/home-page.test.ts` (2): home must say "My work", must not import `./actions`, must not equal any other `app/*/page.tsx`, and its links must point to existing pages. `npm test` total 248.
+Verified: `tsc --noEmit` clean, `next build` OK, tests pass. NOT verified: the page against a database or in a browser (no DB here).
+Do NOT "fix" it by changing the import to `./documents/actions`: that only makes a Documents copy compile.
