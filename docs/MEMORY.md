@@ -937,3 +937,32 @@ Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation,
 
 **Next action:** on a machine with Docker: `npm ci`, `npx prisma migrate deploy`, `tsc --noEmit`, `next build`, then as the HR head add a recurring holiday, view it in a later year, override it for one year, edit and remove; as a member confirm there is no Edit/Add and `/holidays/<id>` redirects. Then V2 Phase 3.2/3.3 (employee documents and visibility).
 
+## 45. V2 Phase 3.2 + 3.3 — employee document library and visibility (2026-11-08)
+
+**Added / changed**
+- Schema: `EmployeeDocument.visibility` (`DocumentVisibility`: PRIVATE / EMPLOYEE / ORGANIZATION, DB default EMPLOYEE) and `expiresOn` (optional date), indexes on both; migration `20261206000000_document_visibility` (existing documents become EMPLOYEE, which is exactly who could read them before).
+- `lib/documents.ts` (pure): `canReadDocument(user, {subjectId, visibility})` (signature changed from a bare subject id), `documentReadWhere` (Prisma twin), `documentStatus` (derived, never stored), `validateDocMeta`, `parseDocFilters`, `documentFilterWhere`, `inlineHeader`.
+- `/documents`: searchable library (file name, note, person), category and status filters, HR-only visibility and person filters, 25 per page, columns for person, category, status, visibility, size, added. `/documents/[id]`: metadata (category, visibility, status, file type and size, uploaded date and by, note), Download, Preview, and for the HR head an edit form (category, expiry, note, visibility) and Remove.
+- Upload form: expiry date and a required visibility choice (Employee preselected). New action `updateDocument`; `uploadDocument` stores both fields.
+- `/api/documents/[id]?inline=1` serves a preview (inline disposition, audited as `document.preview`); without it, behaviour is unchanged (attachment, audited `document.download`).
+- Sidebar: "Documents" for non-HR (count uses `documentReadWhere`), "Employee documents" for the HR head.
+
+**Decisions (NOT confirmed by stakeholders)**
+- Private = HR head only, even the employee it is about cannot open it. "Authorized administrators" is read as the HR head because the Administrator role alone grants nothing (RULES 2.7).
+- Employee = HR head + the employee it is about (the previous behaviour).
+- Organization = every signed-in active employee. This is the widest setting; the form says so. Whether it should be narrower (for example department heads only) is an open question.
+- Management of documents is unchanged: HR head only, never about themselves. The file cannot be replaced; add a new one and remove the old.
+- Status is derived: valid through the expiry date itself, "expires soon" = today to 30 days ahead, otherwise valid; no expiry date = "No expiry". There is no reminder or notification for expiring documents yet.
+- Categories are the existing five kinds; no new categories were added.
+- A missing document and a forbidden one both show not-found (page) or 404 (route). Filters are ANDed after the read filter, and HR-only filters are dropped from the URL for everyone else.
+- Audit: `document.update` records which fields changed and before/after for category, visibility and expiry, never the note text; visibility and "has expiry" are added to `document.upload`.
+- PDF preview opens in a new tab: Caddy sends `X-Frame-Options: DENY`, so no iframe, and the PDF response drops `sandbox` from its CSP (a sandboxed response cannot use the browser's PDF viewer) but keeps `default-src 'none'`, `nosniff` and the exact mime type. Images preview inline through an `<img>` tag.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 315 pass, 0 fail (309 before; documents tests 8 to 14). Two mutations (EMPLOYEE readable by anyone; PRIVATE readable by the subject) each fail the read test. All touched files parse (syntax only).
+- NOT verified: `tsc`, `next build`, the migration, any page or action against a database, uploads, previews or downloads in a browser, and above all that Chrome shows the PDF preview under the new CSP. This sandbox has no `node_modules`, Postgres or browser session against the app. As before, none of the earlier document risks (multipart body size, volume ownership, redirect inside the route handler) are re-checked.
+
+**Not done in 3.2/3.3:** expiry reminders, replacing a file, version history, a library view for the HR head's own records, per-category permissions, document restore in `restore.sh`.
+
+**Next action:** with Docker: build, apply the migration, then as HR head add a PDF and a PNG with each visibility; as the employee confirm Employee and Organization open and Private is 404 (and an audit `denied`); as another employee confirm only Organization opens; check the PDF preview tab renders; filter by status and search by name. Then the next V2 phase (see PHASES).
+

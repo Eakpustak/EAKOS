@@ -689,6 +689,10 @@ model EmployeeDocument {
   sha256       String
   storageKey   String       @unique
   note         String?
+  /// Who may open it besides the HR head: PRIVATE nobody, EMPLOYEE the person it is about, ORGANIZATION every signed-in employee.
+  visibility   DocumentVisibility @default(EMPLOYEE)
+  /// Optional; the status (valid / expiring soon / expired) is derived from it, never stored.
+  expiresOn    DateTime?    @db.Date
   uploadedById String
   clientToken  String?      @unique
   createdAt    DateTime     @default(now())
@@ -696,6 +700,14 @@ model EmployeeDocument {
   uploadedBy   User         @relation("DocumentUploader", fields: [uploadedById], references: [id])
 
   @@index([subjectId, createdAt])
+  @@index([visibility])
+  @@index([expiresOn])
+}
+
+enum DocumentVisibility {
+  PRIVATE
+  EMPLOYEE
+  ORGANIZATION
 }
 
 enum ExpenseStatus {
