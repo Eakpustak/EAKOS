@@ -89,6 +89,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       label: "Administration",
       items: user.systemRole === "ADMIN" ? [
         <NavItem key="people" href="/admin/users" label="Manage people" icon="admin" />,
+        <NavItem key="roles" href="/admin/project-roles" label="Project roles" icon="projects" />,
         <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
       ] : [],
     },

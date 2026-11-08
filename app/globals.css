@@ -619,3 +619,11 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
 .toast > span { color: var(--text); flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .toast-x { min-height: 1.6rem; padding: .1rem .3rem; }
 @media (prefers-reduced-motion: no-preference) { .toast { animation: toast-in .18s ease-out; } @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } } }
+
+/* Dashboard: holidays and recent activity side by side on desktop, stacked on small screens. */
+.dash-cols { display: grid; gap: 1.5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 52rem) { .dash-cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* Inline role selector next to a member (project People list). */
+.inline-form { display: flex; gap: .4rem; align-items: center; }
+.inline-form select { max-width: 11rem; }

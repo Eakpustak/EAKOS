@@ -6,13 +6,14 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Progress, ProjectStatusBadge } from "@/lib/project-ui";
 import { Flash } from "@/lib/task-ui";
+import { peopleRows } from "@/lib/project-roles";
 import { Field, PageHeader, Person } from "@/lib/ui";
 import { STATUS_LABEL, dueStr, fmtDate, fmtDateTime, todayStr, visibleTaskWhere } from "@/lib/tasks";
 import { canAccessHandover } from "@/lib/handovers";
 import {
   canAccessProject, canManageProject, isProjectOpen, milestoneOverdue, milestoneProgress, nextProjectStatuses, projectStatusLabel,
 } from "@/lib/projects";
-import { addMember, addMilestone, changeProjectStatus, createProjectTask, removeMember, setMilestone } from "../actions";
+import { addMember, addMilestone, changeMemberRole, changeProjectStatus, createProjectTask, removeMember, setMilestone } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
@@ -22,10 +23,10 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
   const p = await db.project.findUnique({
     where: { id: params.id },
     include: {
-      owner: { select: { displayName: true } },
+      owner: { select: { id: true, displayName: true, status: true } },
       createdBy: { select: { displayName: true } },
       department: { select: { name: true } },
-      members: { include: { user: { select: { id: true, displayName: true, status: true } } }, orderBy: { createdAt: "asc" } },
+      members: { include: { user: { select: { id: true, displayName: true, status: true } }, role: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
       milestones: { orderBy: [{ status: "asc" }, { dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }] },
       handover: { select: { id: true, title: true, senderId: true, receiverId: true, fromDepartmentId: true, toDepartmentId: true } },
     },
@@ -51,6 +52,8 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
       ? db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { departmentId: p.departmentId } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } })
       : Promise.resolve([]),
   ]);
+  const roles = await db.projectRole.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
+  const rows = peopleRows(p.owner, p.members);
   const memberIds = new Set(p.members.map((m) => m.userId));
   const addable = deptPeople.filter((x) => x.id !== p.ownerId && !memberIds.has(x.id));
   const assignable = deptPeople.filter((x) => x.id === p.ownerId || memberIds.has(x.id));
@@ -58,7 +61,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
 
   return (
     <Shell>
-      <PageHeader title={p.name} crumbs={[{ label: "Projects", href: "/projects" }, { label: p.name }]} description={`${p.department.name} · owner ${p.owner.displayName}`}>
+      <PageHeader title={p.name} crumbs={[{ label: "Projects", href: "/projects" }, { label: p.name }]} description={`${p.department.name} · project owner ${p.owner.displayName}`}>
         <div className="meta-row"><ProjectStatusBadge status={p.status} /><Progress {...prog} /></div>
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
@@ -166,19 +169,32 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
             <div className="card-head"><h2 id="mem-h">People</h2></div>
             <div className="card-body">
               <ul className="list" style={{ margin: "-.5rem -1rem 0" }}>
-                <li><div className="grow"><Person name={p.owner.displayName} sub="Delivery owner" /></div></li>
-                {p.members.map((m) => (
-                  <li key={m.id}>
-                    <div className="grow"><Person name={m.user.displayName} sub={m.user.status === "ACTIVE" ? "Member" : "Member (deactivated)"} /></div>
-                    {manage && open && (
-                      <form action={removeMember}>
-                        <input type="hidden" name="projectId" value={p.id} />
-                        <input type="hidden" name="userId" value={m.userId} />
-                        <SubmitButton  className="quiet danger-text" aria-label={`Remove ${m.user.displayName}`}>Remove</SubmitButton>
-                      </form>
-                    )}
-                  </li>
-                ))}
+                {rows.map((r) => {
+                  const m = p.members.find((x) => x.userId === r.userId);
+                  return (
+                    <li key={r.userId}>
+                      <div className="grow"><Person name={r.name} sub={r.deactivated ? `${r.label} (deactivated)` : r.label} /></div>
+                      {manage && open && m && (
+                        <>
+                          <form action={changeMemberRole} className="inline-form">
+                            <input type="hidden" name="projectId" value={p.id} />
+                            <input type="hidden" name="userId" value={m.userId} />
+                            <select name="roleId" defaultValue={m.roleId} aria-label={`Role for ${r.name}`}>
+                              {!roles.some((x) => x.id === m.roleId) && <option value={m.roleId} disabled>{m.role.name} (retired)</option>}
+                              {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                            </select>
+                            <SubmitButton className="quiet">Save</SubmitButton>
+                          </form>
+                          <form action={removeMember}>
+                            <input type="hidden" name="projectId" value={p.id} />
+                            <input type="hidden" name="userId" value={m.userId} />
+                            <SubmitButton className="quiet danger-text" aria-label={`Remove ${r.name}`}>Remove</SubmitButton>
+                          </form>
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
               {manage && open && addable.length > 0 && (
                 <form action={addMember} className="action-block" style={{ marginTop: "1rem" }}>
@@ -187,6 +203,12 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                     <select id="a-user" name="userId" required defaultValue="">
                       <option value="" disabled>Choose a person…</option>
                       {addable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="a-role" label="Project role">
+                    <select id="a-role" name="roleId" required defaultValue="">
+                      <option value="" disabled>Choose a role…</option>
+                      {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                     </select>
                   </Field>
                   <SubmitButton  className="quiet">Add</SubmitButton>

@@ -3,7 +3,7 @@
 
 > This file is the compact handoff note for future development sessions. Keep it factual, current and concise.
 
-- Last updated: 2026-11-26
+- Last updated: 2026-11-08
 - Status: Phase 3 (handovers) written and partially verified (see section 14); Phase 1 scaffolded, Phase 2 (tasks) written, UI redesigned per DESIGN.md, Phase 2 known gaps closed (admin silent failures, form-input preservation, creator-only edit); NOTHING build-verified against a real toolchain/database yet (see sections 10, 12, 13).
 - Current milestone: Phase 9 start (restore of documents, rollout doc, section 35) on top of Phase 8 slice 4 (technical SOPs via the hub, section 34, completes Phase 8 as written) on top of slice 3 (releases, section 33) on top of slice 2 (incidents, section 32) on top of slice 1 (technical assets, section 31) on top of Phase 7 slice 6 (renewals, section 30; completes Phase 7 as written) on top of slice 5 (invoice/quotation register, section 29) on top of slice 4 (service requests, section 28) on top of slice 3 (purchase requests, section 27) on top of slice 2 (vendor register, section 26) on top of slice 1 (expenses, section 25) on top of Phase 6 (complete as written; slice 5 restricted document register, section 24) on top of slice 4 (HR checklist widget, section 23) on top of slice 3 (onboarding/offboarding checklists, section 22) written on top of Phase 5 (complete as written, section 21), account settings (section 21) and Phase 6 slices 1-2 (sections 19-20). NOTHING has run against a live Prisma engine or database; build, apply migrations and click through before adding more.
 
@@ -824,3 +824,68 @@ Fix: `app/page.tsx` rebuilt as the real dashboard: six tiles (open, overdue, due
 Tests: `tests/home-page.test.ts` (2): home must say "My work", must not import `./actions`, must not equal any other `app/*/page.tsx`, and its links must point to existing pages. `npm test` total 248.
 Verified: `tsc --noEmit` clean, `next build` OK, tests pass. NOT verified: the page against a database or in a browser (no DB here).
 Do NOT "fix" it by changing the import to `./documents/actions`: that only makes a Documents copy compile.
+
+## 40. V2 Phase 1.3 — dashboard revamp (2026-11-08)
+
+Scope: V2 roadmap 1.3. "My work" (`/`) keeps its six personal task/handover/notification tiles and gains role-aware sections. NOT in this slice: service availability (there is no monitoring to read; do not fake it), a company-wide activity feed, charts.
+
+**Added / changed**
+- `lib/dashboard.ts` (pure): `visibleWidgets(user)`, `approvalQueues(user)`, `leaveReviewWhere(user)`, `outstandingLabel`, `severeNote`. No new permissions: each widget is gated by the module's own helper (`isSalesMember`, `canViewRecords`, `canViewAssets`) and counted with the module's own `where` (`visibleProjectWhere`, `visibleLeadWhere`, `expenseWhere(..,"review"|"pay")`, `purchaseWhere(..,"review"|"order")`, the /leave "To decide" filter).
+- `app/page.tsx`: new sections "Waiting on your decision" (heads only; leave, expenses, purchases, plus "to pay" for the Finance head and "to order" for the Operations head), "Company" tiles (People and Active projects for everyone; Open leads for Sales; Outstanding invoices for Finance/Operations heads, per currency, never summed across currencies; Active incidents for Technology), "Upcoming holidays" (next 3) and "Recent activity" (the person's OWN last 5 notifications, generic titles, linked via `notificationPath`). A restricted widget is neither rendered nor queried.
+- `app/globals.css`: `.dash-cols` two-column layout, stacked under 52rem.
+- `tests/dashboard.test.ts` (14). `npm test` total 262.
+
+**Decisions**
+- "Recent activities" is the person's own notification feed, not an audit feed: audit events include other people's actions and have no per-viewer access rule yet.
+- "Pending tasks" is the existing Open tasks tile; "Pending approvals" is the decision list above.
+- People count = active users, same audience as the Directory page (every signed-in user).
+
+**Verification (actual results)**
+- `prisma generate --no-engine` types only (engine download blocked by the sandbox proxy, so a placeholder engine path was used for generation). `tsc --noEmit` clean, `next build` succeeds, `npm test` 262/262 (baseline before changes 248/248). Mutation check: showing incidents to everyone made 3 dashboard tests fail.
+- NOT verified: the page against a database or in a browser (no Postgres or Prisma engine here), so the queries (`groupBy`, `notification` select, `holiday` range) have only been type-checked. Same limitation as sections 14-39.
+
+**Housekeeping found, not changed:** the zip contains stray files at the repo root (`o docker compose ps`, `tore docker-compose.yml`, two `docker-compose.yml.*backup` files) and `app/page.tsx.broken-backup`. They look like shell typos and old copies; delete after checking.
+
+**Next action:** run the DB click-throughs from sections 14-36 on a machine with Docker, and open `/` as an ordinary member, a Sales intern, the Sales head, the Finance head and a Technology member to confirm each sees only their widgets. Then V2 Phase 2.1 (employee management) or 1.2's remaining file-upload progress.
+
+## 41. V2 Phase 2.1 slice 1 — employee directory and profiles (2026-11-08)
+
+Scope: searchable directory, profile page, designation and joining date. NOT in this slice: employee activity overview, per-person access management beyond the existing admin screens, role definitions, HR-head editing of profiles, bulk import.
+
+**Added / changed**
+- Schema: `User.designation` (optional, 1-80 chars, DB CHECK) and `User.joinedOn` (optional date); migration `20261202000000_employee_profile`.
+- `lib/employees.ts` (pure): `parseFilters`, `directoryWhere`, `canSeeInactive`, `canViewProfile`, `validateProfile`, `tenureLabel`.
+- `/directory`: search (name, email, designation, case-insensitive), department filter, status filter, joining date column, 25 per page. `/directory/[id]`: profile (designation, departments, joined + tenure, status).
+- `/admin/users/[id]`: Profile card; `updateProfile` action (admin only, no-op saves write nothing, audited as `user.profile` with before/after).
+
+**Decisions**
+- Audience unchanged: every signed-in user sees active people's name, email, designation, departments, joining date. Deactivated people are listed only for Administrators and the HR head; a status filter anyone else sends falls back to Active, and their profile URL redirects.
+- Only Administrators edit profiles for now (same screen as departments). Whether the HR head should is an open question.
+- Joining date may be up to 90 days ahead (people added before they start) and not before 1980-01-01.
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds, `npm test` 273/273 (262 before).
+- First real-database check in this project's recent sessions: Postgres 16 was available. All migrations applied in order with `ON_ERROR_STOP` and no error; the new columns and CHECK exist; an empty designation is rejected and a valid one accepted.
+- NOT verified: the pages and `updateProfile` against Prisma (engine download blocked), and in a browser. Search `contains/insensitive` and the `AND` filters are type-checked and unit-tested as plain objects only.
+
+**Next action:** click through as a member (search "sales", filter by department, `?status=ALL` must still show active only, open a deactivated person's URL: redirected), then as admin set a designation and joining date and confirm the audit row. Then Phase 2.2 (project ownership and member roles).
+
+## 42. V2 Phase 2.2 — project owners and member roles (2026-11-08)
+
+Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation, per-role permissions (a role is a label; access still comes from owner / member / department head), an "administrator may modify any project" override (RULES 2.7: the Administrator role alone grants nothing; owner and department head manage).
+
+**Root cause of the confusing labels:** `ProjectMember` had no role at all. The page printed a hard-coded "Member" for everyone and "Delivery owner" for the owner, so no real role could ever be shown.
+
+**Added / changed**
+- Models `ProjectRole` (name, unique `nameKey`, active, sortOrder) and `ProjectMember.roleId` (required, FK RESTRICT); migration `20261203000000_project_roles`. It seeds Project Manager, Developer, Designer, Tester, Reviewer, Stakeholder, Member and backfills every existing member to "Member".
+- `lib/project-roles.ts` (pure): `validateRoleName`, `roleNameKey`, `canAssignRole`, `peopleRows`, `OWNER_LABEL`.
+- Project page People list: owner first, always "Project owner" (it is `Project.ownerId`, never a member row); each member shows the role stored on their membership record; owner/head get a role selector per member and a role field when adding. New action `changeMemberRole` (owner or department head, project open, active role only, no-op writes nothing, audited `project.member_role`). `addMember` now requires an active role. Duplicates stay impossible (unique `[projectId, userId]`, plus the owner cannot be added).
+- `/admin/project-roles` (Administrators): add, rename, retire/restore. Roles are never deleted (FK blocks it and no delete action exists), so retired roles still display on existing members and show as "(retired)" in the selector. The name "Project owner" is reserved.
+- Nav: Administration → Project roles. `tests/project-roles.test.ts` (9). `npm test` total 282.
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds, `npm test` 282/282.
+- Real Postgres 16: all migrations up to 2.1 applied, a project with one member inserted, then the new migration applied: member became "Member", 7 roles seeded, a duplicate name key (`developer ` vs `Developer`) rejected, deleting an in-use role rejected by the FK.
+- NOT verified: the pages and actions through Prisma (engine download blocked) or in a browser.
+
+**Next action:** click through: owner adds a person as Developer, changes them to Reviewer (page shows Reviewer, audit row written); a plain member sees no selectors; admin retires Reviewer (existing member still shows it, add form no longer offers it); try a posted role id of a retired role (refused). Then Phase 2.3/2.4 (lead owner = creator, search and filters).

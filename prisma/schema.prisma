@@ -34,6 +34,10 @@ model User {
   mustChangePassword Boolean              @default(false)
   /// Send an email copy of in-app notifications (only when SMTP is configured). Users can turn this off in Account settings.
   emailNotifications Boolean              @default(true)
+  /// Job title shown in the directory. Free text, optional.
+  designation       String?
+  /// Date the person joined the company (date only, midnight UTC). Optional.
+  joinedOn          DateTime?
   status            UserStatus             @default(ACTIVE)
   systemRole        SystemRole             @default(MEMBER)
   createdAt         DateTime               @default(now())
@@ -494,16 +498,34 @@ model Project {
   @@index([ownerId, status])
 }
 
+/// A member's role on ONE project, taken from the configurable ProjectRole list. The project owner is a separate,
+/// fixed relation (Project.ownerId) and is never a member row.
 model ProjectMember {
-  id        String   @id @default(cuid())
+  id        String      @id @default(cuid())
   projectId String
   userId    String
-  createdAt DateTime @default(now())
-  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  user      User     @relation("ProjectMemberUser", fields: [userId], references: [id])
+  roleId    String
+  createdAt DateTime    @default(now())
+  project   Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User        @relation("ProjectMemberUser", fields: [userId], references: [id])
+  role      ProjectRole @relation(fields: [roleId], references: [id])
 
   @@unique([projectId, userId])
   @@index([userId])
+  @@index([roleId])
+}
+
+/// Administrator-managed list of roles a project member can hold. Never deleted (members keep showing their role);
+/// deactivated roles cannot be given to new assignments.
+model ProjectRole {
+  id        String          @id @default(cuid())
+  name      String
+  /// Lower-cased, whitespace-collapsed name: unique, so "developer" and "Developer " cannot both exist.
+  nameKey   String          @unique
+  active    Boolean         @default(true)
+  sortOrder Int             @default(0)
+  createdAt DateTime        @default(now())
+  members   ProjectMember[]
 }
 
 model Milestone {
