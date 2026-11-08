@@ -627,3 +627,26 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
 /* Inline role selector next to a member (project People list). */
 .inline-form { display: flex; gap: .4rem; align-items: center; }
 .inline-form select { max-width: 11rem; }
+
+/* Holiday calendar (V2 3.1). The grid is for wide screens; under 40rem the same holidays show as the list below it. */
+.cal { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.cal th { padding: .5rem .6rem; font-size: .75rem; font-weight: 650; letter-spacing: .03em; text-transform: uppercase; color: var(--text-3); text-align: left; background: var(--surface-muted); border-bottom: 1px solid var(--border); }
+.cal td { height: 6rem; vertical-align: top; padding: .4rem .5rem; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.cal td:last-child { border-right: 0; }
+.cal tr:last-child td { border-bottom: 0; }
+.cal td.out { background: var(--surface-muted); color: var(--text-3); }
+.cal td.today .cal-num { background: var(--primary); color: var(--surface); border-radius: 999px; }
+.cal-num { display: inline-block; min-width: 1.6rem; padding: .05rem .3rem; text-align: center; font-size: .82rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cal-hol { display: block; margin-top: .25rem; padding: .15rem .4rem; font-size: .75rem; line-height: 1.25; font-weight: 600; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+.cal-hol.t-public { color: var(--primary); background: var(--primary-soft); }
+.cal-hol.t-company { color: var(--info); background: var(--info-soft); }
+.cal-hol.t-optional { color: var(--warning); background: var(--warning-soft); }
+.cal-hol.dim { opacity: .45; }
+@media (max-width: 40rem) { .cal-wrap { display: none; } }
+.year-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); }
+.year-month { padding: .9rem 1rem; }
+.year-month h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 .5rem; font-size: .95rem; }
+.year-month ul { list-style: none; margin: 0; padding: 0; }
+.year-month li { display: flex; gap: .6rem; padding: .25rem 0; font-size: .85rem; }
+.year-month li .d { flex: none; width: 1.7rem; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.year-month .none { color: var(--text-3); font-size: .85rem; }

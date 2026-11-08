@@ -910,3 +910,30 @@ Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation,
 - NOT verified: the list page and `createLead` through Prisma (engine blocked) or in a browser; `contains/insensitive` and date-range filters are type-checked and unit-tested as plain objects.
 
 **Next action:** click through: Sales intern creates a lead (owner shown as them, no picker; a forged POST with another ownerId still makes them owner); search by phone with a different format, by email fragment, by company; Sales head filters by employee and date range. Then V2 Phase 3 (holidays, HR, employee documents).
+
+## 44. Fix: "My work" was a Documents copy again + V2 Phase 3.1 — holiday calendar (2026-11-08)
+
+**Regression found first.** In this upload `app/page.tsx` was again a byte copy of another module's page (Documents; it imported `./actions`, which does not exist beside it, so `next build` would have failed), and `app/page.tsx.broken-backup` was a stale copy. This is the third time (MEMORY 12, 14/39). `app/page.tsx` was rebuilt from `lib/dashboard.ts` exactly as section 40 describes (six personal tiles, Next up, Waiting on your decision, Company tiles, Upcoming holidays, Recent activity) and the backup file was deleted. `tests/home-page.test.ts` and the source guards in `tests/dashboard.test.ts` pass against it. The overwrite happens outside this history: check `git diff` on `app/page.tsx` before every merge.
+
+**3.1 Holiday management (PHASES V2 3.1)**
+- Schema: `Holiday.type` (`HolidayType`: PUBLIC / COMPANY / OPTIONAL, default COMPANY) and `Holiday.recurring`; migration `20261205000000_holiday_types` (existing rows become COMPANY, not recurring; DB CHECK refuses a recurring 29 Feb).
+- `lib/holiday-calendar.ts` (pure): `occurrencesForYear`, `filterOccurrences`, `upcomingOccurrences`, `occurrencesInRange`, `monthGrid` (Monday first), `shiftMonth`, `parseCalendarParams`, `calendarHref`. Month view, year view, dashboard, HR overview, leave form and leave detail all expand the SAME rows through these.
+- `/holidays`: Month (grid on wide screens, list below, grid hidden under 40rem) and Year (12 month panels) modes replace the year toggle; month/year navigation, Today, name search and type filter that carry across both views. HR head sees Add (date, name, type, "repeat every year") and Edit on each row.
+- `/holidays/[id]` (HR head only, redirects others): edit date/name/type/recurrence, and Remove behind the confirm dialog (says a recurring holiday disappears from every year). Actions `addHoliday`, `updateHoliday`, `removeHoliday` each check `canManageHolidays` first, return to a URL built from validated parameters (never a client URL), and write audit events `holiday.add|update|remove` (update stores before/after).
+
+**Decisions**
+- Recurring = same month and day in every LATER year, never earlier. A stored row on the same date in a later year overrides the repeat for that year only; that is how "configure holidays for specific years" works (documented in the add form).
+- 29 Feb cannot recur (the message tells HR to add each leap year).
+- Editing or removing a repeated occurrence edits/removes the stored row it repeats (the list says "Repeats every year from <year>").
+- Still informational: holidays do not change leave day counts.
+- Removal is a hard delete with an audit event (as before); no archive state was added.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 309 pass, 0 fail (292 before; +17 in `tests/holiday-calendar.test.ts`). Mutation check: letting repeats leak into the same/earlier year made 2 tests fail; restored.
+- All touched files parse with the TypeScript compiler (syntax only).
+- NOT verified: `tsc --noEmit` and `next build` (this sandbox has no `node_modules`, so React/Next/Prisma types are missing and tsc output is only module-not-found noise, also present in untouched files); the migration against Postgres (no `psql` here); any page or action against a database; the calendar in a browser (grid, dark mode, 390 px). The dashboard queries (`groupBy`, `notification`, `holiday` OR filter) are type-unchecked here.
+
+**Not done in 3.1:** dashboard "upcoming holidays" is built, but nothing else from Phase 3 (3.2 employee document library redesign, 3.3 document visibility Private / Employee / Organization) is started.
+
+**Next action:** on a machine with Docker: `npm ci`, `npx prisma migrate deploy`, `tsc --noEmit`, `next build`, then as the HR head add a recurring holiday, view it in a later year, override it for one year, edit and remove; as a member confirm there is no Edit/Add and `/holidays/<id>` redirects. Then V2 Phase 3.2/3.3 (employee documents and visibility).
+

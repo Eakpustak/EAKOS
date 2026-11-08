@@ -202,7 +202,7 @@ Acceptance:
 **Project:** EAK PUSTAK Operations System (EAKOS)  
 **Approach:** Incremental development, backward compatibility and phased releases.
 
-> V2 status 2026-11-08: started. Phase 2.3 (lead owner = creator) and 2.4 (lead search/filters) written (MEMORY 43). Phase 2.2 written: configurable project roles, owner shown as "Project owner" (MEMORY 42). Phase 2.1 slice 1 written: searchable directory, profiles, designation and joining date (MEMORY 41). Phase 1.3 dashboard revamp written (MEMORY 40; service availability not built, no monitoring exists). Phase 1.2 done except file-upload progress: button-level loading, duplicate-submit prevention, safer confirm dialog (MEMORY 37), success toasts and navigation progress bar (MEMORY 38). Everything else in V2 is not started.
+> V2 status 2026-11-08: started. Phase 3.1 holiday calendar written (month/year views, types, recurrence, edit; MEMORY 44). Phase 2.3 (lead owner = creator) and 2.4 (lead search/filters) written (MEMORY 43). Phase 2.2 written: configurable project roles, owner shown as "Project owner" (MEMORY 42). Phase 2.1 slice 1 written: searchable directory, profiles, designation and joining date (MEMORY 41). Phase 1.3 dashboard revamp written (MEMORY 40; service availability not built, no monitoring exists). Phase 1.2 done except file-upload progress: button-level loading, duplicate-submit prevention, safer confirm dialog (MEMORY 37), success toasts and navigation progress bar (MEMORY 38). Everything else in V2 is not started.
 
 ---
 

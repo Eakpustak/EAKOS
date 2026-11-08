@@ -585,13 +585,23 @@ model LeaveRequest {
 
 /// Company holiday (reference data, one per calendar date). Date-only (midnight UTC). Informational:
 /// it does not change leave day counts, because weekend/holiday counting rules are unconfirmed.
+/// `recurring` repeats the holiday on the same month and day in every LATER year; a row dated on a
+/// specific day in a later year overrides the repeated one. Feb 29 cannot recur (DB CHECK).
 model Holiday {
-  id          String   @id @default(cuid())
-  date        DateTime @unique
+  id          String      @id @default(cuid())
+  date        DateTime    @unique
   name        String
+  type        HolidayType @default(COMPANY)
+  recurring   Boolean     @default(false)
   createdById String
-  createdAt   DateTime @default(now())
-  createdBy   User     @relation(fields: [createdById], references: [id])
+  createdAt   DateTime    @default(now())
+  createdBy   User        @relation(fields: [createdById], references: [id])
+}
+
+enum HolidayType {
+  PUBLIC
+  COMPANY
+  OPTIONAL
 }
 
 enum CaseType {

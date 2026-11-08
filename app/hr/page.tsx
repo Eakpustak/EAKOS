@@ -9,7 +9,8 @@ import { PageHeader } from "@/lib/ui";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { isHrHead } from "@/lib/leave";
 import { checklistSummary } from "@/lib/checklists";
-import { untilLabel, upcomingHolidays } from "@/lib/holidays";
+import { untilLabel } from "@/lib/holidays";
+import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
 
 export const dynamic = "force-dynamic";
 
@@ -27,11 +28,11 @@ export default async function HrDashboard() {
     db.leaveRequest.count({ where: { status: "PENDING" } }),
     db.leaveRequest.findMany({ where: { status: "APPROVED", startDate: { lte: t }, endDate: { gte: t } }, orderBy: { endDate: "asc" }, take: 50, select: sel }),
     db.leaveRequest.findMany({ where: { status: "APPROVED", startDate: { gt: t, lte: soon } }, orderBy: { startDate: "asc" }, take: 50, select: sel }),
-    db.holiday.findMany({ where: { date: { gte: t } }, orderBy: { date: "asc" }, take: 5 }),
+    db.holiday.findMany({ where: relevantHolidayWhere(t), orderBy: { date: "asc" }, take: 500 }),
     db.peopleCase.findMany({ where: { status: "OPEN", subjectId: { not: user.id } }, take: 200, select: { type: true, items: { select: { status: true, dueAt: true } } } }),
   ]);
   const cl = checklistSummary(openCases, today);
-  const next = upcomingHolidays(holidays, today, 1)[0];
+  const next = upcomingOccurrences(holidays, today, 1)[0];
 
   return (
     <Shell>
@@ -56,8 +57,8 @@ export default async function HrDashboard() {
         </Link>
         <Link className="stat" href="/holidays">
           <span className="stat-top">Next holiday<CalendarDays className="ic" aria-hidden="true" /></span>
-          <span className="stat-num" style={{ fontSize: "1.1rem" }}>{next ? fmtDate(next.date) : "None set"}</span>
-          <span className="stat-note">{next ? `${next.name} · ${untilLabel(next.date.toISOString().slice(0, 10), today)}` : "Add the calendar"}</span>
+          <span className="stat-num" style={{ fontSize: "1.1rem" }}>{next ? fmtDate(new Date(`${next.date}T00:00:00.000Z`)) : "None set"}</span>
+          <span className="stat-note">{next ? `${next.name} · ${untilLabel(next.date, today)}` : "Add the calendar"}</span>
         </Link>
       </div>
       <h2 style={{ margin: "1.5rem 0 .75rem" }}>Out today</h2>
