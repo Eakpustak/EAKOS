@@ -3,7 +3,7 @@
 
 > This file is the compact handoff note for future development sessions. Keep it factual, current and concise.
 
-- Last updated: 2026-11-08
+- Last updated: 2026-11-08 (latest section: 49, V2 Phase 4.2 quotations)
 - Status: Phase 3 (handovers) written and partially verified (see section 14); Phase 1 scaffolded, Phase 2 (tasks) written, UI redesigned per DESIGN.md, Phase 2 known gaps closed (admin silent failures, form-input preservation, creator-only edit); NOTHING build-verified against a real toolchain/database yet (see sections 10, 12, 13).
 - Current milestone: Phase 9 start (restore of documents, rollout doc, section 35) on top of Phase 8 slice 4 (technical SOPs via the hub, section 34, completes Phase 8 as written) on top of slice 3 (releases, section 33) on top of slice 2 (incidents, section 32) on top of slice 1 (technical assets, section 31) on top of Phase 7 slice 6 (renewals, section 30; completes Phase 7 as written) on top of slice 5 (invoice/quotation register, section 29) on top of slice 4 (service requests, section 28) on top of slice 3 (purchase requests, section 27) on top of slice 2 (vendor register, section 26) on top of slice 1 (expenses, section 25) on top of Phase 6 (complete as written; slice 5 restricted document register, section 24) on top of slice 4 (HR checklist widget, section 23) on top of slice 3 (onboarding/offboarding checklists, section 22) written on top of Phase 5 (complete as written, section 21), account settings (section 21) and Phase 6 slices 1-2 (sections 19-20). NOTHING has run against a live Prisma engine or database; build, apply migrations and click through before adding more.
 
@@ -1008,3 +1008,41 @@ Scope: PHASES 4.1 minus PDF/print. Invoices WE send, as a NEW module beside the 
 - Also: `scripts/check-home.mjs` runs before `next build` (section 46 guard).
 - Verified: `npm test` 331/331. NOT verified: the page in a browser, print preview, A4 pagination of long invoices, `next build`.
 - **Next action:** build, open an invoice, Print / PDF, check preview on A4 and in Chrome and Firefox; a 10-line invoice must not clip. Then 4.2 quotations (reuse `computeTotals`, `Client`, `DocCounter` key `QUO-<year>`; conversion to invoice creates a DRAFT).
+
+## 49. V2 Phase 4.2 — sales quotations (2026-11-08, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES 4.2 (create, edit, line items, pricing, terms and conditions, expiry, print/PDF, convert accepted to invoice, track status). Not in this slice: a server-side PDF (same decision as section 48: browser "Save as PDF" from `/quotations/[id]/print`), templates (4.3), emailing a quotation to the client, editing a sent quotation, withdrawing a quotation.
+
+**Checked first:** `app/page.tsx` is the real dashboard in this upload (not a copy of another page); a stale `app/page.tsx.broken-backup` is back in the zip (not compiled, left alone; delete it).
+
+**Added / changed**
+- Schema + migration `20261208000000_quotations`: `Quotation`, `QuotationLine`, `QuotationEvent`, enum `QuotationStatus` (DRAFT, SENT, ACCEPTED, REJECTED, CONVERTED; Expired is derived), `SalesInvoice.quotationId` (nullable, UNIQUE, FK SET NULL, so one invoice per quotation). DB CHECKs: total > 0, amounts >= 0, discount 0..10000 bps, validUntil >= issueDate, `sentAt` set exactly when status <> DRAFT, `decidedAt` set exactly when ACCEPTED/REJECTED/CONVERTED, line values positive.
+- `lib/quotations.ts` (pure): `validateQuotation`, `displayQuoteStatus`, `availableQuoteActions`, `decideQuotation`, `validateConversion`, `canConvert`, numbering `QUO-<year>-0001` from `DocCounter` key `QUO-<year>`.
+- REFACTOR in `lib/sales-invoices.ts`: the line-item loop of `validateInvoice` moved to an exported `validateLines(rows, currency, discountBps, noun)`; `validateInvoice` calls it (messages unchanged for invoices). `lib/sales-invoice-ui.tsx`: the line grid became the shared `LineFields`. So invoices and quotations cannot drift apart on money rules.
+- `app/quotations/actions.ts`: `saveQuotation`, `actOnQuotation` (send / accept / reject), `convertQuotation`. Pages `/quotations` (tabs: All, Drafts, Awaiting reply, Accepted, Rejected, Expired, Converted), `/new`, `/[id]`, `/[id]/edit`, `/[id]/print`. Nav item "Sales quotations". Invoice detail shows "From quotation <number>".
+- Tests: `tests/quotations.test.ts` (17). `npm test` total 348.
+
+**Decisions (NOT confirmed by stakeholders)**
+- Same people as sales invoices: Finance head manages, Finance + Operations heads read; Admin role and everyone else get nothing. A refused write is audited as `quotation.write` / `denied`.
+- Flow: DRAFT -> SENT -> ACCEPTED | REJECTED; ACCEPTED -> CONVERTED. Only a DRAFT is edited. Rejecting needs a reason (3+ chars); accepting takes an optional note. Writes are status-guarded (`updateMany where status = what was read`); a stale click changes nothing.
+- Expired = SENT and past `validUntil` (valid through that day). An expired quotation can be neither accepted nor rejected; issue a new one. Acceptance is not time-limited: a quotation accepted in time converts later.
+- Conversion creates a DRAFT sales invoice (same client, currency, discount, lines; issue date = today in `APP_TZ`; due date chosen on the convert form, default today + 30, between today and +365 days). The Finance head then reviews and sends it. It is one transaction: guard ACCEPTED -> CONVERTED, take the next `INV-` number, create invoice, lines and both histories, audit `quotation.convert`. The unique `quotationId` is the second lock against a double conversion. The invoice total is recomputed from the stored lines and compared with the quotation's stored total; if they differ the conversion is refused. Conversion needs an ACTIVE client.
+- Terms and conditions (plain text, 2000 chars) are shown on the quotation and its print view and are NOT copied to the invoice (invoices have no terms field yet). Internal notes are never printed and never copied to the invoice.
+- Money maths is the invoice maths (`computeTotals`, round half up per line); validity window at most 365 days; same line/total limits.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 348/348 pass (331 baseline + 17). Mutation checks, each made at least one test fail: Operations head may manage; expired quotation still actionable; convert offered on SENT; reject without a reason; inactive client convertible; expiry off by one; valid-until before issue allowed; convert guard dropped; internal notes copied to the invoice; a write action without the manager check. (One first attempt at "convert from SENT" was an equivalent mutation, a duplicate `case` label, and was redone properly.)
+- Migration CHECK logic exercised on real rows in SQLite (enum replaced by TEXT, since there is no PostgreSQL here): 11 allowed/refused cases behave as specified. Columns and nullability of all three models cross-checked against the SQL by script: match.
+- `tsc --noEmit` on the whole project was run, but this sandbox has no registry access (the `npm ci` stopped half way: no `@types/node`, no Prisma client, JSX types unresolved), so the output is 7,500 lines of environment noise. The new files produce the same error classes in the same proportions as the existing `sales-invoices` files and no others (missing JSX types, untyped Prisma callbacks, missing node types, the same `back()` `TS2534`). `lib/quotations.ts` itself type-checks clean in isolation under `--strict`. Prisma field and model names were checked by hand against the schema.
+- NOT run: `prisma generate` / `validate` (the new schema text has never been parsed by Prisma), the migration on PostgreSQL, `next build`, any page or action against a database or browser, print preview.
+
+**Risks to check first with a toolchain**
+- Prisma accepts the one-to-one relation `Quotation.invoice` / `SalesInvoice.quotation` (named relation `QuotationInvoice`) and the new back-relations on `User` and `Client`.
+- `isUnique(e, "quotationId")` relies on `meta.target` containing the column name for the UNIQUE index on `SalesInvoice`.
+- `data: { status, ...(send ? { sentAt } : { decidedAt }) }` typing in `actOnQuotation`; `status: cur.status` in the guard.
+- The convert form's `min={today}` date input and the reject form's `required` input on mobile.
+
+**Not done / gaps:** server-side PDF; template customisation (4.3); emailing; a "withdrawn" status; copying terms onto the invoice; per-client quotation history on `/clients`; dashboard widget for open quotations; DB-backed authorization tests.
+
+**Next action:** on a machine with Docker: `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`, then click through as the Finance head: add a quotation with 2 lines, 10% discount, 18% tax and terms; edit it; mark sent; try to accept after changing the valid-until date into the past (must be refused as expired); accept, convert (invoice is DRAFT, same total, linked both ways, a second convert is refused); reject path with and without a reason; as the Operations head confirm read-only; as Sales head confirm redirect. Then V2 Phase 4.3 (template management: company details, payment information, footer, default terms, numbering format, applied to both print views).
+

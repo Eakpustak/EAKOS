@@ -84,6 +84,8 @@ model User {
   clientsCreated    Client[]               @relation("ClientCreator")
   salesInvoicesCreated SalesInvoice[]      @relation("SalesInvoiceCreator")
   salesInvoiceEvents SalesInvoiceEvent[]   @relation("SalesInvoiceActor")
+  quotationsCreated  Quotation[]           @relation("QuotationCreator")
+  quotationEvents    QuotationEvent[]      @relation("QuotationActor")
   recordsSettled    FinanceRecord[]        @relation("RecordSettler")
   recordEvents      FinanceRecordEvent[]
   renewalsCreated   Renewal[]              @relation("RenewalCreator")
@@ -1181,6 +1183,7 @@ model Client {
   updatedAt   DateTime     @updatedAt
   createdBy   User         @relation("ClientCreator", fields: [createdById], references: [id])
   invoices    SalesInvoice[]
+  quotations  Quotation[]
 }
 
 /// Money is integer minor units. Quantity is in thousandths. Rates are basis points (1% = 100). "Overdue" is derived, never stored.
@@ -1201,11 +1204,13 @@ model SalesInvoice {
   notes         String?
   createdById   String
   clientToken   String?            @unique
+  quotationId   String?            @unique
   sentAt        DateTime?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   client        Client             @relation(fields: [clientId], references: [id])
   createdBy     User               @relation("SalesInvoiceCreator", fields: [createdById], references: [id])
+  quotation     Quotation?         @relation("QuotationInvoice", fields: [quotationId], references: [id])
   lines         SalesInvoiceLine[]
   events        SalesInvoiceEvent[]
 
@@ -1246,4 +1251,75 @@ model SalesInvoiceEvent {
 model DocCounter {
   key  String @id
   next Int    @default(1)
+}
+
+
+// ---- V2 Phase 4.2: sales quotations (offers WE send; convert to a DRAFT sales invoice) ----
+
+enum QuotationStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  CONVERTED
+}
+
+/// Same money conventions as SalesInvoice (minor units, thousandths, basis points). "Expired" is derived from validUntil, never stored.
+model Quotation {
+  id            String          @id @default(cuid())
+  number        String          @unique
+  clientId      String
+  status        QuotationStatus @default(DRAFT)
+  currency      String
+  issueDate     DateTime        @db.Date
+  validUntil    DateTime        @db.Date
+  discountBps   Int             @default(0)
+  subtotalMinor Int
+  discountMinor Int
+  taxMinor      Int
+  totalMinor    Int
+  terms         String?
+  notes         String?
+  createdById   String
+  clientToken   String?         @unique
+  sentAt        DateTime?
+  decidedAt     DateTime?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  client        Client          @relation(fields: [clientId], references: [id])
+  createdBy     User            @relation("QuotationCreator", fields: [createdById], references: [id])
+  lines         QuotationLine[]
+  events        QuotationEvent[]
+  invoice       SalesInvoice?   @relation("QuotationInvoice")
+
+  @@index([status, validUntil])
+  @@index([clientId])
+}
+
+model QuotationLine {
+  id             String    @id @default(cuid())
+  quotationId    String
+  position       Int
+  description    String
+  quantityMilli  Int
+  unitPriceMinor Int
+  taxBps         Int       @default(0)
+  quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+
+  @@index([quotationId, position])
+}
+
+model QuotationEvent {
+  id          String    @id @default(cuid())
+  quotationId String
+  actorId     String
+  action      String
+  fromStatus  String?
+  toStatus    String
+  comment     String?
+  createdAt   DateTime  @default(now())
+  quotation   Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
+  actor       User      @relation("QuotationActor", fields: [actorId], references: [id])
+
+  @@index([quotationId, createdAt])
 }

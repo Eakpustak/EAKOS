@@ -41,6 +41,31 @@ export function SalesTable({ rows, today, empty }: { rows: Row[]; today: string;
 
 export type FormValues = Partial<Record<string, string>>;
 
+/** The ten line-item slots, shared by the invoice and quotation forms. Plain HTML; untouched rows are ignored on save. */
+export function LineFields({ v }: { v: FormValues }) {
+  return (
+    <fieldset style={{ border: 0, padding: 0, margin: "1.25rem 0 0" }}>
+      <legend style={{ fontWeight: 600, marginBottom: ".5rem" }}>Line items</legend>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax %</th></tr></thead>
+          <tbody>
+            {Array.from({ length: LINE_SLOTS }, (_, i) => (
+              <tr key={i}>
+                <td><input name={`d${i}`} aria-label={`Line ${i + 1} description`} maxLength={MAX_DESC} defaultValue={v[`d${i}`] ?? ""} /></td>
+                <td><input name={`q${i}`} aria-label={`Line ${i + 1} quantity`} inputMode="decimal" size={6} defaultValue={v[`q${i}`] ?? ""} /></td>
+                <td><input name={`p${i}`} aria-label={`Line ${i + 1} unit price`} inputMode="decimal" size={10} defaultValue={v[`p${i}`] ?? ""} /></td>
+                <td><input name={`t${i}`} aria-label={`Line ${i + 1} tax percent`} inputMode="decimal" size={5} defaultValue={v[`t${i}`] ?? ""} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="hint">Leave unused rows empty. Totals are calculated when you save.</p>
+    </fieldset>
+  );
+}
+
 /** The invoice form. Plain HTML, no client script: ten line slots, untouched ones are ignored. Values come back via the URL after an error. */
 export function InvoiceFields({ v, clients, today }: { v: FormValues; clients: { id: string; name: string }[]; today: string }) {
   return (
@@ -67,25 +92,7 @@ export function InvoiceFields({ v, clients, today }: { v: FormValues; clients: {
           <input id="discount" name="discount" type="text" inputMode="decimal" autoComplete="off" defaultValue={v.discount ?? ""} />
         </Field>
       </div>
-      <fieldset style={{ border: 0, padding: 0, margin: "1.25rem 0 0" }}>
-        <legend style={{ fontWeight: 600, marginBottom: ".5rem" }}>Line items</legend>
-        <div className="table-scroll">
-          <table>
-            <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax %</th></tr></thead>
-            <tbody>
-              {Array.from({ length: LINE_SLOTS }, (_, i) => (
-                <tr key={i}>
-                  <td><input name={`d${i}`} aria-label={`Line ${i + 1} description`} maxLength={MAX_DESC} defaultValue={v[`d${i}`] ?? ""} /></td>
-                  <td><input name={`q${i}`} aria-label={`Line ${i + 1} quantity`} inputMode="decimal" size={6} defaultValue={v[`q${i}`] ?? ""} /></td>
-                  <td><input name={`p${i}`} aria-label={`Line ${i + 1} unit price`} inputMode="decimal" size={10} defaultValue={v[`p${i}`] ?? ""} /></td>
-                  <td><input name={`t${i}`} aria-label={`Line ${i + 1} tax percent`} inputMode="decimal" size={5} defaultValue={v[`t${i}`] ?? ""} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="hint">Leave unused rows empty. Totals are calculated when you save.</p>
-      </fieldset>
+      <LineFields v={v} />
       <div className="full" style={{ marginTop: "1rem" }}>
         <Field id="notes" label="Notes" hint="Shown on the invoice record. No bank or card details.">
           <textarea id="notes" name="notes" rows={3} maxLength={1000} defaultValue={v.notes ?? ""} />

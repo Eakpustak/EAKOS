@@ -81,10 +81,46 @@ const DAY = 86_400_000;
 // eslint-disable-next-line no-control-regex
 const BAD = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/;
 
+// Shared with lib/quotations.ts.
+export { validDate, asUtc, DAY, BAD as BAD_CHARS };
+
 export const LINE_SLOTS = MAX_LINES;
 export type RawRow = { d: string; q: string; p: string; t: string };
 export type InvoiceForm = { clientId: string; currency: string; issueDate: string; dueDate: string; discount: string; notes: string; rows: RawRow[] };
 export type InvoiceOk = { ok: true; clientId: string; currency: string; issueDate: string; dueDate: string; discountBps: number; notes: string | null; lines: LineInput[]; totals: Totals };
+
+/**
+ * Line items shared by invoices and quotations (Phase 4.2 reuses this instead of copying it).
+ * `noun` only changes the wording of two messages; the rules are identical.
+ */
+export function validateLines(rows: RawRow[], currency: string, discountBps: number, noun: "invoice" | "quotation" = "invoice"): { ok: true; lines: LineInput[]; totals: Totals } | { ok: false; error: string } {
+  const bad = (error: string) => ({ ok: false as const, error });
+  const lines: LineInput[] = [];
+  for (let i = 0; i < Math.min(rows.length, MAX_LINES); i++) {
+    const r = rows[i];
+    const d = r.d.trim();
+    if (!d && !r.q.trim() && !r.p.trim() && !r.t.trim()) continue; // untouched row
+    if (!d) return bad(`Line ${i + 1}: add a description.`);
+    if (d.length > MAX_DESC) return bad(`Line ${i + 1}: the description is limited to ${MAX_DESC} characters.`);
+    if (BAD.test(d)) return bad(`Line ${i + 1}: the description contains characters that are not allowed.`);
+    const q = parseQuantity(r.q);
+    if (!q.ok) return bad(`Line ${i + 1}: quantity must be more than 0 and at most 10000, with up to three decimals.`);
+    const p = parseAmount(r.p);
+    if (!p.ok) return bad(`Line ${i + 1}: ${p.error}`);
+    const t = parsePercent(r.t);
+    if (!t.ok) return bad(`Line ${i + 1}: tax must be a percentage from 0 to 100, with up to two decimals.`);
+    const net = Math.round((q.milli * p.minor) / 1000);
+    if (net <= 0) return bad(`Line ${i + 1}: the line amount rounds to zero.`);
+    if (net > MAX_MINOR) return bad(`Line ${i + 1}: the line amount is above the limit of ${formatMoney(MAX_MINOR, currency)}.`);
+    lines.push({ description: d, quantityMilli: q.milli, unitPriceMinor: p.minor, taxBps: t.bps });
+  }
+  if (lines.length === 0) return bad("Add at least one line item.");
+  if (rows.length > MAX_LINES && rows.slice(MAX_LINES).some((r) => r.d.trim() || r.q.trim() || r.p.trim())) return bad(`${noun === "invoice" ? "An invoice" : "A quotation"} holds at most ${MAX_LINES} lines.`);
+  const totals = computeTotals(lines, discountBps);
+  if (totals.totalMinor <= 0) return bad(`The ${noun} total must be more than zero.`);
+  if (totals.totalMinor > MAX_TOTAL_MINOR) return bad(`The total is above the limit of ${formatMoney(MAX_TOTAL_MINOR, currency)}.`);
+  return { ok: true, lines, totals };
+}
 
 export function validateInvoice(f: InvoiceForm): InvoiceOk | { ok: false; error: string } {
   const bad = (error: string) => ({ ok: false as const, error });
@@ -101,30 +137,9 @@ export function validateInvoice(f: InvoiceForm): InvoiceOk | { ok: false; error:
   if (notes.length > MAX_NOTE) return bad(`Notes are limited to ${MAX_NOTE} characters.`);
   if (BAD.test(notes)) return bad("Notes contain characters that are not allowed.");
 
-  const lines: LineInput[] = [];
-  for (let i = 0; i < Math.min(f.rows.length, MAX_LINES); i++) {
-    const r = f.rows[i];
-    const d = r.d.trim();
-    if (!d && !r.q.trim() && !r.p.trim() && !r.t.trim()) continue; // untouched row
-    if (!d) return bad(`Line ${i + 1}: add a description.`);
-    if (d.length > MAX_DESC) return bad(`Line ${i + 1}: the description is limited to ${MAX_DESC} characters.`);
-    if (BAD.test(d)) return bad(`Line ${i + 1}: the description contains characters that are not allowed.`);
-    const q = parseQuantity(r.q);
-    if (!q.ok) return bad(`Line ${i + 1}: quantity must be more than 0 and at most 10000, with up to three decimals.`);
-    const p = parseAmount(r.p);
-    if (!p.ok) return bad(`Line ${i + 1}: ${p.error}`);
-    const t = parsePercent(r.t);
-    if (!t.ok) return bad(`Line ${i + 1}: tax must be a percentage from 0 to 100, with up to two decimals.`);
-    const net = Math.round((q.milli * p.minor) / 1000);
-    if (net <= 0) return bad(`Line ${i + 1}: the line amount rounds to zero.`);
-    if (net > MAX_MINOR) return bad(`Line ${i + 1}: the line amount is above the limit of ${formatMoney(MAX_MINOR, f.currency)}.`);
-    lines.push({ description: d, quantityMilli: q.milli, unitPriceMinor: p.minor, taxBps: t.bps });
-  }
-  if (lines.length === 0) return bad("Add at least one line item.");
-  if (f.rows.length > MAX_LINES && f.rows.slice(MAX_LINES).some((r) => r.d.trim() || r.q.trim() || r.p.trim())) return bad(`An invoice holds at most ${MAX_LINES} lines.`);
-  const totals = computeTotals(lines, disc.bps);
-  if (totals.totalMinor <= 0) return bad("The invoice total must be more than zero.");
-  if (totals.totalMinor > MAX_TOTAL_MINOR) return bad(`The total is above the limit of ${formatMoney(MAX_TOTAL_MINOR, f.currency)}.`);
+  const ls = validateLines(f.rows, f.currency, disc.bps, "invoice");
+  if (!ls.ok) return bad(ls.error);
+  const { lines, totals } = ls;
   return { ok: true, clientId: f.clientId, currency: f.currency, issueDate: f.issueDate, dueDate: f.dueDate, discountBps: disc.bps, notes: notes || null, lines, totals };
 }
 
