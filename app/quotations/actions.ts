@@ -5,8 +5,10 @@ import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { todayStr } from "@/lib/tasks";
-import { canConvert, canManageQuotes, decideQuotation, formatQuoteNumber, quoteCounterKey, validateConversion, validateQuotation, type QuoteAction } from "@/lib/quotations";
-import { LINE_SLOTS, computeTotals, counterKey, formatNumber } from "@/lib/sales-invoices";
+import { canConvert, canManageQuotes, decideQuotation, validateConversion, validateQuotation, type QuoteAction } from "@/lib/quotations";
+import { LINE_SLOTS, computeTotals } from "@/lib/sales-invoices";
+import { docCounterKey, formatDocNumber } from "@/lib/doc-template";
+import { loadTemplate } from "@/lib/doc-template-store";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -81,8 +83,10 @@ export async function saveQuotation(formData: FormData) {
         return existing.id;
       }
       const year = new Date().getUTCFullYear();
-      const c = await tx.docCounter.upsert({ where: { key: quoteCounterKey(year) }, create: { key: quoteCounterKey(year), next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
-      const q = await tx.quotation.create({ data: { ...money, number: formatQuoteNumber(year, c.next - 1), createdById: user.id, clientToken: token } });
+      const tpl = await loadTemplate(tx);
+      const key = docCounterKey(tpl.quotePrefix, tpl, year);
+      const c = await tx.docCounter.upsert({ where: { key }, create: { key, next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
+      const q = await tx.quotation.create({ data: { ...money, number: formatDocNumber(tpl.quotePrefix, tpl, year, c.next - 1), createdById: user.id, clientToken: token } });
       await tx.quotationLine.createMany({ data: lineData(q.id) });
       await tx.quotationEvent.create({ data: { quotationId: q.id, actorId: user.id, action: "create", toStatus: "DRAFT" } });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.create", resourceType: "quotation", resourceId: q.id, outcome: "success", metadata: { totalMinor: v.totals.totalMinor, currency: v.currency } } });
@@ -169,10 +173,12 @@ export async function convertQuotation(formData: FormData) {
       const res = await tx.quotation.updateMany({ where: { id: cur.id, status: "ACCEPTED" }, data: { status: "CONVERTED" } });
       if (res.count !== 1) throw new Error("STALE");
       const year = new Date().getUTCFullYear();
-      const c = await tx.docCounter.upsert({ where: { key: counterKey(year) }, create: { key: counterKey(year), next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
+      const tpl = await loadTemplate(tx);
+      const key = docCounterKey(tpl.invoicePrefix, tpl, year);
+      const c = await tx.docCounter.upsert({ where: { key }, create: { key, next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
       const inv = await tx.salesInvoice.create({
         data: {
-          number: formatNumber(year, c.next - 1), clientId: cur.clientId, currency: cur.currency, issueDate: day(today), dueDate: day(dueDate),
+          number: formatDocNumber(tpl.invoicePrefix, tpl, year, c.next - 1), clientId: cur.clientId, currency: cur.currency, issueDate: day(today), dueDate: day(dueDate),
           discountBps: cur.discountBps, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, totalMinor: totals.totalMinor,
           createdById: user.id, quotationId: cur.id,
         },

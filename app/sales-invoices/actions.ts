@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageSales, counterKey, decideInvoice, formatNumber, LINE_SLOTS, validateInvoice, type InvoiceAction } from "@/lib/sales-invoices";
+import { canManageSales, decideInvoice, LINE_SLOTS, validateInvoice, type InvoiceAction } from "@/lib/sales-invoices";
+import { docCounterKey, formatDocNumber } from "@/lib/doc-template";
+import { loadTemplate } from "@/lib/doc-template-store";
 import { validateClient } from "@/lib/clients";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -115,8 +117,10 @@ export async function saveInvoice(formData: FormData) {
         return existing.id;
       }
       const year = new Date().getUTCFullYear();
-      const c = await tx.docCounter.upsert({ where: { key: counterKey(year) }, create: { key: counterKey(year), next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
-      const inv = await tx.salesInvoice.create({ data: { ...money, number: formatNumber(year, c.next - 1), createdById: user.id, clientToken: token } });
+      const tpl = await loadTemplate(tx);
+      const key = docCounterKey(tpl.invoicePrefix, tpl, year);
+      const c = await tx.docCounter.upsert({ where: { key }, create: { key, next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
+      const inv = await tx.salesInvoice.create({ data: { ...money, number: formatDocNumber(tpl.invoicePrefix, tpl, year, c.next - 1), createdById: user.id, clientToken: token } });
       await tx.salesInvoiceLine.createMany({ data: lineData(inv.id) });
       await tx.salesInvoiceEvent.create({ data: { invoiceId: inv.id, actorId: user.id, action: "create", toStatus: "DRAFT" } });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.create", resourceType: "sales-invoice", resourceId: inv.id, outcome: "success", metadata: { totalMinor: v.totals.totalMinor, currency: v.currency } } });

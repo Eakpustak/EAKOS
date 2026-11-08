@@ -9,7 +9,7 @@ import { canViewPipelineSummary } from "./pipeline";
 import { canManageCases } from "./checklists";
 import { documentReadWhere, isDocHrHead } from "./documents";
 import { canViewVendors } from "./vendors";
-import { canViewRecords } from "./finance-records";
+import { canManageRecords, canViewRecords } from "./finance-records";
 import { attentionCount, canViewRenewals } from "./renewals";
 import { todayStr } from "./tasks";
 import { canViewAssets, isTechHead } from "./assets";
@@ -68,6 +68,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         canViewRecords(user) && <NavItem key="quotations" href="/quotations" label="Sales quotations" icon="invoices" />,
         canViewRecords(user) && <NavItem key="sales-invoices" href="/sales-invoices" label="Sales invoices" icon="invoices" />,
         canViewRecords(user) && <NavItem key="clients" href="/clients" label="Clients" icon="people" />,
+        canManageRecords(user) && <NavItem key="doc-templates" href="/document-templates" label="Document templates" icon="invoices" />,
         canViewRenewals(user) && <NavItem key="renewals" href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />,
       ],
     },

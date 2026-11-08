@@ -5,6 +5,8 @@ import { db } from "@/lib/db";
 import { fmtDate } from "@/lib/tasks";
 import { bpsToPercent, canViewSales, computeTotals, formatMoney, milliToQty, outstandingMinor, statusLabel } from "@/lib/sales-invoices";
 import { PrintButton } from "@/lib/print-button";
+import { loadTemplate } from "@/lib/doc-template-store";
+import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice" };
@@ -21,7 +23,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
   await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.print", resourceType: "sales-invoice", resourceId: x.id, outcome: "success" } });
   const t = computeTotals(x.lines, x.discountBps);
   const m = (n: number) => formatMoney(n, x.currency);
-  const company = process.env.COMPANY_NAME?.trim() || "EAK PUSTAK";
+  const tpl = await loadTemplate();
   return (
     <main className="invoice-sheet">
       <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
@@ -30,14 +32,11 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
       </div>
       {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}
       {x.status === "CANCELLED" && <p className="invoice-mark">CANCELLED</p>}
-      <header className="invoice-head">
-        <div><h1>{company}</h1></div>
-        <div style={{ textAlign: "right" }}>
-          <h2>Invoice</h2>
-          <div className="num">{x.number}</div>
-          <div>Status: {statusLabel(x.status)}</div>
-        </div>
-      </header>
+      <Letterhead t={tpl}>
+        <h2>Invoice</h2>
+        <div className="num">{x.number}</div>
+        <div>Status: {statusLabel(x.status)}</div>
+      </Letterhead>
       <section className="invoice-meta">
         <div>
           <b>Bill to</b>
@@ -71,6 +70,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
         </tfoot>
       </table>
       {x.notes && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Notes</b><br />{x.notes}</p>}
+      <DocFooter t={tpl} payment />
     </main>
   );
 }

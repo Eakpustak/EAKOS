@@ -6,6 +6,8 @@ import { fmtDate, todayStr } from "@/lib/tasks";
 import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
 import { canViewQuotes, displayQuoteStatus, quoteStatusLabel } from "@/lib/quotations";
 import { PrintButton } from "@/lib/print-button";
+import { loadTemplate } from "@/lib/doc-template-store";
+import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotation" };
@@ -22,7 +24,7 @@ export default async function PrintQuotation({ params }: { params: { id: string 
   await db.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.print", resourceType: "quotation", resourceId: x.id, outcome: "success" } });
   const t = computeTotals(x.lines, x.discountBps);
   const m = (n: number) => formatMoney(n, x.currency);
-  const company = process.env.COMPANY_NAME?.trim() || "EAK PUSTAK";
+  const tpl = await loadTemplate();
   const shown = displayQuoteStatus(x.status, x.validUntil.toISOString().slice(0, 10), todayStr());
   return (
     <main className="invoice-sheet">
@@ -33,14 +35,11 @@ export default async function PrintQuotation({ params }: { params: { id: string 
       {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}
       {shown === "EXPIRED" && <p className="invoice-mark">EXPIRED</p>}
       {x.status === "REJECTED" && <p className="invoice-mark">REJECTED</p>}
-      <header className="invoice-head">
-        <div><h1>{company}</h1></div>
-        <div style={{ textAlign: "right" }}>
-          <h2>Quotation</h2>
-          <div className="num">{x.number}</div>
-          <div>Status: {quoteStatusLabel(shown)}</div>
-        </div>
-      </header>
+      <Letterhead t={tpl}>
+        <h2>Quotation</h2>
+        <div className="num">{x.number}</div>
+        <div>Status: {quoteStatusLabel(shown)}</div>
+      </Letterhead>
       <section className="invoice-meta">
         <div>
           <b>Prepared for</b>
@@ -72,6 +71,7 @@ export default async function PrintQuotation({ params }: { params: { id: string 
         </tfoot>
       </table>
       {x.terms && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Terms and conditions</b><br />{x.terms}</p>}
+      <DocFooter t={tpl} />
     </main>
   );
 }
