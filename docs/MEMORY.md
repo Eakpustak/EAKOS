@@ -1000,3 +1000,11 @@ Scope: PHASES 4.1 minus PDF/print. Invoices WE send, as a NEW module beside the 
 **Risks to check first:** Prisma accepts the new back-relations on `User`; `docCounter.upsert` with `increment`; `status: i.status as "DRAFT"` typing in `actOnInvoice`; a `required` input beside `ConfirmSubmit` in the cancel form; Finance head sees a form with 10 rows on a phone.
 
 **Next action:** build, apply the migration, as the Finance head add a client, create a draft with 2 lines + 10% discount + 18% tax, edit it, mark sent, record a part then full payment, try to overpay, cancel a second invoice; as the Operations head confirm read-only; as Sales head confirm redirect. Then slice 2: PDF + print, then quotations (4.2).
+
+## 48. V2 Phase 4.1 slice 2 — print / save as PDF for sales invoices (2026-11-08, WRITTEN, NOT BUILT)
+
+- `/sales-invoices/[id]/print`: standalone A4 page (no app shell), same readers as the invoice (`canViewSales`), audit `sales-invoice.print` on every open, same maths as the detail page (`computeTotals`). DRAFT and CANCELLED carry a visible mark. Company name from `COMPANY_NAME` (default "EAK PUSTAK"; added to `.env.example`). "Print or save as PDF" button (`lib/print-button.tsx`) calls `window.print()`; print CSS in `app/globals.css` hides the buttons.
+- DECISION: no PDF library. A real server-side PDF needs a new dependency (and lockfile change) that could not be installed here; the browser's Save as PDF gives a PDF from the same page. Consequence: no file is generated or stored by the server, and the layout is the browser's. A true PDF route (e.g. pdf-lib) is a later option; the company logo, colours, header/footer, payment details and terms wait for 4.3 templates.
+- Also: `scripts/check-home.mjs` runs before `next build` (section 46 guard).
+- Verified: `npm test` 331/331. NOT verified: the page in a browser, print preview, A4 pagination of long invoices, `next build`.
+- **Next action:** build, open an invoice, Print / PDF, check preview on A4 and in Chrome and Firefox; a 10-line invoice must not clip. Then 4.2 quotations (reuse `computeTotals`, `Client`, `DocCounter` key `QUO-<year>`; conversion to invoice creates a DRAFT).

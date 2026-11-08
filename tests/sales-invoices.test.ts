@@ -123,3 +123,11 @@ test("migration matches the schema's tables and keeps the money checks", () => {
   }
   assert.match(sql, /paidMinor" <= "totalMinor"/);
 });
+
+test("print view is gated, audited, and uses the same maths as the detail page", () => {
+  const src = readFileSync("app/sales-invoices/[id]/print/page.tsx", "utf8");
+  assert.ok(src.includes("canViewSales(user)"));
+  assert.ok(src.includes("sales-invoice.print"));
+  assert.ok(src.includes("computeTotals(x.lines, x.discountBps)"));
+  assert.ok(readFileSync("app/sales-invoices/[id]/page.tsx", "utf8").includes("/print"), "detail links to print");
+});

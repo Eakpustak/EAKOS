@@ -650,3 +650,21 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
 .year-month li { display: flex; gap: .6rem; padding: .25rem 0; font-size: .85rem; }
 .year-month li .d { flex: none; width: 1.7rem; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .year-month .none { color: var(--text-3); font-size: .85rem; }
+
+/* ---- Invoice print view (sales invoices) ---- */
+.invoice-sheet { max-width: 48rem; margin: 2rem auto; padding: 2rem; background: #fff; color: #111; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.invoice-sheet .num { font-variant-numeric: tabular-nums; }
+.invoice-head { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 2px solid #111; padding-bottom: 1rem; margin-bottom: 1rem; }
+.invoice-head h1 { margin: 0; font-size: 1.5rem; } .invoice-head h2 { margin: 0; font-size: 1.1rem; text-transform: uppercase; letter-spacing: .08em; }
+.invoice-meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }
+.invoice-table { width: 100%; border-collapse: collapse; }
+.invoice-table th, .invoice-table td { padding: .45rem .5rem; border-bottom: 1px solid #ccc; text-align: left; }
+.invoice-table th:not(:first-child), .invoice-table td:not(:first-child) { text-align: right; }
+.invoice-table tfoot td { border-bottom: 0; }
+.invoice-mark { margin: 0 0 .5rem; font-weight: 700; letter-spacing: .1em; color: #b00020; }
+@media print {
+  .no-print { display: none !important; }
+  body { background: #fff; }
+  .invoice-sheet { margin: 0; padding: 0; border: 0; max-width: none; border-radius: 0; }
+  @page { size: A4; margin: 15mm; }
+}

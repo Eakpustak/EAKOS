@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -35,7 +35,10 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
   return (
     <Shell>
       <PageHeader title={x.number} crumbs={[{ label: "Sales invoices", href: "/sales-invoices" }, { label: x.number }]} description={`${x.client.name} · ${m(x.totalMinor)}`}
-        actions={canEditInvoice(user, x) && <Link className="btn quiet" href={`/sales-invoices/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}>
+        actions={<>
+          {canEditInvoice(user, x) && <Link className="btn quiet" href={`/sales-invoices/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}
+          <Link className="btn quiet" href={`/sales-invoices/${x.id}/print`}><Printer className="ic" aria-hidden="true" />Print / PDF</Link>
+        </>}>
         <div className="meta-row"><SalesStatusBadge status={x.status} dueDate={x.dueDate} today={today} /></div>
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
