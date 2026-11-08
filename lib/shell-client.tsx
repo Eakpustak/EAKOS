@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CommandPalette, type PaletteLink } from "./command-palette";
 import { BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Settings, Users, UserCog, X } from "lucide-react";
 
 const ICONS = { work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, releases: Rocket } as const;
@@ -49,8 +50,8 @@ function ThemeToggle() {
 }
 
 /** Desktop: sidebar is always visible. Mobile: a drawer toggled from the top bar. */
-export function ShellFrame({ sidebar, context, unread, userName, children }: {
-  sidebar: React.ReactNode; context: React.ReactNode; unread: number; userName: string; children: React.ReactNode;
+export function ShellFrame({ sidebar, context, unread, userName, links, children }: {
+  sidebar: React.ReactNode; context: React.ReactNode; unread: number; userName: string; links: PaletteLink[]; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
@@ -79,6 +80,7 @@ export function ShellFrame({ sidebar, context, unread, userName, children }: {
           </button>
           <span className="brand"><span className="brand-mark" aria-hidden="true">EP</span><span className="brand-name">EAK PUSTAK</span></span>
           <div className="topbar-ctx">{context}</div>
+          <CommandPalette links={links} />
           <div className="topbar-actions">
             <ThemeToggle />
             <Link href="/notifications" className="icon-btn" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications">

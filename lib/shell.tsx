@@ -94,6 +94,15 @@ export async function Shell({ children, allowPasswordChange }: { children: React
     },
   ];
 
+  const links = [
+    ...groups.flatMap((g) => g.items.filter(Boolean).map((el) => {
+      const pr = (el as React.ReactElement<{ href: string; label: string }>).props;
+      return { href: pr.href, label: pr.label, group: g.label ?? "Work" };
+    })),
+    { href: "/tasks/new", label: "New task", group: "Create" },
+    ...(user.memberships.length > 0 ? [{ href: "/handovers/new", label: "New handover", group: "Create" }] : []),
+  ];
+
   const sidebar = (
     <>
       <div className="brand">
@@ -130,5 +139,5 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       <DepartmentTags memberships={user.memberships} />
     </>
   );
-  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName}>{children}</ShellFrame>;
+  return <ShellFrame sidebar={sidebar} context={context} links={links} unread={unread} userName={user.displayName}>{children}</ShellFrame>;
 }
