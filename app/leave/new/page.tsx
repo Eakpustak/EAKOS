@@ -10,6 +10,7 @@ import { Field, PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { LEAVE_TYPES, MAX_BACKDATE_DAYS, MAX_DAYS, MAX_REASON } from "@/lib/leave";
 import { submitLeave } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function NewLeave({ searchParams }: { searchParams: P }) {
           </Field></div>
         </div>
         <div className="btn-row">
-          <button type="submit">Send request</button>
+          <SubmitButton >Send request</SubmitButton>
           <Link className="btn ghost" href="/leave">Cancel</Link>
         </div>
       </form>

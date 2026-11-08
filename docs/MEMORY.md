@@ -773,3 +773,23 @@ Scope: SMTP email copies of in-app notifications; admin screens that put one per
 - NOT verified: `npm install`, `tsc`, `next build`, the Prisma migration, any page against a real database, or a send to a real SMTP provider. `experimental.instrumentationHook` is required by Next 14.2 and is set in `next.config.mjs`.
 
 **Next action:** on a machine with Docker: build, run the migration, sign in as admin, open Administration → Email and send a test, add a person to two departments, then fix whatever the first build reports.
+
+## 37. V2 start — Phase 1.2 slice 1: button-level loading and duplicate-submit prevention (2026-11-08)
+
+Scope: first slice of the V2 roadmap (`docs/PHASES.md`, "EAKOS V2", Phase 1 → 1.2). NOT in this slice: global page-progress bar, toast notifications, file-upload progress, dashboard revamp (1.3), and all of V2 Phases 2-10.
+
+**Added / changed**
+- `lib/submit-button.tsx`: `SubmitButton` (client) built on `useFormStatus`. While its form is submitting it is disabled, shows the `.spin` spinner, sets `aria-busy`, and may show a `pendingLabel`. The caller cannot override `type`.
+- All 98 submit buttons in 47 files (`app/**/page.tsx`, `lib/*.tsx`) now use it (mechanical conversion; one multi-line case in `app/hub/[id]/page.tsx` by hand).
+- `lib/confirm.tsx` rewritten: the confirm button shows pending state, Cancel and Escape are blocked while the action runs, and the dialog closes itself when the action ends without leaving the page (previously it could stay open over the refreshed page).
+- Left as they were (own pending state via `onSubmit`): `app/login/page.tsx`, `lib/hub-form.tsx`.
+- `tests/submit-button.test.ts` (+2): fails if a raw `<button type="submit">` or untyped `<button>` appears outside the allow-list, and source-checks `SubmitButton`. `npm test` total 242.
+
+**Finding:** `useFormStatus` is NOT in react-dom 18.3.1; it exists only inside Next's App Router React build. `tsc` passes (types include it) but the component cannot be rendered in bare Node, so it has no unit render test. Do not "fix" this by upgrading React without testing.
+
+**Verification (actual results)**
+- First run in this project where the whole thing was executed together: `npm ci`, `prisma generate --no-engine`, `tsc --noEmit` clean, `next build` succeeds (47 pages), `npm test` 242/242 (baseline before changes: 240/240, tsc clean, build OK).
+- Real Chromium against `next start` using a throwaway static probe page (deleted afterwards): button disabled + spinner + "Saving…" while pending; a second click during pending produced exactly ONE POST; button restored afterwards; confirm dialog button and Cancel disabled while pending, Escape ignored while pending, dialog closed on completion, one POST.
+- NOT verified: any real page or server action against a database (Prisma engines still unavailable here, so everything from sections 14-36 remains database-unverified); the 98 converted buttons were verified by type-check, build and the source-scan test, not clicked one by one.
+
+**Next action:** create the `v2` branch before merging this (V2 plan: V1 stays stable), run the DB click-throughs from sections 14-36 on a machine with Docker/Postgres, then V2 Phase 1.2 slice 2 (success/error toasts replacing `?ok=`/`?error=` banners, navigation progress bar), then 1.3 dashboard.

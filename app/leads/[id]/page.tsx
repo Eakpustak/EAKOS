@@ -16,6 +16,7 @@ import {
 import { HandoverStatusBadge } from "@/lib/handover-ui";
 import { visibleHandoverWhere } from "@/lib/handovers";
 import { changeStage, createFollowUpTask, logInteraction, reassignLead, setFollowUp } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -183,7 +184,7 @@ export default async function LeadDetail({
                   <Field id="i-summary" label="Summary" required hint="What was discussed and what was agreed.">
                     <textarea id="i-summary" name="summary" rows={4} maxLength={MAX_SUMMARY} required />
                   </Field>
-                  <button type="submit">Log it</button>
+                  <SubmitButton >Log it</SubmitButton>
                 </form>
               </div>
             </section>
@@ -203,7 +204,7 @@ export default async function LeadDetail({
                   <Field id="s-reason" label="Reason" hint="Required when marking a lead lost.">
                     <textarea id="s-reason" name="reason" rows={2} maxLength={MAX_REASON} />
                   </Field>
-                  <button type="submit" className="quiet">Change stage</button>
+                  <SubmitButton  className="quiet">Change stage</SubmitButton>
                 </form>
               </div>
             </section>
@@ -218,7 +219,7 @@ export default async function LeadDetail({
                   <Field id="f-date" label="Next follow-up date" hint="Leave empty to clear it.">
                     <input id="f-date" name="nextFollowUpAt" type="date" min={today} defaultValue={lead.nextFollowUpAt ? dueStr(lead.nextFollowUpAt) : ""} />
                   </Field>
-                  <button type="submit" className="quiet">Save date</button>
+                  <SubmitButton  className="quiet">Save date</SubmitButton>
                 </form>
                 <form action={createFollowUpTask} className="action-block">
                   <input type="hidden" name="leadId" value={lead.id} />
@@ -233,7 +234,7 @@ export default async function LeadDetail({
                     </select>
                   </Field>
                   <Field id="t-due" label="Due" required><input id="t-due" name="dueAt" type="date" min={today} required /></Field>
-                  <button type="submit">Create task</button>
+                  <SubmitButton >Create task</SubmitButton>
                 </form>
               </div>
             </section>
@@ -250,7 +251,7 @@ export default async function LeadDetail({
                       {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
                     </select>
                   </Field>
-                  <button type="submit" className="quiet">Reassign</button>
+                  <SubmitButton  className="quiet">Reassign</SubmitButton>
                 </form>
               </div>
             </section>

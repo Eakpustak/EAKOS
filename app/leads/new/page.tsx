@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
 import { LEAD_SOURCES, SALES_SLUG, canCreateLead } from "@/lib/leads";
 import { createLead } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -67,7 +68,7 @@ export default async function NewLead({ searchParams }: { searchParams: P }) {
           </Field>
         </div>
         <div className="btn-row">
-          <button type="submit">Create lead</button>
+          <SubmitButton >Create lead</SubmitButton>
           <Link className="btn ghost" href="/leads">Cancel</Link>
         </div>
         <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>

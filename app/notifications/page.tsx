@@ -7,6 +7,7 @@ import { fmtDateTime } from "@/lib/tasks";
 import { EmptyState, PageHeader } from "@/lib/ui";
 import { notificationKind, notificationPath } from "@/lib/notification-link";
 import { markAllNotificationsRead } from "../tasks/actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export default async function Notifications() {
         description="Seeing a notification is not the same as acting on it. Open the item to respond."
         actions={unread > 0 && (
           <form action={markAllNotificationsRead}>
-            <button className="quiet" type="submit"><CheckCheck className="ic" aria-hidden="true" />Mark all as read</button>
+            <SubmitButton className="quiet"><CheckCheck className="ic" aria-hidden="true" />Mark all as read</SubmitButton>
           </form>
         )}
       />

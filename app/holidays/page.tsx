@@ -8,6 +8,7 @@ import { EmptyState, Field, PageHeader } from "@/lib/ui";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { MAX_HOLIDAY_NAME, canManageHolidays, untilLabel } from "@/lib/holidays";
 import { addHoliday, removeHoliday } from "./actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -52,7 +53,7 @@ export default async function Holidays({ searchParams }: { searchParams: { year?
                         <td>
                           <form action={removeHoliday}>
                             <input type="hidden" name="id" value={h.id} />
-                            <button type="submit" className="quiet danger-text" aria-label={`Remove ${h.name}`}>Remove</button>
+                            <SubmitButton  className="quiet danger-text" aria-label={`Remove ${h.name}`}>Remove</SubmitButton>
                           </form>
                         </td>
                       )}
@@ -70,7 +71,7 @@ export default async function Holidays({ searchParams }: { searchParams: { year?
             <Field id="h-date" label="Date" required><input id="h-date" name="date" type="date" required defaultValue={`${year}-01-01`} /></Field>
             <Field id="h-name" label="Holiday" required><input id="h-name" name="name" maxLength={MAX_HOLIDAY_NAME} required /></Field>
           </div>
-          <div className="btn-row"><button type="submit">Add holiday</button></div>
+          <div className="btn-row"><SubmitButton >Add holiday</SubmitButton></div>
         </form>
       )}
     </Shell>

@@ -13,6 +13,7 @@ import {
   canAccessProject, canManageProject, isProjectOpen, milestoneOverdue, milestoneProgress, nextProjectStatuses, projectStatusLabel,
 } from "@/lib/projects";
 import { addMember, addMilestone, changeProjectStatus, createProjectTask, removeMember, setMilestone } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -88,8 +89,8 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                         <form action={setMilestone} className="btn-row">
                           <input type="hidden" name="projectId" value={p.id} />
                           <input type="hidden" name="milestoneId" value={m.id} />
-                          <button type="submit" name="to" value={m.status === "DONE" ? "OPEN" : "DONE"} className="quiet">{m.status === "DONE" ? "Reopen" : "Mark done"}</button>
-                          <button type="submit" name="to" value="REMOVE" className="quiet danger-text" aria-label={`Remove milestone ${m.title}`}>Remove</button>
+                          <SubmitButton  name="to" value={m.status === "DONE" ? "OPEN" : "DONE"} className="quiet">{m.status === "DONE" ? "Reopen" : "Mark done"}</SubmitButton>
+                          <SubmitButton  name="to" value="REMOVE" className="quiet danger-text" aria-label={`Remove milestone ${m.title}`}>Remove</SubmitButton>
                         </form>
                       )}
                     </li>
@@ -101,7 +102,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                   <input type="hidden" name="projectId" value={p.id} />
                   <Field id="m-title" label="Add a milestone" required><input id="m-title" name="title" maxLength={200} required /></Field>
                   <Field id="m-due" label="Due"><input id="m-due" name="dueAt" type="date" min={today} /></Field>
-                  <button type="submit">Add milestone</button>
+                  <SubmitButton >Add milestone</SubmitButton>
                 </form>
               )}
             </div>
@@ -136,7 +137,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                     </select>
                   </Field>
                   <Field id="t-due" label="Due"><input id="t-due" name="dueAt" type="date" min={today} /></Field>
-                  <button type="submit">Create task</button>
+                  <SubmitButton >Create task</SubmitButton>
                 </form>
               )}
             </div>
@@ -155,7 +156,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                       {nextStatuses.map((s) => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
                     </select>
                   </Field>
-                  <button type="submit" className="quiet">Update status</button>
+                  <SubmitButton  className="quiet">Update status</SubmitButton>
                 </form>
               </div>
             </section>
@@ -173,7 +174,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                       <form action={removeMember}>
                         <input type="hidden" name="projectId" value={p.id} />
                         <input type="hidden" name="userId" value={m.userId} />
-                        <button type="submit" className="quiet danger-text" aria-label={`Remove ${m.user.displayName}`}>Remove</button>
+                        <SubmitButton  className="quiet danger-text" aria-label={`Remove ${m.user.displayName}`}>Remove</SubmitButton>
                       </form>
                     )}
                   </li>
@@ -188,7 +189,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                       {addable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
                     </select>
                   </Field>
-                  <button type="submit" className="quiet">Add</button>
+                  <SubmitButton  className="quiet">Add</SubmitButton>
                 </form>
               )}
             </div>

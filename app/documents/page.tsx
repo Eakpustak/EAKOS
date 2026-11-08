@@ -9,6 +9,7 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader, Person } from "@/lib/ui";
 import { canManageDocuments, docKindLabel, fmtSize, isDocHrHead } from "@/lib/documents";
 import { deleteDocument } from "./actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ export default async function Documents({ searchParams }: { searchParams: { erro
             <option value="">Everyone</option>
             {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
           </select>
-          <button type="submit" className="quiet sm">Filter</button>
+          <SubmitButton  className="quiet sm">Filter</SubmitButton>
         </form>
       )}
       {docs.length === 0 ? (

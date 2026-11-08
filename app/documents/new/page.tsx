@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { DOC_KINDS, MAX_DOC_NOTE, docKindLabel, isDocHrHead } from "@/lib/documents";
 import { uploadDocument } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,7 @@ export default async function NewDocument({ searchParams }: { searchParams: P })
           </Field>
         </div>
         <div className="btn-row">
-          <button type="submit">Add document</button>
+          <SubmitButton >Add document</SubmitButton>
           <Link className="btn ghost" href="/documents">Cancel</Link>
         </div>
       </form>

@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime } from "@/lib/tasks";
 import { MAX_NOTE, MAX_ORDERREF, availablePurchaseActions, canViewPurchase, formatMoney } from "@/lib/purchases";
 import { actOnPurchase } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <input type="hidden" name="purchaseId" value={x.id} /><input type="hidden" name="action" value="approve" />
                     <h3>Approve</h3>
                     <Field id="appr" label="Comment" hint="Optional."><textarea id="appr" name="text" rows={2} maxLength={MAX_NOTE} /></Field>
-                    <button type="submit">Approve request</button>
+                    <SubmitButton >Approve request</SubmitButton>
                   </form>
                 )}
                 {actions.includes("reject") && (
@@ -86,7 +87,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <Field id="rej" label="Reject with a reason" required hint="The requester is told why.">
                       <textarea id="rej" name="text" rows={3} maxLength={MAX_NOTE} required />
                     </Field>
-                    <button type="submit" className="quiet danger-text">Reject request</button>
+                    <SubmitButton  className="quiet danger-text">Reject request</SubmitButton>
                   </form>
                 )}
                 {actions.includes("order") && (
@@ -103,7 +104,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <Field id="ord" label="Order reference" required hint="For example a purchase order or order number.">
                       <input id="ord" name="text" type="text" maxLength={MAX_ORDERREF} minLength={3} required />
                     </Field>
-                    <button type="submit">Record order</button>
+                    <SubmitButton >Record order</SubmitButton>
                   </form>
                 )}
                 {actions.includes("receive") && (
@@ -111,7 +112,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <input type="hidden" name="purchaseId" value={x.id} /><input type="hidden" name="action" value="receive" />
                     <h3>It arrived</h3>
                     <p className="muted">Confirms you received what was ordered.</p>
-                    <button type="submit">Mark as received</button>
+                    <SubmitButton >Mark as received</SubmitButton>
                   </form>
                 )}
                 {actions.includes("cancel") && (
@@ -119,7 +120,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <input type="hidden" name="purchaseId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the request. The history is kept.</p>
-                    <button type="submit" className="quiet danger-text">Cancel request</button>
+                    <SubmitButton  className="quiet danger-text">Cancel request</SubmitButton>
                   </form>
                 )}
               </div>

@@ -9,6 +9,7 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
 import { LEAD_STAGES, OPEN_STAGES, STAGE_LABEL, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
 import { todayStr } from "@/lib/tasks";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const PAGE = 25;
@@ -117,7 +118,7 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
           <input type="hidden" name="stage" value={stage} />
           {fu && <input type="hidden" name="fu" value={fu} />}
           <input name="q" defaultValue={q} placeholder="Search organisation or contact" aria-label="Search leads" maxLength={100} />
-          <button type="submit" className="quiet"><Search className="ic" aria-hidden="true" />Search</button>
+          <SubmitButton  className="quiet"><Search className="ic" aria-hidden="true" />Search</SubmitButton>
         </form>
       </div>
 

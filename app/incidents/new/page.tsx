@@ -8,6 +8,7 @@ import { MAX_DESC, MAX_TITLE, SEVERITIES, canReportIncident, severityLabel } fro
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { reportIncident } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 type P = { error?: string; title?: string; severity?: string; assetId?: string; clientToken?: string };
@@ -35,7 +36,7 @@ export default async function NewIncident({ searchParams }: { searchParams: P })
             <textarea id="description" name="description" rows={5} maxLength={MAX_DESC} required />
           </Field></div>
         </div>
-        <div className="btn-row"><button type="submit">Report incident</button><Link className="btn ghost" href="/incidents">Cancel</Link></div>
+        <div className="btn-row"><SubmitButton >Report incident</SubmitButton><Link className="btn ghost" href="/incidents">Cancel</Link></div>
       </form>
     </Shell>
   );

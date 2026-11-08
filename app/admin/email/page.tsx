@@ -8,6 +8,7 @@ import { fmtDateTime } from "@/lib/tasks";
 import { Flash } from "@/lib/task-ui";
 import { Alert, PageHeader } from "@/lib/ui";
 import { retryFailedEmails, sendTestEmail } from "./actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +57,7 @@ export default async function EmailSettings({ searchParams }: { searchParams: { 
                 </Alert>
               )}
               <form action={sendTestEmail} className="btn-row">
-                <button type="submit" disabled={!info}><Send className="ic" aria-hidden="true" />Send test email to {admin.email}</button>
+                <SubmitButton  disabled={!info}><Send className="ic" aria-hidden="true" />Send test email to {admin.email}</SubmitButton>
               </form>
             </div>
           </section>
@@ -65,7 +66,7 @@ export default async function EmailSettings({ searchParams }: { searchParams: { 
             <div className="card-head">
               <h2 id="fail-h">Emails that could not be sent</h2>
               {failures.length > 0 && (
-                <form action={retryFailedEmails}><button className="quiet sm" type="submit"><RotateCw className="ic" aria-hidden="true" />Retry failed</button></form>
+                <form action={retryFailedEmails}><SubmitButton className="quiet sm"><RotateCw className="ic" aria-hidden="true" />Retry failed</SubmitButton></form>
               )}
             </div>
             {failures.length === 0 ? (

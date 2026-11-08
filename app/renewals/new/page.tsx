@@ -9,6 +9,7 @@ import { CYCLES, DEFAULT_REMINDER, MAX_NAME, MAX_REMINDER, RENEWAL_CATEGORIES, c
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { createRenewal } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 type P = { error?: string; name?: string; category?: string; vendorId?: string; amount?: string; currency?: string; cycle?: string; renewalDate?: string; reminderDays?: string; clientToken?: string };
@@ -44,7 +45,7 @@ export default async function NewRenewal({ searchParams }: { searchParams: P }) 
             <input id="reminderDays" name="reminderDays" type="text" inputMode="numeric" defaultValue={v.reminderDays ?? String(DEFAULT_REMINDER)} />
           </Field>
         </div>
-        <div className="btn-row"><button type="submit">Add renewal</button><Link className="btn ghost" href="/renewals">Cancel</Link></div>
+        <div className="btn-row"><SubmitButton >Add renewal</SubmitButton><Link className="btn ghost" href="/renewals">Cancel</Link></div>
       </form>
     </Shell>
   );

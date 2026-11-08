@@ -7,6 +7,7 @@ import { Field, PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { BACKDATE_DAYS, CATEGORIES, CURRENCIES, MAX_DESC, MAX_EVIDENCE } from "@/lib/expenses";
 import { submitExpense } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -51,7 +52,7 @@ export default async function NewExpense({ searchParams }: { searchParams: P }) 
           </Field></div>
         </div>
         <div className="btn-row">
-          <button type="submit">Submit expense</button>
+          <SubmitButton >Submit expense</SubmitButton>
           <Link className="btn ghost" href="/expenses">Cancel</Link>
         </div>
       </form>

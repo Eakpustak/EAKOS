@@ -12,6 +12,7 @@ import {
   canManageCases, canViewCase, caseDateLabel, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue, visibleItems,
 } from "@/lib/checklists";
 import { addItem, closeCase, markItem, reassignItem } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -74,13 +75,13 @@ export default async function ChecklistDetail({ params, searchParams }: { params
                   {open && i.status === "OPEN" && (hr || i.ownerId === user.id) && (
                     <form action={markItem}>
                       <input type="hidden" name="itemId" value={i.id} /><input type="hidden" name="action" value="done" />
-                      <button className="quiet sm" type="submit"><Check className="ic" aria-hidden="true" />Mark done</button>
+                      <SubmitButton className="quiet sm"><Check className="ic" aria-hidden="true" />Mark done</SubmitButton>
                     </form>
                   )}
                   {open && i.status === "DONE" && hr && (
                     <form action={markItem}>
                       <input type="hidden" name="itemId" value={i.id} /><input type="hidden" name="action" value="reopen" />
-                      <button className="quiet sm" type="submit"><RotateCcw className="ic" aria-hidden="true" />Reopen</button>
+                      <SubmitButton className="quiet sm"><RotateCcw className="ic" aria-hidden="true" />Reopen</SubmitButton>
                     </form>
                   )}
                   {open && hr && (
@@ -93,7 +94,7 @@ export default async function ChecklistDetail({ params, searchParams }: { params
                           <option value="" disabled>Choose a person…</option>
                           {people.filter((p) => p.id !== i.ownerId).map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
                         </select>
-                        <button className="quiet sm" type="submit">Reassign</button>
+                        <SubmitButton className="quiet sm">Reassign</SubmitButton>
                       </form>
                     </details>
                   )}
@@ -120,7 +121,7 @@ export default async function ChecklistDetail({ params, searchParams }: { params
                   </Field>
                   <Field id="dueAt" label="Due" hint="Optional."><input id="dueAt" name="dueAt" type="date" /></Field>
                 </div>
-                <div className="btn-row"><button type="submit">Add step</button></div>
+                <div className="btn-row"><SubmitButton >Add step</SubmitButton></div>
               </form>
             </div>
           </section>
@@ -133,7 +134,7 @@ export default async function ChecklistDetail({ params, searchParams }: { params
               </p>
               <form action={closeCase} style={{ marginBottom: "1rem" }}>
                 <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="complete" />
-                <button type="submit">Complete checklist</button>
+                <SubmitButton >Complete checklist</SubmitButton>
               </form>
               <form action={closeCase}>
                 <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="cancel" />

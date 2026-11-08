@@ -9,6 +9,7 @@ import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { Flash } from "@/lib/task-ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { actOnIncident, assignIncident } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const EVENT_LABEL: Record<string, string> = { report: "Reported", assign: "Assignment changed", start: "Investigation started", mitigate: "Mitigated", resolve: "Resolved", reopen: "Reopened", note: "Note" };
@@ -36,7 +37,7 @@ export default async function IncidentDetail({ params, searchParams }: { params:
     <form action={actOnIncident} className="action-block" key={action}>
       <input type="hidden" name="incidentId" value={x.id} /><input type="hidden" name="action" value={action} />
       <Field id={`t-${action}`} label={label} required={required}><textarea id={`t-${action}`} name="text" rows={3} maxLength={MAX_TEXT} required={required} /></Field>
-      <button type="submit" className={danger ? "quiet danger-text" : undefined}>{button}</button>
+      <SubmitButton  className={danger ? "quiet danger-text" : undefined}>{button}</SubmitButton>
     </form>
   );
   return (
@@ -72,7 +73,7 @@ export default async function IncidentDetail({ params, searchParams }: { params:
                 <Field id="assigneeId" label="Assign to" required>
                   <select id="assigneeId" name="assigneeId" required defaultValue={x.assigneeId ?? ""}><option value="" disabled>Choose…</option>{members.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}</select>
                 </Field>
-                <button type="submit">Assign</button>
+                <SubmitButton >Assign</SubmitButton>
               </form>
             </div></section>
           )}

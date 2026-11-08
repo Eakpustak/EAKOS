@@ -1,5 +1,29 @@
 "use client";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
+import { useFormStatus } from "react-dom";
+import { Loader2 } from "lucide-react";
+
+/** Confirm button inside the dialog. Must render inside the form so it can see the form's pending state. */
+function ConfirmButtons({ confirmLabel, danger, onDone, onCancel }: {
+  confirmLabel: string; danger?: boolean; onDone: () => void; onCancel: () => void;
+}) {
+  const { pending } = useFormStatus();
+  const was = useRef(false);
+  // When the action finishes without leaving the page (e.g. the redirect target is the same route),
+  // the modal would otherwise stay open on top of the refreshed page.
+  useEffect(() => {
+    if (was.current && !pending) onDone();
+    was.current = pending;
+  }, [pending, onDone]);
+  return (
+    <div className="dlg-foot">
+      <button type="button" className="quiet" autoFocus onClick={onCancel} disabled={pending}>Cancel</button>
+      <button type="submit" className={danger ? "danger" : ""} disabled={pending} aria-busy={pending || undefined}>
+        {pending && <Loader2 className="ic spin" aria-hidden="true" />}{confirmLabel}
+      </button>
+    </div>
+  );
+}
 
 /** Submit button that asks for confirmation in a dialog before the surrounding form posts. */
 export function ConfirmSubmit({
@@ -7,15 +31,16 @@ export function ConfirmSubmit({
 }: { label: string; title: string; message: string; confirmLabel: string; danger?: boolean }) {
   const dlg = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const close = () => dlg.current?.close();
   return (
     <>
       <button type="button" className={`quiet sm${danger ? " danger-text" : ""}`} onClick={() => dlg.current?.showModal()}>{label}</button>
-      <dialog ref={dlg} aria-labelledby={`${id}-t`} onClick={(e) => { if (e.target === dlg.current) dlg.current?.close(); }}>
+      <dialog ref={dlg} aria-labelledby={`${id}-t`} onClick={(e) => { if (e.target === dlg.current) close(); }} onCancel={(e) => {
+        // Escape must not dismiss a dialog while the action is running.
+        if (dlg.current?.querySelector("[aria-busy='true']")) e.preventDefault();
+      }}>
         <div className="dlg-body"><h2 id={`${id}-t`}>{title}</h2><p>{message}</p></div>
-        <div className="dlg-foot">
-          <button type="button" className="quiet" autoFocus onClick={() => dlg.current?.close()}>Cancel</button>
-          <button type="submit" className={danger ? "danger" : ""}>{confirmLabel}</button>
-        </div>
+        <ConfirmButtons confirmLabel={confirmLabel} danger={danger} onDone={close} onCancel={close} />
       </dialog>
     </>
   );

@@ -7,6 +7,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { TaskTable } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { OPEN_STATUSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, todayStr, visibleTaskWhere } from "@/lib/tasks";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const PAGE = 25;
@@ -88,7 +89,7 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
         <div className="field check-field">
           <label className="check"><input type="checkbox" name="due" value="week" defaultChecked={dueWeek} /> Due in 7 days</label></div>
         <div className="btn-row">
-          <button type="submit">Apply</button>
+          <SubmitButton >Apply</SubmitButton>
           {filtered && <Link className="btn ghost" href={`/tasks?scope=${scope}`}>Clear</Link>}
         </div>
       </form>

@@ -9,6 +9,7 @@ import { MAX_TEXT, availableReleaseActions, canViewReleases } from "@/lib/releas
 import { Flash } from "@/lib/task-ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { actOnRelease } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const EVENT_LABEL: Record<string, string> = { plan: "Planned", deploy: "Deployed", fail: "Failed", cancel: "Cancelled", rollback: "Rolled back", note: "Note" };
@@ -31,7 +32,7 @@ export default async function ReleaseDetail({ params, searchParams }: { params: 
     <form action={actOnRelease} className="action-block" key={action}>
       <input type="hidden" name="releaseId" value={x.id} /><input type="hidden" name="action" value={action} />
       <Field id={`t-${action}`} label={label} required={required}><textarea id={`t-${action}`} name="text" rows={3} maxLength={MAX_TEXT} required={required} /></Field>
-      <button type="submit" className={danger ? "quiet danger-text" : undefined}>{button}</button>
+      <SubmitButton  className={danger ? "quiet danger-text" : undefined}>{button}</SubmitButton>
     </form>
   );
   return (

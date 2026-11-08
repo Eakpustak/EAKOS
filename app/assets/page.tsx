@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { ASSET_TYPES, ENVIRONMENTS, canManageAssets, canViewAssets } from "@/lib/assets";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader, Person } from "@/lib/ui";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +36,7 @@ export default async function Assets({ searchParams }: { searchParams: { view?: 
         <select id="type" name="type" defaultValue={type ?? ""}><option value="">All</option>{ASSET_TYPES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
         <label htmlFor="env" className="muted">Environment</label>
         <select id="env" name="env" defaultValue={env ?? ""}><option value="">All</option>{ENVIRONMENTS.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-        <button type="submit" className="quiet sm">Filter</button>
+        <SubmitButton  className="quiet sm">Filter</SubmitButton>
       </form>
       {rows.length === 0 ? (
         <div className="table-wrap"><EmptyState icon={Server} title="No assets">{retired ? "Retired assets appear here." : "Add the first asset to start the inventory."}</EmptyState></div>

@@ -13,6 +13,7 @@ import {
   type ContentAction,
 } from "@/lib/hub";
 import { actOnContent } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -126,9 +127,9 @@ export default async function ContentDetail({
                     <input type="hidden" name="contentId" value={c.id} />
                     <input type="hidden" name="action" value={a} />
                     <p className="muted">{ACTION_UI[a].note}</p>
-                    <button type="submit" className={`${ACTION_UI[a].quiet ? "quiet" : ""} ${ACTION_UI[a].danger ? "danger-text" : ""}`.trim() || undefined}>
+                    <SubmitButton className={`${ACTION_UI[a].quiet ? "quiet" : ""} ${ACTION_UI[a].danger ? "danger-text" : ""}`.trim() || undefined}>
                       {ACTION_UI[a].label}
-                    </button>
+                    </SubmitButton>
                   </form>
                 ))}
               </div>

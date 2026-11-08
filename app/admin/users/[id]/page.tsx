@@ -8,6 +8,7 @@ import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
 import { Avatar, DepartmentTags, PageHeader } from "@/lib/ui";
 import { updateMemberships } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
               <input type="hidden" name="id" value={person.id} />
               <MembershipEditor departments={departments} initial={person.memberships.map((m) => ({ departmentId: m.departmentId, type: m.type, isPrimary: m.isPrimary }))} />
               <div className="btn-row">
-                <button type="submit"><Save className="ic" aria-hidden="true" />Save departments</button>
+                <SubmitButton ><Save className="ic" aria-hidden="true" />Save departments</SubmitButton>
                 <Link className="btn quiet" href="/admin/users">Back to people</Link>
               </div>
             </form>

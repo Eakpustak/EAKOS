@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { MAX_DESCRIPTION, canCreateFromHandover } from "@/lib/projects";
 import { createProject } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -74,7 +75,7 @@ export default async function NewProject({ searchParams }: { searchParams: P }) 
           </Field></div>
         </div>
         <div className="btn-row">
-          <button type="submit">Create project</button>
+          <SubmitButton >Create project</SubmitButton>
           <Link className="btn ghost" href={handover ? `/handovers/${handover.id}` : "/projects"}>Cancel</Link>
         </div>
       </form>

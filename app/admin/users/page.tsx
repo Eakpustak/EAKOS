@@ -8,6 +8,7 @@ import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
 import { DepartmentTags, Field, PageHeader, Person } from "@/lib/ui";
 import { createUser, resetUserPassword, setUserStatus } from "./actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export default async function ManageUsers({ searchParams }: { searchParams: Para
               </div>
               <div className="full"><MembershipEditor departments={departments} initial={restored} /></div>
             </div>
-            <div className="btn-row"><button type="submit"><UserPlus className="ic" aria-hidden="true" />Add person</button></div>
+            <div className="btn-row"><SubmitButton ><UserPlus className="ic" aria-hidden="true" />Add person</SubmitButton></div>
           </form>
         </div>
       </section>
@@ -86,7 +87,7 @@ export default async function ManageUsers({ searchParams }: { searchParams: Para
                             <ConfirmSubmit danger label="Deactivate" title={`Deactivate ${u.displayName}?`}
                               message="They will be signed out of new requests immediately and can no longer sign in. Their tasks and history are kept. You can reactivate them later."
                               confirmLabel="Deactivate" />
-                          ) : <button className="quiet sm" type="submit">Reactivate</button>}
+                          ) : <SubmitButton className="quiet sm">Reactivate</SubmitButton>}
                         </form>
                       </div>
                       {u.id !== admin.id && (
@@ -96,7 +97,7 @@ export default async function ManageUsers({ searchParams }: { searchParams: Para
                             <input type="hidden" name="id" value={u.id} />
                             <label className="sr-only" htmlFor={`pw-${u.id}`}>Temporary password for {u.displayName}</label>
                             <input id={`pw-${u.id}`} name="password" type="text" minLength={10} maxLength={72} required autoComplete="off" placeholder="New temporary password" />
-                            <button className="quiet sm" type="submit">Set password</button>
+                            <SubmitButton className="quiet sm">Set password</SubmitButton>
                           </form>
                         </details>
                       )}

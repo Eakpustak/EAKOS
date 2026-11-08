@@ -9,6 +9,7 @@ import { fmtDateTime } from "@/lib/tasks";
 import { MAX_NOTE } from "@/lib/expenses";
 import { availableServiceActions, canAssign, canViewService, priorityLabel } from "@/lib/service-requests";
 import { actOnService, assignService } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -85,14 +86,14 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
                         {members.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}
                       </select>
                     </Field>
-                    <button type="submit">{x.assigneeId ? "Reassign" : "Assign"}</button>
+                    <SubmitButton >{x.assigneeId ? "Reassign" : "Assign"}</SubmitButton>
                   </form>
                 )}
                 {actions.includes("start") && (
                   <form action={actOnService} className="action-block">
                     <input type="hidden" name="serviceId" value={x.id} /><input type="hidden" name="action" value="start" />
                     <h3>Start work</h3>
-                    <button type="submit">Mark as in progress</button>
+                    <SubmitButton >Mark as in progress</SubmitButton>
                   </form>
                 )}
                 {actions.includes("resolve") && (
@@ -101,7 +102,7 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
                     <Field id="res" label="What was done?" required hint="The requester reads this and confirms.">
                       <textarea id="res" name="text" rows={3} maxLength={MAX_NOTE} required />
                     </Field>
-                    <button type="submit">Mark as resolved</button>
+                    <SubmitButton >Mark as resolved</SubmitButton>
                   </form>
                 )}
                 {actions.includes("decline") && (
@@ -110,14 +111,14 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
                     <Field id="dec" label="Decline with a reason" required hint="The requester is told why.">
                       <textarea id="dec" name="text" rows={3} maxLength={MAX_NOTE} required />
                     </Field>
-                    <button type="submit" className="quiet danger-text">Decline request</button>
+                    <SubmitButton  className="quiet danger-text">Decline request</SubmitButton>
                   </form>
                 )}
                 {actions.includes("close") && (
                   <form action={actOnService} className="action-block">
                     <input type="hidden" name="serviceId" value={x.id} /><input type="hidden" name="action" value="close" />
                     <h3>It is fixed</h3>
-                    <button type="submit">Close request</button>
+                    <SubmitButton >Close request</SubmitButton>
                   </form>
                 )}
                 {actions.includes("reopen") && (
@@ -126,7 +127,7 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
                     <Field id="reo" label="Still not right?" required hint="Say what is still wrong.">
                       <textarea id="reo" name="text" rows={3} maxLength={MAX_NOTE} required />
                     </Field>
-                    <button type="submit" className="quiet">Reopen request</button>
+                    <SubmitButton  className="quiet">Reopen request</SubmitButton>
                   </form>
                 )}
                 {actions.includes("cancel") && (
@@ -134,7 +135,7 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
                     <input type="hidden" name="serviceId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the request. The history is kept.</p>
-                    <button type="submit" className="quiet danger-text">Cancel request</button>
+                    <SubmitButton  className="quiet danger-text">Cancel request</SubmitButton>
                   </form>
                 )}
               </div>

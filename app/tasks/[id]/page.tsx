@@ -10,6 +10,7 @@ import {
   STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue,
 } from "@/lib/tasks";
 import { addComment, editTask, reassignTask, updateStatus } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +90,7 @@ export default async function TaskDetail({
                 <Field id="body" label="Add a comment" required>
                   <textarea id="body" name="body" rows={3} maxLength={4000} required placeholder="Share an update or ask a question" />
                 </Field>
-                <div className="btn-row" style={{ marginTop: ".75rem" }}><button type="submit"><Send className="ic" aria-hidden="true" />Post comment</button></div>
+                <div className="btn-row" style={{ marginTop: ".75rem" }}><SubmitButton ><Send className="ic" aria-hidden="true" />Post comment</SubmitButton></div>
               </form>
             </div>
           </section>
@@ -135,7 +136,7 @@ export default async function TaskDetail({
                     <textarea id="edit-description" name="description" defaultValue={task.description ?? ""} rows={4} maxLength={5000} />
                   </Field>
                   <Field id="edit-dueAt" label="Due date"><input id="edit-dueAt" name="dueAt" type="date" defaultValue={dueStr(task.dueAt)} /></Field>
-                  <button type="submit" className="quiet sm">Save changes</button>
+                  <SubmitButton  className="quiet sm">Save changes</SubmitButton>
                 </form>
               </div>
             </section>
@@ -150,7 +151,7 @@ export default async function TaskDetail({
                     {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                   </select>
                 </Field>
-                <button type="submit" className="quiet sm">Save status</button>
+                <SubmitButton  className="quiet sm">Save status</SubmitButton>
               </form>
               <form action={reassignTask}>
                 <input type="hidden" name="taskId" value={task.id} />
@@ -159,7 +160,7 @@ export default async function TaskDetail({
                     {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
                   </select>
                 </Field>
-                <button type="submit" className="quiet sm">Reassign</button>
+                <SubmitButton  className="quiet sm">Reassign</SubmitButton>
               </form>
             </div>
           </section>
