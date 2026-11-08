@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { phoneDigits } from "@/lib/lead-search";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import {
   LEAD_SOURCES, MANUAL_INTERACTIONS, MAX_SUMMARY, SALES_SLUG, canAccessLead, canCreateLead, canManageLead,
@@ -43,7 +44,6 @@ const createSchema = z.object({
   contactEmail: z.string().trim().max(254).optional(),
   contactPhone: z.string().trim().max(25).optional(),
   source: z.string(),
-  ownerId: z.string().min(1, "Choose an owner"),
   nextFollowUpAt: z.string().optional(),
   clientToken: z.string().min(8).max(80),
 });
@@ -57,7 +57,6 @@ export async function createLead(formData: FormData) {
     contactEmail: String(formData.get("contactEmail") ?? "") || undefined,
     contactPhone: String(formData.get("contactPhone") ?? "") || undefined,
     source: String(formData.get("source") ?? ""),
-    ownerId: String(formData.get("ownerId") ?? ""),
     nextFollowUpAt: String(formData.get("nextFollowUpAt") ?? "") || undefined,
     clientToken: String(formData.get("clientToken") ?? ""),
   };
@@ -78,8 +77,9 @@ export async function createLead(formData: FormData) {
     redirect(`/leads/${existing.id}`);
   }
 
-  const owner = await eligibleSalesUser(d.ownerId);
-  if (!owner) fail("The owner must be an active member of Sales & Marketing.");
+  // The creator is always the owner. A posted ownerId is ignored; reassigning is a separate, audited action.
+  const owner = await eligibleSalesUser(user.id);
+  if (!owner) fail("Only active members of Sales & Marketing can create leads.");
 
   let follow: Date | null = null;
   if (d.nextFollowUpAt) {
@@ -94,20 +94,17 @@ export async function createLead(formData: FormData) {
       const l = await tx.lead.create({
         data: {
           organizationName: d.organizationName, contactName: d.contactName,
-          contactEmail: d.contactEmail ?? null, contactPhone: d.contactPhone ?? null, source: d.source,
+          contactEmail: d.contactEmail ?? null, contactPhone: d.contactPhone ?? null, contactPhoneDigits: d.contactPhone ? phoneDigits(d.contactPhone) || null : null, source: d.source,
           ownerId: owner!.id, createdById: user.id, nextFollowUpAt: follow, clientToken: d.clientToken,
         },
       });
       await tx.leadInteraction.create({
         data: {
           leadId: l.id, actorId: user.id, type: "OWNER",
-          summary: owner!.id === user.id ? "Lead created" : `Lead created and assigned to ${owner!.displayName}`,
+          summary: "Lead created",
         },
       });
-      if (owner!.id !== user.id) {
-        await tx.notification.create({ data: { userId: owner!.id, type: "lead.assigned", title: "A lead was assigned to you", leadId: l.id } });
-      }
-      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "lead.create", resourceType: "lead", resourceId: l.id, outcome: "success" } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "lead.create", resourceType: "lead", resourceId: l.id, outcome: "success", metadata: { ownerId: owner!.id } } });
       return l;
     });
     leadId = lead.id;

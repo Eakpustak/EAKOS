@@ -7,14 +7,14 @@ import { db } from "@/lib/db";
 import { LeadTable } from "@/lib/lead-ui";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
-import { LEAD_STAGES, OPEN_STAGES, STAGE_LABEL, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
+import { LEAD_SOURCES, LEAD_STAGES, OPEN_STAGES, SALES_SLUG, STAGE_LABEL, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
+import { PAGE_SIZE, isFiltered, leadFilterWhere, parseLeadFilters } from "@/lib/lead-search";
 import { todayStr } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
-const PAGE = 25;
 
-type SP = { scope?: string; stage?: string; fu?: string; q?: string; page?: string; error?: string; ok?: string };
+type SP = { scope?: string; stage?: string; fu?: string; q?: string; owner?: string; source?: string; from?: string; to?: string; page?: string; error?: string; ok?: string };
 
 export default async function Leads({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
@@ -29,11 +29,8 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
     );
   }
   const head = isSalesHead(user);
-  const scope = searchParams.scope === "all" ? "all" : "mine";
-  const stage = searchParams.stage ?? "open";
-  const fu = ["overdue", "none"].includes(searchParams.fu ?? "") ? searchParams.fu! : "";
-  const q = (searchParams.q ?? "").trim().slice(0, 100);
-  const page = Math.max(1, Number.parseInt(searchParams.page ?? "1", 10) || 1);
+  const f = parseLeadFilters(searchParams, head);
+  const { scope, stage, fu, q, page } = f;
   const today = new Date(`${todayStr()}T00:00:00.000Z`);
 
   const visible = visibleLeadWhere(user);
@@ -41,22 +38,19 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
   const overdue: Prisma.LeadWhereInput = { AND: [open, { nextFollowUpAt: { lt: today } }] };
   const none: Prisma.LeadWhereInput = { AND: [open, { nextFollowUpAt: null }] };
 
-  const and: Prisma.LeadWhereInput[] = [visible];
-  if (scope === "mine") and.push({ ownerId: user.id });
-  if (stage === "open") and.push(open);
-  else if ((LEAD_STAGES as readonly string[]).includes(stage)) and.push({ stage: stage as (typeof LEAD_STAGES)[number] });
-  if (fu === "overdue") and.push(overdue);
-  if (fu === "none") and.push(none);
-  if (q) and.push({ OR: [{ organizationName: { contains: q, mode: "insensitive" } }, { contactName: { contains: q, mode: "insensitive" } }] });
-  const where: Prisma.LeadWhereInput = { AND: and };
+  const where: Prisma.LeadWhereInput = { AND: [visible, ...leadFilterWhere(f, user.id, today, process.env.APP_TZ || "Asia/Kolkata")] };
   const scoped = scope === "mine" ? [visible, { ownerId: user.id }] : [visible];
+  const salesPeople = await db.user.findMany({
+    where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } },
+    orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
+  });
 
   const [rows, total, nOpen, nOverdue, nNone] = await Promise.all([
     db.lead.findMany({
       where, include: { owner: { select: { displayName: true } } },
       // Overdue follow-ups first, then the soonest; leads with no follow-up date come after.
       orderBy: [{ nextFollowUpAt: { sort: "asc", nulls: "last" } }, { lastActivityAt: "desc" }],
-      skip: (page - 1) * PAGE, take: PAGE,
+      skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
     }),
     db.lead.count({ where }),
     db.lead.count({ where: { AND: [...scoped, open] } }),
@@ -64,15 +58,15 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
     db.lead.count({ where: { AND: [...scoped, none] } }),
   ]);
 
-  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const qs = (over: Partial<SP>) => {
     const p = new URLSearchParams();
-    const m = { scope, stage, fu, q, page: "1", ...over };
+    const m = { scope, stage, fu, q, owner: f.owner, source: f.source, from: f.from, to: f.to, page: "1", ...over };
     for (const [k, v] of Object.entries(m)) if (v) p.set(k, String(v));
     return `/leads?${p.toString()}`;
   };
-  const from = total === 0 ? 0 : (page - 1) * PAGE + 1;
-  const to = Math.min(page * PAGE, total);
+  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
   const scopes = [["mine", "My leads"], ...(head ? [["all", "Everyone's leads"]] : [])] as const;
 
   return (
@@ -113,16 +107,35 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
             <Link key={v} href={qs({ stage: v })} aria-current={stage === v ? "true" : undefined}>{label}</Link>
           ))}
         </div>
-        <form action="/leads" method="get" role="search" style={{ display: "flex", gap: ".4rem", marginLeft: "auto" }}>
-          <input type="hidden" name="scope" value={scope} />
-          <input type="hidden" name="stage" value={stage} />
-          {fu && <input type="hidden" name="fu" value={fu} />}
-          <input name="q" defaultValue={q} placeholder="Search organisation or contact" aria-label="Search leads" maxLength={100} />
-          <SubmitButton  className="quiet"><Search className="ic" aria-hidden="true" />Search</SubmitButton>
-        </form>
       </div>
 
-      <LeadTable rows={rows} empty={q || fu || stage !== "open" ? "No leads match these filters." : scope === "mine" ? "You don't own any open leads. Create one to get started." : "No open leads."} />
+      <form action="/leads" method="get" role="search" className="panel filters" aria-label="Search and filter leads">
+        <input type="hidden" name="scope" value={scope} />
+        <input type="hidden" name="stage" value={stage} />
+        {fu && <input type="hidden" name="fu" value={fu} />}
+        <div className="field" style={{ maxWidth: "22rem", flex: "2 1 14rem" }}>
+          <label htmlFor="q">Search</label>
+          <input id="q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Company, contact, email or phone" />
+        </div>
+        <div className="field"><label htmlFor="owner">Assigned to</label>
+          <select id="owner" name="owner" defaultValue={f.owner}>
+            <option value="">Anyone</option>
+            {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === user.id ? " (you)" : ""}</option>)}
+          </select></div>
+        <div className="field"><label htmlFor="source">Source</label>
+          <select id="source" name="source" defaultValue={f.source}>
+            <option value="">Any source</option>
+            {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select></div>
+        <div className="field"><label htmlFor="from">Created from</label><input id="from" name="from" type="date" defaultValue={f.from} /></div>
+        <div className="field"><label htmlFor="to">Created to</label><input id="to" name="to" type="date" defaultValue={f.to} /></div>
+        <div className="btn-row">
+          <SubmitButton className="quiet"><Search className="ic" aria-hidden="true" />Search</SubmitButton>
+          {isFiltered(f) && <Link className="btn ghost" href={`/leads?scope=${scope}`}>Clear</Link>}
+        </div>
+      </form>
+
+      <LeadTable rows={rows} empty={isFiltered(f) ? "No leads match these filters." : scope === "mine" ? "You don't own any open leads. Create one to get started." : "No open leads."} />
 
       {total > 0 && (
         <nav aria-label="Pagination" style={{ display: "flex", alignItems: "center", gap: ".75rem", marginTop: "1rem" }}>

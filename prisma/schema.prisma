@@ -419,6 +419,8 @@ model Lead {
   contactName      String
   contactEmail     String?
   contactPhone     String?
+  /// Digits of contactPhone only (no spaces, +, dashes), so a search for 9876543210 finds "+91 98765-43210".
+  contactPhoneDigits String?
   source           String
   stage            LeadStage         @default(NEW)
   ownerId          String
@@ -441,6 +443,8 @@ model Lead {
   @@index([ownerId, stage])
   @@index([stage, nextFollowUpAt])
   @@index([createdById])
+  @@index([createdAt])
+  @@index([source])
 }
 
 model LeadInteraction {

@@ -889,3 +889,24 @@ Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation,
 - NOT verified: the pages and actions through Prisma (engine download blocked) or in a browser.
 
 **Next action:** click through: owner adds a person as Developer, changes them to Reviewer (page shows Reviewer, audit row written); a plain member sees no selectors; admin retires Reviewer (existing member still shows it, add form no longer offers it); try a posted role id of a retired role (refused). Then Phase 2.3/2.4 (lead owner = creator, search and filters).
+
+## 43. V2 Phase 2.3 and 2.4 — lead owner = creator, lead search and filters (2026-11-08)
+
+**2.3 Lead ownership**
+- The creator is always the owner. The owner picker is gone from `/leads/new` (page says "You will be the owner"); `createLead` ignores any posted `ownerId` and uses `eligibleSalesUser(user.id)`. The audit event records `metadata.ownerId`; the timeline says "Lead created".
+- Reassignment is unchanged and already tracked: `reassignLead` (owner or Sales head, open leads only) writes a timeline `OWNER` entry, notifies the new and previous owner and audits `lead.reassign`.
+- DECISION (differs from the spec text): the spec says "Admins can reassign"; the code lets the lead's owner and the SALES HEAD reassign, because the Administrator role alone grants nothing over department data (RULES 2.7). Say if the Administrator should be able to as well.
+
+**2.4 Search and filters**
+- `lib/lead-search.ts` (pure): `parseLeadFilters`, `leadFilterWhere`, `searchWhere`, `dayStartUtc`, `isFiltered`. The page always ANDs `visibleLeadWhere(user)` first, so no filter widens access.
+- Search: company, contact name, email (case-insensitive contains) and phone (digits only: `+91 98765-43210` is found by `9876543210`). Filters: stage (existing tabs), assigned employee, source, created-from/to (inclusive, in the company timezone `APP_TZ`), follow-up state. Choosing an assigned employee replaces the "My leads" scope.
+- Schema: `Lead.contactPhoneDigits` (set at creation) and indexes on `createdAt`, `source`; migration `20261204000000_lead_search` backfills existing rows.
+
+**Known gap:** a lead's contact details cannot be edited after creation yet, so `contactPhoneDigits` is only written by `createLead`. When lead editing is added it must update that column too (a test pins that createLead sets it).
+
+**Verification (actual results)**
+- `tsc --noEmit` clean, `next build` succeeds, `npm test` 292/292 (282 before).
+- Real Postgres 16: migrations up to 2.2 applied, three leads inserted (formatted phone, no phone, "n/a"), new migration applied: digits backfilled as `919876543210`, empty and non-numeric left NULL.
+- NOT verified: the list page and `createLead` through Prisma (engine blocked) or in a browser; `contains/insensitive` and date-range filters are type-checked and unit-tested as plain objects.
+
+**Next action:** click through: Sales intern creates a lead (owner shown as them, no picker; a forged POST with another ownerId still makes them owner); search by phone with a different format, by email fragment, by company; Sales head filters by employee and date range. Then V2 Phase 3 (holidays, HR, employee documents).
