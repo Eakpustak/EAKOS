@@ -976,3 +976,27 @@ Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation,
 **Verified:** `tsx --test tests/*.test.ts` 316/316. NOT verified: `tsc`, `next build` (no node_modules here), any DB or browser. Not changed: the nav item is never marked active (path compare ignores the query); stray root files `o docker compose ps`, `tore docker-compose.yml`, `docker-compose.yml.*backup`.
 
 **Next action:** build and click through as a Technology member and a Sales member (above), then V2 Phase 4 (finance invoices and quotations).
+
+## 47. V2 Phase 4.1 slice 1 — clients and draft sales invoices (2026-11-08, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES 4.1 minus PDF/print. Invoices WE send, as a NEW module beside the vendor register (`/invoices` is invoices we RECEIVE and is untouched; the user left this choice to me). Not in this slice: PDF, download/print, quotations (4.2), templates (4.3), client notification, tax-inclusive pricing, credit notes.
+
+**Added**
+- Schema + migration `20261207000000_sales_invoices`: `Client`, `SalesInvoice`, `SalesInvoiceLine`, `SalesInvoiceEvent`, `DocCounter`; enums `ClientStatus`, `SalesInvoiceStatus` (DRAFT, SENT, PARTIALLY_PAID, PAID, CANCELLED; Overdue is derived). DB CHECKs: paid <= total, total > 0, due >= issue, discount/tax 0..10000 bps, line qty and price > 0. Money = integer minor units, quantity = thousandths, rates = basis points.
+- `lib/sales-invoices.ts` (pure): `computeTotals`, `parseQuantity`, `parsePercent`, `validateInvoice`, `displayStatus`, `availableInvoiceActions`, `decideInvoice`, numbering (`INV-<year>-0001` from `DocCounter`, one row per year). `lib/clients.ts`: `validateClient`.
+- Pages: `/clients` (list + add + deactivate), `/sales-invoices` (view tabs, paging), `/sales-invoices/new`, `/sales-invoices/[id]` (lines, totals, history, send / record payment / cancel), `/sales-invoices/[id]/edit` (drafts only). Nav items "Sales invoices" and "Clients".
+- Actions (`app/sales-invoices/actions.ts`): every one starts with `requireManager()`; writes are guarded on status (and on `paidMinor` for payments) inside a transaction; idempotency by `clientToken`; audit `client.create|status`, `sales-invoice.create|edit|send|pay|cancel` (amounts, never notes text).
+- Also this session: `app/page.tsx` rebuilt (4th overwrite, section 46).
+
+**Decisions (NOT confirmed)**
+- Manage = Finance head; read = Finance + Operations heads (same as vendor register). Admin role grants nothing.
+- Maths: line net = qty x price; the invoice discount % applies to every line; tax % is per line, on the discounted amount; each step rounds half up PER LINE and totals are the sum of lines. 100% discount (zero total) is refused. Limits: 10 lines, line <= 1,000,000.00, total <= 10,000,000.00, due within 365 days of issue, qty <= 10000.
+- Only a DRAFT is editable; a sent invoice with no payment can be cancelled with a reason; a part-paid one cannot be cancelled. Payments need an amount (<= outstanding) and a reference; no payment deletion or refund yet.
+- The form has 10 fixed line slots (no client script); a rejected save returns every typed value in the query string.
+- Number is assigned at draft creation, so a cancelled draft leaves a gap.
+
+**Verification (actual):** `tsx --test tests/*.test.ts` 330/330 (315 before; `tests/sales-invoices.test.ts` 15 incl. source guards). NOT verified: `prisma validate`/`generate` (the new schema text has never been parsed by Prisma), the migration on Postgres, `tsc` proper, `next build`, any page or action against a DB or browser. Raw `tsc` here only reports missing-module noise, identical in untouched files.
+
+**Risks to check first:** Prisma accepts the new back-relations on `User`; `docCounter.upsert` with `increment`; `status: i.status as "DRAFT"` typing in `actOnInvoice`; a `required` input beside `ConfirmSubmit` in the cancel form; Finance head sees a form with 10 rows on a phone.
+
+**Next action:** build, apply the migration, as the Finance head add a client, create a draft with 2 lines + 10% discount + 18% tax, edit it, mark sent, record a part then full payment, try to overpay, cancel a second invoice; as the Operations head confirm read-only; as Sales head confirm redirect. Then slice 2: PDF + print, then quotations (4.2).

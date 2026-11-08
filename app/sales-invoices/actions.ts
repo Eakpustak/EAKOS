@@ -1,0 +1,169 @@
+"use server";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { Prisma } from "@prisma/client";
+import { requireUser } from "@/lib/auth";
+import { db } from "@/lib/db";
+import { canManageSales, counterKey, decideInvoice, formatNumber, LINE_SLOTS, validateInvoice, type InvoiceAction } from "@/lib/sales-invoices";
+import { validateClient } from "@/lib/clients";
+
+/** Redirect back with a message. Never call inside try/catch (redirect throws). */
+function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
+  redirect(`${path}?${new URLSearchParams({ [kind]: msg, ...(keep ?? {}) }).toString()}`);
+}
+const g = (f: FormData, k: string) => String(f.get(k) ?? "");
+const isUnique = (e: unknown, field: string) => e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002" && JSON.stringify(e.meta ?? {}).includes(field);
+
+async function requireManager() {
+  const user = await requireUser();
+  if (!canManageSales(user)) {
+    await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales.write", resourceType: "sales-invoice", outcome: "denied" } });
+    redirect("/");
+  }
+  return user;
+}
+const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
+
+// ---- Clients --------------------------------------------------------------------------------------------
+
+export async function createClient(formData: FormData) {
+  const user = await requireManager();
+  const raw = { name: g(formData, "name"), email: g(formData, "email"), phone: g(formData, "phone"), address: g(formData, "address"), taxId: g(formData, "taxId") };
+  const token = g(formData, "clientToken");
+  const fail = (m: string): never => back("/clients", "error", m, raw);
+  if (token.length < 8 || token.length > 80) fail("Could not submit the form. Reload and try again.");
+  if (await db.client.findUnique({ where: { clientToken: token }, select: { id: true } })) redirect("/clients");
+  const v = validateClient(raw);
+  if (!v.ok) return fail(v.error);
+  try {
+    await db.$transaction(async (tx) => {
+      const c = await tx.client.create({ data: { name: v.name, nameKey: v.nameKey, email: v.email, phone: v.phone, address: v.address, taxId: v.taxId, createdById: user.id, clientToken: token } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "client.create", resourceType: "client", resourceId: c.id, outcome: "success" } });
+    });
+  } catch (e) {
+    if (isUnique(e, "nameKey")) fail("A client with that name already exists.");
+    if (isUnique(e, "clientToken")) redirect("/clients");
+    console.error("createClient failed", e);
+    fail("The client could not be saved. Nothing was added; please try again.");
+  }
+  revalidatePath("/clients");
+  back("/clients", "ok", "Client added.");
+}
+
+export async function setClientStatus(formData: FormData) {
+  const user = await requireManager();
+  const id = g(formData, "id");
+  const to = g(formData, "to") === "ACTIVE" ? "ACTIVE" : "INACTIVE";
+  const res = await db.client.updateMany({ where: { id, status: { not: to } }, data: { status: to } });
+  if (res.count === 1) await db.auditEvent.create({ data: { actorUserId: user.id, action: "client.status", resourceType: "client", resourceId: id, outcome: "success", metadata: { to } } });
+  revalidatePath("/clients");
+  back("/clients", "ok", to === "ACTIVE" ? "Client reactivated." : "Client deactivated. Existing invoices are unchanged.");
+}
+
+// ---- Invoices -------------------------------------------------------------------------------------------
+
+function readForm(f: FormData) {
+  const rows = Array.from({ length: LINE_SLOTS }, (_, i) => ({ d: g(f, `d${i}`), q: g(f, `q${i}`), p: g(f, `p${i}`), t: g(f, `t${i}`) }));
+  return { clientId: g(f, "clientId"), currency: g(f, "currency"), issueDate: g(f, "issueDate"), dueDate: g(f, "dueDate"), discount: g(f, "discount"), notes: g(f, "notes"), rows };
+}
+/** Everything the form held, as query parameters, so a rejected form is not lost. */
+function keepOf(form: ReturnType<typeof readForm>, token: string): Record<string, string> {
+  const k: Record<string, string> = { clientId: form.clientId, currency: form.currency, issueDate: form.issueDate, dueDate: form.dueDate, discount: form.discount, notes: form.notes, clientToken: token };
+  form.rows.forEach((r, i) => { if (r.d) k[`d${i}`] = r.d; if (r.q) k[`q${i}`] = r.q; if (r.p) k[`p${i}`] = r.p; if (r.t) k[`t${i}`] = r.t; });
+  return k;
+}
+
+export async function saveInvoice(formData: FormData) {
+  const user = await requireManager();
+  const invoiceId = g(formData, "invoiceId");
+  const editing = invoiceId !== "";
+  const token = g(formData, "clientToken");
+  const form = readForm(formData);
+  const path = editing ? `/sales-invoices/${invoiceId}/edit` : "/sales-invoices/new";
+  const fail = (m: string): never => back(path, "error", m, keepOf(form, token));
+
+  if (!editing) {
+    if (token.length < 8 || token.length > 80) fail("Could not submit the form. Reload and try again.");
+    const dup = await db.salesInvoice.findUnique({ where: { clientToken: token }, select: { id: true, createdById: true } });
+    if (dup) { if (dup.createdById !== user.id) fail("Could not submit the form."); redirect(`/sales-invoices/${dup.id}`); }
+  }
+  const v = validateInvoice(form);
+  if (!v.ok) return fail(v.error);
+
+  let existing: { id: string; clientId: string } | null = null;
+  if (editing) {
+    existing = await db.salesInvoice.findFirst({ where: { id: invoiceId, status: "DRAFT" }, select: { id: true, clientId: true } });
+    if (!existing) back(`/sales-invoices/${invoiceId}`, "error", "Only a draft can be edited.");
+  }
+  // The client is read server-side. A new invoice needs an active client; an existing draft may keep its (possibly deactivated) one.
+  const client = await db.client.findUnique({ where: { id: v.clientId }, select: { id: true, status: true } });
+  if (!client || (client.status !== "ACTIVE" && client.id !== existing?.clientId)) fail("Choose an active client.");
+
+  const lineData = (id: string) => v.lines.map((l, i) => ({ invoiceId: id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps }));
+  const money = { currency: v.currency, issueDate: day(v.issueDate), dueDate: day(v.dueDate), discountBps: v.discountBps, subtotalMinor: v.totals.subtotalMinor, discountMinor: v.totals.discountMinor, taxMinor: v.totals.taxMinor, totalMinor: v.totals.totalMinor, notes: v.notes, clientId: v.clientId };
+
+  let id: string;
+  try {
+    id = await db.$transaction(async (tx) => {
+      if (existing) {
+        const res = await tx.salesInvoice.updateMany({ where: { id: existing.id, status: "DRAFT" }, data: money });
+        if (res.count !== 1) throw new Error("STALE");
+        await tx.salesInvoiceLine.deleteMany({ where: { invoiceId: existing.id } });
+        await tx.salesInvoiceLine.createMany({ data: lineData(existing.id) });
+        await tx.salesInvoiceEvent.create({ data: { invoiceId: existing.id, actorId: user.id, action: "edit", fromStatus: "DRAFT", toStatus: "DRAFT" } });
+        await tx.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.edit", resourceType: "sales-invoice", resourceId: existing.id, outcome: "success", metadata: { totalMinor: v.totals.totalMinor, currency: v.currency } } });
+        return existing.id;
+      }
+      const year = new Date().getUTCFullYear();
+      const c = await tx.docCounter.upsert({ where: { key: counterKey(year) }, create: { key: counterKey(year), next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
+      const inv = await tx.salesInvoice.create({ data: { ...money, number: formatNumber(year, c.next - 1), createdById: user.id, clientToken: token } });
+      await tx.salesInvoiceLine.createMany({ data: lineData(inv.id) });
+      await tx.salesInvoiceEvent.create({ data: { invoiceId: inv.id, actorId: user.id, action: "create", toStatus: "DRAFT" } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.create", resourceType: "sales-invoice", resourceId: inv.id, outcome: "success", metadata: { totalMinor: v.totals.totalMinor, currency: v.currency } } });
+      return inv.id;
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(`/sales-invoices/${invoiceId}`, "error", "This invoice changed since you opened it. Review it and try again.");
+    if (isUnique(e, "clientToken")) {
+      const again = await db.salesInvoice.findUnique({ where: { clientToken: token }, select: { id: true, createdById: true } });
+      if (again && again.createdById === user.id) redirect(`/sales-invoices/${again.id}`);
+    }
+    console.error("saveInvoice failed", e);
+    fail("The invoice could not be saved. Nothing was changed; please try again.");
+  }
+  revalidatePath("/sales-invoices");
+  back(`/sales-invoices/${id!}`, "ok", editing ? "Draft updated." : "Draft created.");
+}
+
+const SUCCESS: Record<InvoiceAction, string> = { send: "Marked as sent.", pay: "Payment recorded.", cancel: "Invoice cancelled. It stays on record." };
+
+/** One entry point for send, pay and cancel. The write is guarded on the status AND paid amount that were read. */
+export async function actOnInvoice(formData: FormData) {
+  const user = await requireManager();
+  const id = g(formData, "invoiceId");
+  const action = g(formData, "action");
+  const path = `/sales-invoices/${id}`;
+  const inv = await db.salesInvoice.findUnique({ where: { id }, select: { id: true, status: true, totalMinor: true, paidMinor: true } });
+  if (!inv) back("/sales-invoices", "error", "That invoice is not available.");
+  const i = inv!;
+  const dec = decideInvoice(user, i, action, g(formData, "text"), g(formData, "amount"));
+  if (!dec.ok) back(path, "error", dec.message);
+  const ok = dec as Extract<typeof dec, { ok: true }>;
+  try {
+    await db.$transaction(async (tx) => {
+      const res = await tx.salesInvoice.updateMany({
+        where: { id: i.id, status: i.status as "DRAFT", paidMinor: i.paidMinor },
+        data: { status: ok.to, paidMinor: ok.paidMinor, ...(action === "send" ? { sentAt: new Date() } : {}) },
+      });
+      if (res.count !== 1) throw new Error("STALE");
+      await tx.salesInvoiceEvent.create({ data: { invoiceId: i.id, actorId: user.id, action, fromStatus: i.status, toStatus: ok.to, amountMinor: ok.amountMinor, comment: ok.comment } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: `sales-invoice.${action}`, resourceType: "sales-invoice", resourceId: i.id, outcome: "success", metadata: ok.amountMinor ? { amountMinor: ok.amountMinor } : undefined } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This invoice changed since you opened it. Review it and try again.");
+    console.error("actOnInvoice failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/sales-invoices");
+  back(path, "ok", SUCCESS[action as InvoiceAction]);
+}

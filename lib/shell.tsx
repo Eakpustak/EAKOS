@@ -65,6 +65,8 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="service" href="/service-requests" label="Service requests" icon="service" count={assignedService} countLabel="assigned to you" />,
         canViewVendors(user) && <NavItem key="vendors" href="/vendors" label="Vendors" icon="vendors" />,
         canViewRecords(user) && <NavItem key="invoices" href="/invoices" label="Invoices & quotes" icon="invoices" />,
+        canViewRecords(user) && <NavItem key="sales-invoices" href="/sales-invoices" label="Sales invoices" icon="invoices" />,
+        canViewRecords(user) && <NavItem key="clients" href="/clients" label="Clients" icon="people" />,
         canViewRenewals(user) && <NavItem key="renewals" href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />,
       ],
     },
