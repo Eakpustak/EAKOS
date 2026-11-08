@@ -16,3 +16,12 @@ test("ordinary SOP text and other audiences are not checked", () => {
   assert.equal(techContentSecretProblem({ scope: "DEPARTMENTS", departmentSlugs: ["human-resources"] }, "x", "password: hunter22"), null);
   assert.equal(techContentSecretProblem({ scope: "ALL", departmentSlugs: [] }, "x", "password: hunter22"), null);
 });
+
+test("an unreadable hub item redirects with a message, never silently", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { HUB_UNAVAILABLE } = await import("../lib/hub");
+  const src = readFileSync("app/hub/[id]/page.tsx", "utf8");
+  assert.ok(HUB_UNAVAILABLE.length > 20);
+  assert.ok(src.includes("/hub?error="), "detail page explains why it bounced");
+  assert.ok(!/redirect\("\/hub"\)/.test(src), "no silent redirect to /hub");
+});

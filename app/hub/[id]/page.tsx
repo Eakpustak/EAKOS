@@ -9,7 +9,7 @@ import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
 import {
-  audienceLabel, availableContentActions, canEditItem, canManageItem, canReadItem, safeHttpUrl, splitParagraphs,
+  HUB_UNAVAILABLE, audienceLabel, availableContentActions, canEditItem, canManageItem, canReadItem, safeHttpUrl, splitParagraphs,
   type ContentAction,
 } from "@/lib/hub";
 import { actOnContent } from "../actions";
@@ -41,7 +41,8 @@ export default async function ContentDetail({
     audienceDepartmentIds: c.audiences.map((a) => a.departmentId),
   };
   // Same response for "missing" and "forbidden" (including drafts) so IDs cannot be probed.
-  if (!c || !hubItem || !canReadItem(user, hubItem)) redirect("/hub");
+  // The message is generic on purpose, but it says SOMETHING: a silent bounce to the list looked like "the SOP will not open".
+  if (!c || !hubItem || !canReadItem(user, hubItem)) redirect(`/hub?error=${encodeURIComponent(HUB_UNAVAILABLE)}`);
 
   await db.notification.updateMany({ where: { userId: user.id, contentId: c.id, readAt: null }, data: { readAt: new Date() } });
 

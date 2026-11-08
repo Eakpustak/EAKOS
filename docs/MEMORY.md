@@ -966,3 +966,13 @@ Scope: PHASES 2.2. NOT in this slice: changing a project's owner after creation,
 
 **Next action:** with Docker: build, apply the migration, then as HR head add a PDF and a PNG with each visibility; as the employee confirm Employee and Organization open and Private is 404 (and an audit `denied`); as another employee confirm only Organization opens; check the PDF preview tab renders; filter by status and search by name. Then the next V2 phase (see PHASES).
 
+
+## 46. Fix: dashboard overwritten again + V2 Phase 3.4 — Technical SOP opening (2026-11-08)
+
+**Regression (4th time).** `app/page.tsx` in `EAKOS-dev.zip` was again a byte copy of `app/documents/page.tsx`. Rebuilt as the My work dashboard from `lib/dashboard.ts` per section 40 (six personal tiles, Waiting on your decision, Company tiles, Next up, Upcoming holidays, Recent activity); restricted queries sit behind `has(...)`. `app/page.tsx.broken-backup` deleted. Check `app/page.tsx` before every merge. The overwrite happens outside this history.
+
+**3.4 findings.** Technical SOPs are hub items (type POLICY, audience Technology) holding plain text; there are NO files, so storage paths, MIME types, preview and download do not apply. Links checked: hub list -> `/hub/<id>`, nav -> `/hub?type=POLICY&dept=technology`, notification -> `/hub/<id>` (contentId). Defect fixed: `/hub/[id]` redirected to `/hub` with no message when the item was missing, unpublished, archived or for another department, which looks like "the SOP will not open". It now redirects to `/hub?error=` with `HUB_UNAVAILABLE` (same text for missing and forbidden). Test added in `tests/sops.test.ts`.
+
+**Verified:** `tsx --test tests/*.test.ts` 316/316. NOT verified: `tsc`, `next build` (no node_modules here), any DB or browser. Not changed: the nav item is never marked active (path compare ignores the query); stray root files `o docker compose ps`, `tore docker-compose.yml`, `docker-compose.yml.*backup`.
+
+**Next action:** build and click through as a Technology member and a Sales member (above), then V2 Phase 4 (finance invoices and quotations).

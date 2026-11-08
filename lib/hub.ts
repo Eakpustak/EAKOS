@@ -225,3 +225,6 @@ export function splitParagraphs(body: string): string[] {
 export function audienceLabel(scope: string, departmentNames: string[]): string {
   return scope === "ALL" ? "Everyone" : departmentNames.length ? departmentNames.join(", ") : "No departments";
 }
+
+/** Shown when a hub item cannot be opened. Same text for "missing" and "not for you" so ids cannot be probed. */
+export const HUB_UNAVAILABLE = "That item is not available to you. It may have been unpublished, archived or addressed to another department.";
