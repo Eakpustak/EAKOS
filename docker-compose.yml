@@ -42,6 +42,9 @@ services:
       SMTP_ALLOW_INSECURE_AUTH: ${SMTP_ALLOW_INSECURE_AUTH:-}
       SMTP_TLS_REJECT_UNAUTHORIZED: ${SMTP_TLS_REJECT_UNAUTHORIZED:-}
       APP_URL: ${APP_URL:-}
+      COMPANY_NAME: ${COMPANY_NAME:-EAK PUSTAK}
+      # Shared secret for the Uptime Kuma webhook (/api/monitoring/kuma). Empty switches the endpoint off.
+      KUMA_WEBHOOK_SECRET: ${KUMA_WEBHOOK_SECRET:-}
       DOCUMENTS_DIR: /data/documents
     volumes:
       - docdata:/data/documents

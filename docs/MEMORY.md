@@ -1082,3 +1082,27 @@ Scope of 4.3: company details, accent colour, footer, payment information, defau
 **Not done / gaps:** logo; layout and typography options; snapshot of the template onto sent documents; copying quotation terms onto the invoice; server-side PDF; emailing documents; DB-backed authorization tests.
 
 **Next action:** on a machine with Docker: `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`; then as the Finance head open Document templates, save company details, a payment line, a footer, default terms and a prefix change; open Preview (both kinds); create a quotation (terms pre-filled) and an invoice (new prefix); print both; confirm payment information is on the invoice only and the Operations head cannot open `/document-templates`. After that: V2 Phase 5 (Uptime Kuma monitoring and incidents), unless 4.x gaps above are wanted first.
+
+## 51. V2 Phase 5 slice 1 — Uptime Kuma monitoring and automatic incidents (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+**Found first, and fixed (5th overwrite):** `app/page.tsx` (copy of Documents), `app/sales-invoices/[id]/page.tsx` (copy of print), `app/quotations/[id]/page.tsx` (copy of print), `app/document-templates/page.tsx` (copy of preview). All four rebuilt; `app/page.tsx.broken-backup` deleted. Check after every upload: duplicate md5 across `app/**/page.tsx` must print nothing.
+
+Scope: PHASES 5.1, 5.2 and the automatic part of 5.3. NOT in this slice: incident statuses Identified / Monitoring / Closed, root cause and resolution notes (changes the incident state machine; next slice), event retention/pruning, rate limiting of the webhook, per-monitor SLA.
+
+**Added**
+- Migration `20261210000000_monitoring`: `Monitor`, `MonitorEvent`, enum `MonitorStatus`; `Incident.reporterId` and `IncidentEvent.actorId` nullable (CHECKs: a null reporter needs a monitor; a null actor only for `detected` / `recovered`); `Incident.monitorId`; `Notification.incidentId`; partial unique index `Incident_one_open_per_monitor` (one unresolved incident per monitor; Prisma cannot express it, do not drop it).
+- `lib/monitoring.ts` (pure): token check, payload parser, `planEvent`, `uptimePercent`, incident text, manage-form validation. `lib/monitoring-ingest.ts`: one transaction per event, one retry on a unique-key race. `app/api/monitoring/kuma/route.ts`: secret checked before the body is read; 404 when `KUMA_WEBHOOK_SECRET` is unset; excluded from the sign-in middleware.
+- Pages `/monitoring` (overview) and `/monitoring/[id]` (history, uptime, incidents, head-only settings); nav item "Monitoring"; dashboard tile "Services down" (Technology only); incident detail shows automatic records; incident notifications link to `/incidents/<id>`.
+- Config: `KUMA_WEBHOOK_SECRET` in `.env.example`, `docker-compose.yml` (also `COMPANY_NAME`, which was not passed to the container) and `install.sh` (new installs).
+
+**Decisions (NOT confirmed)**
+- Read: Technology members; settings: Technology head. A DOWN event opens one incident (severity from the monitor, default High); a recovery event adds a note and does NOT close it; a person resolves. Notified: Technology heads and the asset owner (recovery also the assignee).
+- Unknown monitors are created on first event, unlinked. Late events are stored but never rewind the current state; PENDING is stored only. A repeated DOWN after a person resolved the incident opens a new one (the service is still down).
+- URL reduced to scheme, host and path; messages and names that look like secrets are replaced. Project names show only to people who may see the project.
+- Uptime is computed from state changes we received, floored to two decimals, maintenance excluded; not Uptime Kuma's own number.
+
+**Verification (actual):** `npm test` 373/373 (362 + 11). Mutation checks each made a test fail: uptime rounding up, stale events rewinding state, short secret accepted, auto-incidents switch ignored, project visibility dropped. NOT run: `prisma generate`/`validate`, the migration on PostgreSQL, `tsc`, `next build`, the webhook against a real Uptime Kuma, any page in a browser.
+
+**Risks to check first:** Prisma accepts `onDelete: Restrict` on the two now-optional relations and the new back-relations; `migrate dev` may report the partial index as drift (`migrate deploy` is unaffected); Uptime Kuma's payload on your version (`heartbeat.status` 0/1/2/3, time as UTC text); `db.$transaction((tx) => ...)` typing in `ingestEvent`.
+
+**Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`; set `KUMA_WEBHOOK_SECRET`, add the webhook in Uptime Kuma, press Test, stop a monitored service: one incident appears, the Technology head is notified, a second DOWN opens no second incident; restart it: a recovery note appears and the incident stays open. Then slice 2: the incident lifecycle (statuses, root cause, resolution notes).

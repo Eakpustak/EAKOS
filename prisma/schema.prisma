@@ -118,6 +118,7 @@ model Department {
   expensesToReview Expense[]
   purchasesToReview PurchaseRequest[]
   serviceRequests   ServiceRequest[]
+  monitors           Monitor[]
 }
 
 model DepartmentMembership {
@@ -236,6 +237,7 @@ model Notification {
   expenseId  String?
   purchaseId String?
   serviceId  String?
+  incidentId String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
   /// Email outbox: PENDING -> SENDING -> SENT | FAILED | SKIPPED. Rows are created PENDING by default, so no call site needs to change.
@@ -255,6 +257,7 @@ model Notification {
   expense    Expense?     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
   purchase   PurchaseRequest? @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   service    ServiceRequest? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  incident   Incident?    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
@@ -506,6 +509,7 @@ model Project {
 
   @@index([departmentId, status])
   @@index([ownerId, status])
+  monitors           Monitor[]
 }
 
 /// A member's role on ONE project, taken from the configurable ProjectRole list. The project owner is a separate,
@@ -1041,6 +1045,7 @@ model TechAsset {
   updatedAt   DateTime    @updatedAt
   owner       User?       @relation("AssetOwner", fields: [ownerId], references: [id])
   incidents   Incident[]
+  monitors    Monitor[]
   releases    Release[]
   createdBy   User        @relation("AssetCreator", fields: [createdById], references: [id])
 
@@ -1070,7 +1075,9 @@ model Incident {
   severity       IncidentSeverity
   status         IncidentStatus   @default(OPEN)
   assetId        String?
-  reporterId     String
+  /// Null when the incident was opened automatically from a monitoring event.
+  reporterId     String?
+  monitorId      String?
   assigneeId     String?
   resolvedAt     DateTime?
   resolutionNote String?
@@ -1078,28 +1085,84 @@ model Incident {
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   asset          TechAsset?       @relation(fields: [assetId], references: [id])
-  reporter       User             @relation("IncidentReporter", fields: [reporterId], references: [id])
+  reporter       User?            @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  monitor        Monitor?         @relation(fields: [monitorId], references: [id])
   assignee       User?            @relation("IncidentAssignee", fields: [assigneeId], references: [id])
   events         IncidentEvent[]
+  notifications  Notification[]
 
   @@index([status, severity, createdAt])
   @@index([assigneeId, status])
   @@index([assetId])
+  @@index([monitorId, status])
 }
 
 model IncidentEvent {
   id         String         @id @default(cuid())
   incidentId String
-  actorId    String
+  /// Null for automatic events (detected / recovered) written by the monitoring webhook.
+  actorId    String?
   action     String
   fromStatus String?
   toStatus   String
   comment    String?
   createdAt  DateTime       @default(now())
   incident   Incident       @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  actor      User           @relation(fields: [actorId], references: [id])
+  actor      User?          @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([incidentId, createdAt])
+}
+
+enum MonitorStatus {
+  UNKNOWN
+  UP
+  DOWN
+  MAINTENANCE
+}
+
+/// A service watched by Uptime Kuma. Uptime Kuma stays the monitoring engine; EAKOS keeps the latest state, the state-change history and the incidents.
+/// Rows are created by the first webhook event for a Kuma monitor id. Never stores credentials: the URL is reduced to scheme, host and path.
+model Monitor {
+  id                 String         @id @default(cuid())
+  externalId         String         @unique
+  name               String
+  url                String?
+  kind               String?
+  status             MonitorStatus  @default(UNKNOWN)
+  lastStatusChangeAt DateTime?
+  lastEventAt        DateTime?
+  lastPingMs         Int?
+  severity           IncidentSeverity @default(HIGH)
+  autoIncidents      Boolean        @default(true)
+  assetId            String?
+  projectId          String?
+  departmentId       String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  asset              TechAsset?     @relation(fields: [assetId], references: [id])
+  project            Project?       @relation(fields: [projectId], references: [id])
+  department         Department?    @relation(fields: [departmentId], references: [id])
+  events             MonitorEvent[]
+  incidents          Incident[]
+
+  @@index([status])
+  @@index([assetId])
+}
+
+/// Append-only history of what Uptime Kuma told us. `previousStatus` is set only on events that changed the monitor's state (used for uptime figures).
+model MonitorEvent {
+  id             String   @id @default(cuid())
+  monitorId      String
+  status         String
+  previousStatus String?
+  occurredAt     DateTime
+  message        String?
+  pingMs         Int?
+  dedupeKey      String   @unique
+  receivedAt     DateTime @default(now())
+  monitor        Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, occurredAt])
 }
 
 enum ReleaseStatus {

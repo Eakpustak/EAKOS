@@ -12,7 +12,7 @@ import { actOnIncident, assignIncident } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
-const EVENT_LABEL: Record<string, string> = { report: "Reported", assign: "Assignment changed", start: "Investigation started", mitigate: "Mitigated", resolve: "Resolved", reopen: "Reopened", note: "Note" };
+const EVENT_LABEL: Record<string, string> = { report: "Reported", assign: "Assignment changed", start: "Investigation started", mitigate: "Mitigated", resolve: "Resolved", reopen: "Reopened", note: "Note", detected: "Detected by monitoring", recovered: "Service recovered" };
 
 function duration(a: Date, b: Date): string {
   const mins = Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
@@ -54,14 +54,14 @@ export default async function IncidentDetail({ params, searchParams }: { params:
           <section className="card" aria-labelledby="h-h">
             <div className="card-head"><h2 id="h-h">History</h2></div>
             <div className="card-body"><ol className="timeline">{x.events.map((ev) => (
-              <li key={ev.id}><b>{EVENT_LABEL[ev.action] ?? ev.action}</b> by {ev.actor.displayName} · <span className="num">{fmtDateTime(ev.createdAt)}</span>
+              <li key={ev.id}><b>{EVENT_LABEL[ev.action] ?? ev.action}</b> by {ev.actor?.displayName ?? "Monitoring (automatic)"} · <span className="num">{fmtDateTime(ev.createdAt)}</span>
                 {ev.comment && <div className="muted">“{ev.comment}”</div>}</li>
             ))}</ol></div>
           </section>
         </div>
         <aside className="stack" aria-label="Incident details and actions">
           <section className="card"><div className="card-head"><h2>Details</h2></div><div className="card-body"><dl className="props">
-            <div><dt>Reported by</dt><dd><Person name={x.reporter.displayName} /></dd></div>
+            <div><dt>Reported by</dt><dd>{x.reporter ? <Person name={x.reporter.displayName} /> : "Uptime Kuma (automatic)"}</dd></div>
             <div><dt>Reported</dt><dd className="num">{fmtDateTime(x.createdAt)}</dd></div>
             <div><dt>Assigned to</dt><dd>{x.assignee ? <Person name={x.assignee.displayName} /> : "Unassigned"}</dd></div>
             {x.resolvedAt && <div><dt>Resolved</dt><dd className="num">{fmtDateTime(x.resolvedAt)}</dd></div>}
