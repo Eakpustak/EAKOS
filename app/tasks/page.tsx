@@ -1,171 +1,79 @@
-import { Send } from "lucide-react";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Flash } from "@/lib/task-ui";
-import { Avatar, Field, PageHeader, Person, PriorityBadge, StatusBadge } from "@/lib/ui";
-import {
-  STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue,
-} from "@/lib/tasks";
-import { addComment, editTask, reassignTask, updateStatus } from "../actions";
+import { Flash, TaskTable } from "@/lib/task-ui";
+import { Field, PageHeader } from "@/lib/ui";
+import { OPEN_STATUSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, parseDueDate, todayStr, visibleTaskWhere } from "@/lib/tasks";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function TaskDetail({
-  params, searchParams,
-}: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function Tasks({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const task = await db.task.findUnique({
-    where: { id: params.id },
-    include: {
-      creator: { select: { displayName: true } },
-      assignee: { select: { displayName: true } },
-      department: { select: { name: true } },
-      comments: { orderBy: { createdAt: "asc" }, take: 200, include: { author: { select: { displayName: true } } } },
-      events: { orderBy: { createdAt: "desc" }, take: 100, include: { actor: { select: { displayName: true } } } },
-    },
-  });
-  if (!task || !canAccessTask(user, task)) redirect("/tasks");
+  const isHead = user.memberships.some((m) => m.type === "HEAD");
+  const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];
+  const scope = scopes.some(([k]) => k === param(searchParams.scope)) ? param(searchParams.scope) : "mine";
+  const status = (STATUSES as readonly string[]).includes(param(searchParams.status)) ? param(searchParams.status) : "";
+  const priority = (PRIORITIES as readonly string[]).includes(param(searchParams.priority)) ? param(searchParams.priority) : "";
+  const due = ["overdue", "week", "none"].includes(param(searchParams.due)) ? param(searchParams.due) : "";
+  const q = param(searchParams.q, 80);
+  const page = pageParam(searchParams.page);
 
-  await db.notification.updateMany({ where: { userId: user.id, taskId: task.id, readAt: null }, data: { readAt: new Date() } });
-  const people = await db.user.findMany({
-    where: { status: "ACTIVE" }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
-  });
-  const names = new Map(people.map((p) => [p.id, p.displayName]));
-  const nm = (id: unknown) => (typeof id === "string" ? names.get(id) ?? "a former user" : "?");
+  const today = parseDueDate(todayStr())!;
+  const weekEnd = new Date(today.getTime() + 7 * 86_400_000);
+  const heads = user.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
+  const and: Prisma.TaskWhereInput[] = [visibleTaskWhere(user)];
+  if (scope === "mine") and.push({ assigneeId: user.id });
+  if (scope === "created") and.push({ creatorId: user.id });
+  if (scope === "team") and.push({ departmentId: { in: heads } });
+  if (status) and.push({ status: status as (typeof STATUSES)[number] });
+  if (priority) and.push({ priority: priority as (typeof PRIORITIES)[number] });
+  if (due === "overdue") and.push({ dueAt: { lt: today }, status: { in: [...OPEN_STATUSES] } });
+  if (due === "week") and.push({ dueAt: { gte: today, lte: weekEnd }, status: { in: [...OPEN_STATUSES] } });
+  if (due === "none") and.push({ dueAt: null });
+  if (q) and.push({ title: { contains: q, mode: "insensitive" } });
+  const where = { AND: and };
 
-  function describe(e: NonNullable<typeof task>["events"][number]): string {
-    const d = (e.detail ?? {}) as Record<string, unknown>;
-    switch (e.type) {
-      case "created": return `created the task for ${nm(d.assigneeId)}`;
-      case "status": return `changed status from ${STATUS_LABEL[String(d.from)]} to ${STATUS_LABEL[String(d.to)]}`;
-      case "reassigned": return `reassigned from ${nm(d.from)} to ${nm(d.to)}`;
-      case "comment": return "added a comment";
-      case "edited": return "edited the title, description or due date";
-      default: return e.type;
-    }
-  }
+  const [total, rows] = await Promise.all([
+    db.task.count({ where }),
+    db.task.findMany({
+      where, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+      select: { id: true, title: true, status: true, priority: true, dueAt: true, assignee: { select: { displayName: true } } },
+    }),
+  ]);
+  const keep = { scope, status, priority, due, q };
+  const href = (p: number) => listHref("/tasks", { ...keep, page: p > 1 ? p : null });
 
-  const overdue = isOverdue(task);
   return (
     <Shell>
-      <PageHeader title={task.title} crumbs={[{ label: "Tasks", href: "/tasks" }, { label: "Task" }]}>
-        <div className="meta-row">
-          <StatusBadge status={task.status} />
-          <PriorityBadge priority={task.priority} />
-          {overdue && <span className="badge pr-urgent">Overdue</span>}
-        </div>
-      </PageHeader>
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      <div className="layout-2">
-        <div className="stack">
-          <section className="card" aria-labelledby="desc-h">
-            <div className="card-head"><h2 id="desc-h">Description</h2></div>
-            <div className="card-body">
-              {task.description ? <p className="desc">{task.description}</p> : <p className="muted">No description was added.</p>}
-            </div>
-          </section>
-
-          <section className="card" aria-labelledby="comments-h">
-            <div className="card-head"><h2 id="comments-h">Comments <span className="muted num">({task.comments.length})</span></h2></div>
-            <div className="card-body">
-              {task.comments.length === 0 ? <p className="muted" style={{ margin: "0 0 1rem" }}>No comments yet.</p> : (
-                <ul className="comments" style={{ marginBottom: "1.25rem" }}>
-                  {task.comments.map((c) => (
-                    <li key={c.id}>
-                      <Avatar name={c.author.displayName} />
-                      <div className="comment-body">
-                        <header><b>{c.author.displayName}</b><time className="muted" dateTime={c.createdAt.toISOString()}>{fmtDateTime(c.createdAt)}</time></header>
-                        <p className="desc">{c.body}</p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              <form action={addComment}>
-                <input type="hidden" name="taskId" value={task.id} />
-                <Field id="body" label="Add a comment" required>
-                  <textarea id="body" name="body" rows={3} maxLength={4000} required placeholder="Share an update or ask a question" />
-                </Field>
-                <div className="btn-row" style={{ marginTop: ".75rem" }}><SubmitButton ><Send className="ic" aria-hidden="true" />Post comment</SubmitButton></div>
-              </form>
-            </div>
-          </section>
-
-          <section className="card" aria-labelledby="activity-h">
-            <div className="card-head"><h2 id="activity-h">Activity</h2></div>
-            <div className="card-body">
-              <ol className="timeline">
-                {task.events.map((e) => (
-                  <li key={e.id}><b>{e.actor.displayName}</b> {describe(e)}<time dateTime={e.createdAt.toISOString()}>{fmtDateTime(e.createdAt)}</time></li>
-                ))}
-              </ol>
-            </div>
-          </section>
-        </div>
-
-        <aside className="stack" aria-label="Task details">
-          <section className="card">
-            <div className="card-head"><h2>Details</h2></div>
-            <div className="card-body">
-              <dl className="props">
-                <div><dt>Owner</dt><dd><Person name={task.assignee.displayName} /></dd></div>
-                <div><dt>Created by</dt><dd><Person name={task.creator.displayName} /></dd></div>
-                <div><dt>Due</dt><dd className={`num${overdue ? " overdue" : ""}`}>{fmtDate(task.dueAt)}{overdue ? " · overdue" : ""}</dd></div>
-                <div><dt>Department</dt><dd>{task.department?.name ?? "—"}</dd></div>
-                <div><dt>Created</dt><dd className="num">{fmtDateTime(task.createdAt)}</dd></div>
-              </dl>
-              {(task.creatorId === user.id || task.assigneeId === user.id) && (
-                <p style={{ margin: "1rem 0 0" }}><Link className="btn quiet sm" href={`/handovers/new?taskId=${task.id}`}>Hand over to another department</Link></p>
-              )}
-            </div>
-          </section>
-          {task.creatorId === user.id && (
-            <section className="card">
-              <div className="card-head"><h2>Edit</h2></div>
-              <div className="card-body stack">
-                <form action={editTask}>
-                  <input type="hidden" name="taskId" value={task.id} />
-                  <Field id="edit-title" label="Title" required>
-                    <input id="edit-title" name="title" defaultValue={task.title} maxLength={200} required />
-                  </Field>
-                  <Field id="edit-description" label="Description">
-                    <textarea id="edit-description" name="description" defaultValue={task.description ?? ""} rows={4} maxLength={5000} />
-                  </Field>
-                  <Field id="edit-dueAt" label="Due date"><input id="edit-dueAt" name="dueAt" type="date" defaultValue={dueStr(task.dueAt)} /></Field>
-                  <SubmitButton  className="quiet sm">Save changes</SubmitButton>
-                </form>
-              </div>
-            </section>
-          )}
-          <section className="card">
-            <div className="card-head"><h2>Update</h2></div>
-            <div className="card-body stack">
-              <form action={updateStatus}>
-                <input type="hidden" name="taskId" value={task.id} />
-                <Field id="status" label="Status">
-                  <select id="status" name="status" defaultValue={task.status}>
-                    {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                  </select>
-                </Field>
-                <SubmitButton  className="quiet sm">Save status</SubmitButton>
-              </form>
-              <form action={reassignTask}>
-                <input type="hidden" name="taskId" value={task.id} />
-                <Field id="assigneeId" label="Owner" hint="Reassigning notifies the new owner.">
-                  <select id="assigneeId" name="assigneeId" defaultValue={task.assigneeId}>
-                    {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                  </select>
-                </Field>
-                <SubmitButton  className="quiet sm">Reassign</SubmitButton>
-              </form>
-            </div>
-          </section>
-        </aside>
-      </div>
+      <PageHeader title="Tasks" description="Work assigned to you, work you gave to others, and your departments' work if you head one."
+        actions={<Link className="btn" href="/tasks/new"><Plus className="ic" aria-hidden="true" />New task</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Task scope" items={scopes.map(([k, l]) => ({ label: l, href: listHref("/tasks", { scope: k }), active: k === scope }))} />
+      <form className="filters card" method="get" action="/tasks">
+        <input type="hidden" name="scope" value={scope} />
+        <Field id="q" label="Search title"><input id="q" name="q" defaultValue={q} maxLength={80} /></Field>
+        <Field id="status" label="Status">
+          <select id="status" name="status" defaultValue={status}><option value="">Any</option>{STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select>
+        </Field>
+        <Field id="priority" label="Priority">
+          <select id="priority" name="priority" defaultValue={priority}><option value="">Any</option>{PRIORITIES.map((s) => <option key={s} value={s}>{PRIORITY_LABEL[s]}</option>)}</select>
+        </Field>
+        <Field id="due" label="Due">
+          <select id="due" name="due" defaultValue={due}><option value="">Any</option><option value="overdue">Overdue</option><option value="week">Next 7 days</option><option value="none">No due date</option></select>
+        </Field>
+        <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/tasks", { scope })}>Clear</Link></div>
+      </form>
+      <TaskTable rows={rows} empty={q || status || priority || due ? "No tasks match these filters." : "No tasks here yet."}>
+        <Pager page={page} total={total} pageSize={PAGE_SIZE} href={href} />
+      </TaskTable>
     </Shell>
   );
 }

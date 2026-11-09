@@ -1,76 +1,57 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
+import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDate } from "@/lib/tasks";
-import { bpsToPercent, canViewSales, computeTotals, formatMoney, milliToQty, outstandingMinor, statusLabel } from "@/lib/sales-invoices";
-import { PrintButton } from "@/lib/print-button";
-import { loadTemplate } from "@/lib/doc-template-store";
-import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
+import { Flash } from "@/lib/task-ui";
+import { PageHeader } from "@/lib/ui";
+import { canManageSales, canViewSales } from "@/lib/sales-invoices";
+import { SalesTable } from "@/lib/sales-invoice-ui";
+import { outstandingLabel } from "@/lib/dashboard";
+import { parseDueDate, todayStr } from "@/lib/tasks";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Invoice" };
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-/** Print view: a clean A4 page. "Save as PDF" in the browser's print dialog produces the PDF; no PDF library is involved. */
-export default async function PrintInvoice({ params }: { params: { id: string } }) {
+export default async function SalesInvoices({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewSales(user)) redirect("/");
-  const x = await db.salesInvoice.findUnique({
-    where: { id: params.id },
-    include: { client: { select: { name: true, email: true, phone: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
-  });
-  if (!x) redirect("/sales-invoices");
-  await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.print", resourceType: "sales-invoice", resourceId: x.id, outcome: "success" } });
-  const t = computeTotals(x.lines, x.discountBps);
-  const m = (n: number) => formatMoney(n, x.currency);
-  const tpl = await loadTemplate();
+  const views: [string, string][] = [["open", "Open"], ["overdue", "Overdue"], ["draft", "Drafts"], ["paid", "Paid"], ["all", "All"]];
+  const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
+  const page = pageParam(searchParams.page);
+  const today = todayStr();
+  const todayDate = parseDueDate(today)!;
+  const unpaid: Prisma.SalesInvoiceWhereInput = { status: { in: ["SENT", "PARTIALLY_PAID"] } };
+  const whereFor = (v: string): Prisma.SalesInvoiceWhereInput =>
+    v === "open" ? unpaid : v === "overdue" ? { ...unpaid, dueDate: { lt: todayDate } } : v === "draft" ? { status: "DRAFT" } : v === "paid" ? { status: "PAID" } : {};
+  const where = whereFor(view);
+  const [total, rows, overdueN, owed] = await Promise.all([
+    db.salesInvoice.count({ where }),
+    db.salesInvoice.findMany({
+      where, orderBy: view === "open" || view === "overdue" ? [{ dueDate: "asc" }] : [{ createdAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, number: true, totalMinor: true, paidMinor: true, currency: true, issueDate: true, dueDate: true, status: true, client: { select: { name: true } } },
+    }),
+    db.salesInvoice.count({ where: whereFor("overdue") }),
+    db.salesInvoice.findMany({ where: unpaid, select: { currency: true, totalMinor: true, paidMinor: true }, take: 5000 }),
+  ]);
+  const byCur = new Map<string, { minor: number; count: number }>();
+  for (const o of owed) { const g = byCur.get(o.currency) ?? { minor: 0, count: 0 }; g.minor += Math.max(0, o.totalMinor - o.paidMinor); g.count += 1; byCur.set(o.currency, g); }
   return (
-    <main className="invoice-sheet">
-      <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
-        <PrintButton />
-        <Link className="btn ghost" href={`/sales-invoices/${x.id}`}>Back</Link>
+    <Shell>
+      <PageHeader title="Sales invoices" description="Invoices you send to clients. Amounts in different currencies are never added together."
+        actions={canManageSales(user) && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link></span>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <div className="stats">
+        <div className="stat"><span className="stat-top">Owed to us</span><span className="stat-num">{outstandingLabel([...byCur].map(([currency, g]) => ({ currency, ...g })))}</span></div>
+        <div className={`stat${overdueN > 0 ? " bad" : ""}`}><span className="stat-top">Overdue</span><span className="stat-num">{overdueN}</span></div>
       </div>
-      {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}
-      {x.status === "CANCELLED" && <p className="invoice-mark">CANCELLED</p>}
-      <Letterhead t={tpl}>
-        <h2>Invoice</h2>
-        <div className="num">{x.number}</div>
-        <div>Status: {statusLabel(x.status)}</div>
-      </Letterhead>
-      <section className="invoice-meta">
-        <div>
-          <b>Bill to</b>
-          <div>{x.client.name}</div>
-          {x.client.address && <div style={{ whiteSpace: "pre-line" }}>{x.client.address}</div>}
-          {x.client.email && <div>{x.client.email}</div>}
-          {x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div>Issued: <span className="num">{fmtDate(x.issueDate)}</span></div>
-          <div>Due: <span className="num">{fmtDate(x.dueDate)}</span></div>
-        </div>
-      </section>
-      <table className="invoice-table">
-        <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax</th><th>Amount</th></tr></thead>
-        <tbody>
-          {x.lines.map((l, i) => (
-            <tr key={l.id}>
-              <td>{l.description}</td><td className="num">{milliToQty(l.quantityMilli)}</td><td className="num">{m(l.unitPriceMinor)}</td>
-              <td className="num">{l.taxBps ? `${bpsToPercent(l.taxBps)}%` : "—"}</td><td className="num">{m(t.lines[i].netMinor)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr><td colSpan={4}>Subtotal</td><td className="num">{m(x.subtotalMinor)}</td></tr>
-          {x.discountMinor > 0 && <tr><td colSpan={4}>Discount ({bpsToPercent(x.discountBps)}%)</td><td className="num">−{m(x.discountMinor)}</td></tr>}
-          <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>
-          <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(x.totalMinor)}</b></td></tr>
-          {x.paidMinor > 0 && <tr><td colSpan={4}>Paid</td><td className="num">{m(x.paidMinor)}</td></tr>}
-          {x.paidMinor > 0 && <tr><td colSpan={4}><b>Balance due</b></td><td className="num"><b>{m(outstandingMinor(x))}</b></td></tr>}
-        </tfoot>
-      </table>
-      {x.notes && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Notes</b><br />{x.notes}</p>}
-      <DocFooter t={tpl} payment />
-    </main>
+      <Segmented label="Invoice view" items={views.map(([k, l]) => ({ label: l, href: listHref("/sales-invoices", { view: k === "open" ? "" : k }), active: k === view }))} />
+      <SalesTable rows={rows} today={today} empty={view === "overdue" ? "Nothing is overdue." : "No invoices here."} />
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/sales-invoices", { view: view === "open" ? "" : view, page: p > 1 ? p : null })} />
+    </Shell>
   );
 }

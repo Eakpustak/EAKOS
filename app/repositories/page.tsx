@@ -1,91 +1,67 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { GitBranch } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
-import { Field, PageHeader } from "@/lib/ui";
+import { Alert, EmptyState, Field, PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
-import { visibleProjectWhere } from "@/lib/projects";
 import { canManageRepos, canViewRepos } from "@/lib/github";
-import { GithubActivityList, GithubReleaseList } from "@/lib/github-ui";
+import { visibleProjectWhere } from "@/lib/projects";
 import { SubmitButton } from "@/lib/submit-button";
-import { updateRepo } from "../actions";
+import { param } from "@/lib/list-ui";
+import { registerRepo } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Repository" };
+export const metadata = { title: "Repositories" };
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function RepositoryDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function Repositories({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewRepos(user)) redirect("/");
-  const r = await db.githubRepo.findUnique({ where: { id: params.id } });
-  if (!r) redirect("/repositories");
   const manage = canManageRepos(user);
-  const scope = visibleProjectWhere(user);
-  const [releases, activity, project, projects] = await Promise.all([
-    db.githubRelease.findMany({ where: { repoId: r.id }, orderBy: { publishedAt: "desc" }, take: 30, select: { id: true, tag: true, name: true, htmlUrl: true, prerelease: true, publishedAt: true } }),
-    db.githubActivity.findMany({ where: { repoId: r.id }, orderBy: { occurredAt: "desc" }, take: 30, select: { id: true, kind: true, ref: true, sha: true, summary: true, actorLogin: true, environment: true, state: true, occurredAt: true } }),
-    // A project's name is shown only to people who may see that project.
-    r.projectId ? db.project.findFirst({ where: { AND: [scope, { id: r.projectId }] }, select: { id: true, name: true } }) : null,
-    manage ? db.project.findMany({ where: scope, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } }) : [],
-  ]);
-  // The linked project may be one the head cannot see; keep it selectable so saving other settings does not unlink it silently.
-  const keep = manage && r.projectId && !projects.some((p) => p.id === r.projectId);
-
+  const configured = !!process.env.GITHUB_WEBHOOK_SECRET;
+  const repos = await db.githubRepo.findMany({
+    orderBy: { fullName: "asc" }, take: 300,
+    select: { id: true, fullName: true, active: true, isPrivate: true, lastEventAt: true, projectId: true, _count: { select: { releases: true } } },
+  });
+  // A project's name is shown only to people who may open that project.
+  const ids = repos.map((r) => r.projectId).filter((x): x is string => !!x);
+  const visible = ids.length ? await db.project.findMany({ where: { AND: [visibleProjectWhere(user), { id: { in: ids } }] }, select: { id: true, name: true } }) : [];
+  const names = new Map(visible.map((p) => [p.id, p.name]));
   return (
     <Shell>
-      <PageHeader title={r.fullName} crumbs={[{ label: "Repositories", href: "/repositories" }, { label: r.fullName }]} description={r.description ?? undefined} />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      <div className="layout-2">
-        <div className="stack">
-          <section className="card" aria-labelledby="rel-h">
-            <div className="card-head"><h2 id="rel-h">Releases on GitHub</h2></div>
-            <div className="card-body">
-              <GithubReleaseList rows={releases} empty="No release received yet. Only releases published after the webhook was added appear here." />
-              <p className="hint">Release notes and assets are on GitHub; follow a release to read them.</p>
-            </div>
-          </section>
-          <section className="card" aria-labelledby="act-h">
-            <div className="card-head"><h2 id="act-h">Recent activity</h2></div>
-            <div className="card-body"><GithubActivityList rows={activity} repoUrl={r.htmlUrl} /></div>
-          </section>
-        </div>
-        <aside className="stack" aria-label="Repository details and settings">
-          <section className="card">
-            <div className="card-head"><h2>Details</h2></div>
-            <div className="card-body">
-              <dl className="props">
-                <div><dt>On GitHub</dt><dd><a href={r.htmlUrl} target="_blank" rel="noopener noreferrer">Open repository</a></dd></div>
-                <div><dt>Visibility</dt><dd>{r.isPrivate ? "Private" : "Public"}</dd></div>
-                {r.defaultBranch && <div><dt>Default branch</dt><dd>{r.defaultBranch}</dd></div>}
-                <div><dt>Project</dt><dd>{r.projectId ? (project ? <Link href={`/projects/${project.id}`}>{project.name}</Link> : "A project you cannot see") : "Not linked"}</dd></div>
-                <div><dt>Last event</dt><dd className="num">{r.lastEventAt ? fmtDateTime(r.lastEventAt) : "None yet"}</dd></div>
-                <div><dt>Events recorded</dt><dd>{r.active ? "Yes" : "No, switched off"}</dd></div>
-              </dl>
-            </div>
-          </section>
-          {manage && (
-            <section className="card" aria-labelledby="set-h">
-              <div className="card-head"><h2 id="set-h">Settings</h2></div>
-              <div className="card-body">
-                <form action={updateRepo} className="action-block">
-                  <input type="hidden" name="id" value={r.id} />
-                  <Field id="projectId" label="Project" hint="People who can open the project see this repository's releases on its page.">
-                    <select id="projectId" name="projectId" defaultValue={r.projectId ?? ""}>
-                      <option value="">Not linked</option>
-                      {keep && <option value={r.projectId!}>(current project, not visible to you)</option>}
-                      {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                    </select>
-                  </Field>
-                  <Field id="active" label="Record events" required hint="Switch off for a repository that is archived. Existing history stays.">
-                    <select id="active" name="active" defaultValue={r.active ? "yes" : "no"}><option value="yes">Yes</option><option value="no">No</option></select>
-                  </Field>
-                  <SubmitButton>Save settings</SubmitButton>
-                </form>
-              </div>
-            </section>
-          )}
-        </aside>
+      <PageHeader title="Repositories" description="A read-only mirror of GitHub activity for the repositories you register. EAKOS holds no GitHub credential and never calls GitHub: events arrive through a webhook." />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      {!configured && <Alert kind="info">The webhook is switched off until GITHUB_WEBHOOK_SECRET (16 or more characters) is set in the server environment.</Alert>}
+      {manage && (
+        <form action={registerRepo} className="panel form-narrow">
+          <Field id="repo" label="Repository" required hint="owner/name or the github.com address, for example acme/website."><input id="repo" name="repo" type="text" required maxLength={140} /></Field>
+          <div className="btn-row"><SubmitButton pendingLabel="Registering…">Register repository</SubmitButton></div>
+        </form>
+      )}
+      <div className="table-wrap" style={{ marginTop: "1rem" }}>
+        {repos.length === 0 ? (
+          <EmptyState icon={GitBranch} title="No repositories registered">{manage ? "Register a repository above, then add the webhook in GitHub (JSON; events Releases, Pushes, Deployment statuses)." : "The Technology head registers repositories."}</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Repository</th><th>Project</th><th>Releases</th><th>Last event</th><th>Status</th></tr></thead>
+              <tbody>
+                {repos.map((r) => (
+                  <tr key={r.id}>
+                    <td className="primary"><Link className="row-link" href={`/repositories/${r.id}`}>{r.fullName}</Link>{r.isPrivate && <span className="sub-line">Private</span>}</td>
+                    <td data-label="Project">{r.projectId ? names.get(r.projectId) ?? <span className="muted">Linked</span> : "—"}</td>
+                    <td data-label="Releases" className="num">{r._count.releases}</td>
+                    <td data-label="Last event" className="num">{r.lastEventAt ? fmtDateTime(r.lastEventAt) : "None yet"}</td>
+                    <td data-label="Status">{r.active ? <span className="badge ok">Recording</span> : <span className="badge off">Off</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Shell>
   );

@@ -1,59 +1,72 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Plus, Server } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ConfirmSubmit } from "@/lib/confirm";
-import { assetStatusLabel, canManageAssets, canViewAssets } from "@/lib/assets";
-import { safeHttpUrl } from "@/lib/hub";
-import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { Flash } from "@/lib/task-ui";
-import { fmtDateTime } from "@/lib/tasks";
-import { PageHeader, Person } from "@/lib/ui";
-import { setAssetStatus, updateAsset } from "../actions";
-import { AssetFields } from "../asset-form";
+import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
+import { ASSET_TYPES, ENVIRONMENTS, assetStatusLabel, canManageAssets, canViewAssets } from "@/lib/assets";
+import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function AssetDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
+export default async function Assets({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewAssets(user)) redirect("/");
-  const a = await db.techAsset.findUnique({ where: { id: params.id }, include: { owner: { select: { displayName: true } }, createdBy: { select: { displayName: true } } } });
-  if (!a) redirect("/assets");
-  const manage = canManageAssets(user);
-  const owners = manage ? await db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { department: { slug: TECHNOLOGY_SLUG } } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }) : [];
-  // After a failed save, the submitted name/type/env/owner come back in the query string; notes and link are re-read from storage.
-  const shown = searchParams.name !== undefined ? { ...a, name: searchParams.name, assetType: searchParams.assetType, environment: searchParams.environment, ownerId: searchParams.ownerId } : a;
-  const link = a.url ? safeHttpUrl(a.url) : null;
+  const q = param(searchParams.q, 80);
+  const type = (ASSET_TYPES as readonly string[]).includes(param(searchParams.type)) ? param(searchParams.type) : "";
+  const env = (ENVIRONMENTS as readonly string[]).includes(param(searchParams.env)) ? param(searchParams.env) : "";
+  const status = ["ACTIVE", "RETIRED"].includes(param(searchParams.status)) ? param(searchParams.status) : "ACTIVE";
+  const page = pageParam(searchParams.page);
+  const where: Prisma.TechAssetWhereInput = {
+    status: status as "ACTIVE" | "RETIRED",
+    ...(type ? { assetType: type } : {}), ...(env ? { environment: env } : {}),
+    ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    db.techAsset.count({ where }),
+    db.techAsset.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, name: true, assetType: true, environment: true, status: true, owner: { select: { displayName: true } } } }),
+  ]);
   return (
     <Shell>
-      <PageHeader title={a.name} crumbs={[{ label: "Technical assets", href: "/assets" }, { label: "Asset" }]} description={`${a.assetType} · ${a.environment} · ${assetStatusLabel(a.status)}`} />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      {manage ? (
-        <>
-          <form action={updateAsset} className="panel form-narrow">
-            <input type="hidden" name="id" value={a.id} /><input type="hidden" name="version" value={String(a.updatedAt.getTime())} />
-            <AssetFields v={shown} owners={owners} />
-            <div className="btn-row"><SubmitButton >Save changes</SubmitButton><Link className="btn ghost" href="/assets">Back</Link></div>
-          </form>
-          <form action={setAssetStatus} className="panel form-narrow" style={{ marginTop: "1rem" }}>
-            <input type="hidden" name="id" value={a.id} /><input type="hidden" name="to" value={a.status === "ACTIVE" ? "RETIRED" : "ACTIVE"} />
-            <h2>{a.status === "ACTIVE" ? "Retire" : "Reactivate"}</h2>
-            <p className="muted">{a.status === "ACTIVE" ? "Moves it to the Retired list. Nothing is deleted." : "Puts it back on the active list."}</p>
-            <div className="btn-row">{a.status === "ACTIVE"
-              ? <ConfirmSubmit danger label="Retire asset" title="Retire this asset?" message="It moves to the Retired list and can be reactivated later." confirmLabel="Retire" />
-              : <SubmitButton >Reactivate asset</SubmitButton>}</div>
-          </form>
-        </>
-      ) : (
-        <section className="card"><div className="card-body"><dl className="props">
-          <div><dt>Owner</dt><dd>{a.owner?.displayName ?? "—"}</dd></div>
-          <div><dt>Link</dt><dd>{link ? <a href={link} rel="noopener noreferrer nofollow" target="_blank">{link}</a> : "—"}</dd></div>
-          <div><dt>Notes</dt><dd>{a.notes ?? "—"}</dd></div>
-        </dl></div></section>
-      )}
-      <p className="hint" style={{ marginTop: "1rem" }}>Added by <Person name={a.createdBy.displayName} /> on <span className="num">{fmtDateTime(a.createdAt)}</span>. Last changed <span className="num">{fmtDateTime(a.updatedAt)}</span>.</p>
+      <PageHeader title="Technical assets" description="What exists and who owns it: servers, domains, repositories, accounts. Never store passwords, keys or tokens here."
+        actions={canManageAssets(user) && <Link className="btn" href="/assets/new"><Plus className="ic" aria-hidden="true" />Add asset</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <form className="filters card" method="get" action="/assets">
+        <Field id="q" label="Search name"><input id="q" name="q" defaultValue={q} maxLength={80} /></Field>
+        <Field id="type" label="Type"><select id="type" name="type" defaultValue={type}><option value="">Any</option>{ASSET_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+        <Field id="env" label="Environment"><select id="env" name="env" defaultValue={env}><option value="">Any</option>{ENVIRONMENTS.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+        <Field id="status" label="Status"><select id="status" name="status" defaultValue={status}><option value="ACTIVE">Active</option><option value="RETIRED">Retired</option></select></Field>
+        <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href="/assets">Clear</Link></div>
+      </form>
+      <div className="table-wrap">
+        {rows.length === 0 ? (
+          <EmptyState icon={Server} title="No assets found">{q || type || env ? "No asset matches these filters." : "Register the first technical asset."}</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Asset</th><th>Type</th><th>Environment</th><th>Owner</th><th>Status</th></tr></thead>
+              <tbody>
+                {rows.map((a) => (
+                  <tr key={a.id}>
+                    <td className="primary"><Link className="row-link" href={`/assets/${a.id}`}>{a.name}</Link></td>
+                    <td data-label="Type">{a.assetType}</td>
+                    <td data-label="Environment">{a.environment}</td>
+                    <td data-label="Owner">{a.owner ? <Person name={a.owner.displayName} /> : <span className="muted">Unassigned</span>}</td>
+                    <td data-label="Status">{a.status === "ACTIVE" ? <span className="badge ok">{assetStatusLabel(a.status)}</span> : <span className="badge off">{assetStatusLabel(a.status)}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/assets", { q, type, env, status, page: p > 1 ? p : null })} />
+      </div>
     </Shell>
   );
 }

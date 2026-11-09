@@ -1,41 +1,68 @@
-import { randomUUID } from "node:crypto";
+import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ExternalLink, Pencil } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import HubForm from "@/lib/hub-form";
+import { ConfirmSubmit } from "@/lib/confirm";
+import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { allowedAudience, canEditItem } from "@/lib/hub";
+import { fmtDateTime } from "@/lib/tasks";
+import { ContentStatusBadge, ContentTypeBadge, hostOf } from "@/lib/hub-ui";
+import { HUB_UNAVAILABLE, audienceLabel, availableContentActions, canEditItem, canReadItem, safeHttpUrl, splitParagraphs, type ContentAction } from "@/lib/hub";
+import { actOnContent } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+const ACTION_LABEL: Record<ContentAction, string> = { publish: "Publish", unpublish: "Unpublish", archive: "Archive", restore: "Restore to draft" };
 
-export default async function EditContent({ params }: { params: { id: string } }) {
+export default async function HubItemPage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  const item = await db.contentItem.findUnique({ where: { id: params.id }, include: { audiences: { select: { departmentId: true } } } });
-  // Same response for "missing" and "forbidden" so IDs cannot be probed.
-  if (!item || !canEditItem(user, { status: item.status, authorId: item.authorId, audienceScope: item.audienceScope, audienceDepartmentIds: item.audiences.map((a) => a.departmentId) })) {
-    redirect("/hub");
-  }
-  const a = allowedAudience(user);
-  const departments = await db.department.findMany({ where: { id: { in: a.departmentIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
+  const item = await db.contentItem.findUnique({
+    where: { id: params.id },
+    include: {
+      author: { select: { displayName: true } }, publisher: { select: { displayName: true } },
+      audiences: { select: { departmentId: true, department: { select: { name: true } } } },
+      versions: { orderBy: { version: "desc" }, take: 20, select: { id: true, version: true, createdAt: true, editedBy: { select: { displayName: true } } } },
+    },
+  });
+  const hub = item && { status: item.status, authorId: item.authorId, audienceScope: item.audienceScope, audienceDepartmentIds: item.audiences.map((a) => a.departmentId) };
+  // "Missing" and "not for you" look the same, so ids cannot be probed.
+  if (!item || !hub || !canReadItem(user, hub)) redirect(`/hub?error=${encodeURIComponent(HUB_UNAVAILABLE)}`);
+  const actions = availableContentActions(user, hub);
+  const canEdit = canEditItem(user, hub);
+  const link = safeHttpUrl(item.resourceUrl ?? "");
+  const paragraphs = splitParagraphs(item.body);
   return (
     <Shell>
-      <PageHeader
-        title="Edit item"
-        crumbs={[{ label: "Company hub", href: "/hub" }, { label: item.title, href: `/hub/${item.id}` }, { label: "Edit" }]}
-        description={item.status === "PUBLISHED" ? "This item is live. Saving changes publishes a new version straight away; the old version stays in the history." : undefined}
-      />
-      <HubForm
-        contentId={item.id}
-        version={item.version}
-        clientToken={randomUUID()}
-        initial={{
-          type: item.type, title: item.title, body: item.body, resourceUrl: item.resourceUrl ?? "",
-          scope: item.audienceScope, departmentIds: item.audiences.map((x) => x.departmentId),
-        }}
-        allowed={{ companyWide: a.companyWide, departments }}
-        cancelHref={`/hub/${item.id}`}
-      />
+      <PageHeader title={item.title} crumbs={[{ label: "Company hub", href: "/hub" }, { label: item.title }]}
+        actions={canEdit && <Link className="btn ghost" href={`/hub/${item.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit</Link>} />
+      <Flash error={searchParams.error} ok={searchParams.ok} />
+      <article className="card"><div className="card-body">
+        <p className="meta"><ContentTypeBadge type={item.type} /> <ContentStatusBadge status={item.status} /> <span className="muted">For {audienceLabel(item.audienceScope, item.audiences.map((a) => a.department.name))}</span></p>
+        <p className="muted">By {item.author.displayName}{item.publishedAt ? ` · Published ${fmtDateTime(item.publishedAt)}${item.publisher ? ` by ${item.publisher.displayName}` : ""}` : ` · Updated ${fmtDateTime(item.updatedAt)}`} · Version {item.version}</p>
+        {paragraphs.map((p, i) => <p key={i} style={{ whiteSpace: "pre-line" }}>{p}</p>)}
+        {link && <p><a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer nofollow"><ExternalLink className="ic" aria-hidden="true" />Open {hostOf(link) ?? "link"}</a></p>}
+        {paragraphs.length === 0 && !link && <p className="muted">This item has no content yet.</p>}
+      </div></article>
+      {actions.length > 0 && (
+        <div className="btn-row" style={{ marginTop: "1rem" }}>
+          {actions.map((a) => (
+            <form key={a} action={actOnContent}>
+              <input type="hidden" name="contentId" value={item.id} /><input type="hidden" name="action" value={a} />
+              {a === "publish" || a === "restore" ? <SubmitButton className="btn">{ACTION_LABEL[a]}</SubmitButton> : <ConfirmSubmit label={ACTION_LABEL[a]} title={`${ACTION_LABEL[a]} this item?`} message={a === "archive" ? "Archiving hides it from its audience. History is kept." : "Unpublishing turns it back into a draft that its audience can no longer see."} confirmLabel={ACTION_LABEL[a]} />}
+            </form>
+          ))}
+        </div>
+      )}
+      {canEdit && item.versions.length > 0 && (
+        <section className="section" aria-labelledby="hist">
+          <div className="section-head"><h2 id="hist">History</h2></div>
+          <div className="table-wrap"><ul className="list">
+            {item.versions.map((v) => <li key={v.id}><div className="grow"><b>Version {v.version}</b><span className="sub-line muted">{v.editedBy.displayName} · {fmtDateTime(v.createdAt)}</span></div></li>)}
+          </ul></div>
+        </section>
+      )}
     </Shell>
   );
 }

@@ -1,77 +1,51 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
+import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDate, todayStr } from "@/lib/tasks";
-import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
-import { canViewQuotes, displayQuoteStatus, quoteStatusLabel } from "@/lib/quotations";
-import { PrintButton } from "@/lib/print-button";
-import { loadTemplate } from "@/lib/doc-template-store";
-import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
+import { Flash } from "@/lib/task-ui";
+import { PageHeader } from "@/lib/ui";
+import { canManageQuotes, canViewQuotes } from "@/lib/quotations";
+import { QuoteTable } from "@/lib/quotation-ui";
+import { parseDueDate, todayStr } from "@/lib/tasks";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Quotation" };
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-/** Print view: a clean A4 page. "Save as PDF" in the browser's print dialog produces the PDF; no PDF library is involved (same as invoices). */
-export default async function PrintQuotation({ params }: { params: { id: string } }) {
+export default async function Quotations({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewQuotes(user)) redirect("/");
-  const x = await db.quotation.findUnique({
-    where: { id: params.id },
-    include: { client: { select: { name: true, email: true, phone: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
-  });
-  if (!x) redirect("/quotations");
-  await db.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.print", resourceType: "quotation", resourceId: x.id, outcome: "success" } });
-  const t = computeTotals(x.lines, x.discountBps);
-  const m = (n: number) => formatMoney(n, x.currency);
-  const tpl = await loadTemplate();
-  const shown = displayQuoteStatus(x.status, x.validUntil.toISOString().slice(0, 10), todayStr());
+  const views: [string, string][] = [["open", "Awaiting client"], ["draft", "Drafts"], ["accepted", "Accepted"], ["closed", "Closed"], ["all", "All"]];
+  const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
+  const page = pageParam(searchParams.page);
+  const today = todayStr();
+  const todayDate = parseDueDate(today)!;
+  const where: Prisma.QuotationWhereInput =
+    view === "open" ? { status: "SENT", validUntil: { gte: todayDate } }
+    : view === "draft" ? { status: "DRAFT" }
+    : view === "accepted" ? { status: "ACCEPTED" }
+    // Closed = decided, converted, or sent but past its valid-until date.
+    : view === "closed" ? { OR: [{ status: { in: ["REJECTED", "CONVERTED"] } }, { status: "SENT", validUntil: { lt: todayDate } }] }
+    : {};
+  const [total, rows] = await Promise.all([
+    db.quotation.count({ where }),
+    db.quotation.findMany({
+      where, orderBy: [{ createdAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, number: true, totalMinor: true, currency: true, issueDate: true, validUntil: true, status: true, client: { select: { name: true } } },
+    }),
+  ]);
   return (
-    <main className="invoice-sheet">
-      <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
-        <PrintButton />
-        <Link className="btn ghost" href={`/quotations/${x.id}`}>Back</Link>
-      </div>
-      {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}
-      {shown === "EXPIRED" && <p className="invoice-mark">EXPIRED</p>}
-      {x.status === "REJECTED" && <p className="invoice-mark">REJECTED</p>}
-      <Letterhead t={tpl}>
-        <h2>Quotation</h2>
-        <div className="num">{x.number}</div>
-        <div>Status: {quoteStatusLabel(shown)}</div>
-      </Letterhead>
-      <section className="invoice-meta">
-        <div>
-          <b>Prepared for</b>
-          <div>{x.client.name}</div>
-          {x.client.address && <div style={{ whiteSpace: "pre-line" }}>{x.client.address}</div>}
-          {x.client.email && <div>{x.client.email}</div>}
-          {x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
-        </div>
-        <div style={{ textAlign: "right" }}>
-          <div>Issued: <span className="num">{fmtDate(x.issueDate)}</span></div>
-          <div>Valid until: <span className="num">{fmtDate(x.validUntil)}</span></div>
-        </div>
-      </section>
-      <table className="invoice-table">
-        <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax</th><th>Amount</th></tr></thead>
-        <tbody>
-          {x.lines.map((l, i) => (
-            <tr key={l.id}>
-              <td>{l.description}</td><td className="num">{milliToQty(l.quantityMilli)}</td><td className="num">{m(l.unitPriceMinor)}</td>
-              <td className="num">{l.taxBps ? `${bpsToPercent(l.taxBps)}%` : "—"}</td><td className="num">{m(t.lines[i].netMinor)}</td>
-            </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr><td colSpan={4}>Subtotal</td><td className="num">{m(x.subtotalMinor)}</td></tr>
-          {x.discountMinor > 0 && <tr><td colSpan={4}>Discount ({bpsToPercent(x.discountBps)}%)</td><td className="num">−{m(x.discountMinor)}</td></tr>}
-          <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>
-          <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(x.totalMinor)}</b></td></tr>
-        </tfoot>
-      </table>
-      {x.terms && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Terms and conditions</b><br />{x.terms}</p>}
-      <DocFooter t={tpl} />
-    </main>
+    <Shell>
+      <PageHeader title="Quotations" description="Quotes you send to clients. When a client accepts, convert it into a draft invoice."
+        actions={canManageQuotes(user) && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/quotations/new"><Plus className="ic" aria-hidden="true" />New quotation</Link></span>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Quotation view" items={views.map(([k, l]) => ({ label: l, href: listHref("/quotations", { view: k === "open" ? "" : k }), active: k === view }))} />
+      <QuoteTable rows={rows} today={today} empty="No quotations here." />
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/quotations", { view: view === "open" ? "" : view, page: p > 1 ? p : null })} />
+    </Shell>
   );
 }

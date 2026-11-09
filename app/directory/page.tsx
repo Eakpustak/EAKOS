@@ -1,54 +1,68 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { Pencil } from "lucide-react";
+import { Users } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Avatar, DepartmentTags, PageHeader } from "@/lib/ui";
-import { todayStr } from "@/lib/tasks";
-import { canViewProfile, tenureLabel } from "@/lib/employees";
+import { Avatar, DepartmentTags, EmptyState, Field, PageHeader } from "@/lib/ui";
+import { canSeeInactive } from "@/lib/employees";
+import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 30;
+type SP = Record<string, string | string[] | undefined>;
 
-const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-
-/** A person's public profile: only what the directory already lists. Private records stay in their own modules. */
-export default async function Profile({ params }: { params: { id: string } }) {
+export default async function Directory({ searchParams }: { searchParams: SP }) {
   const viewer = await requireUser();
-  const person = await db.user.findUnique({
-    where: { id: params.id },
-    select: {
-      id: true, displayName: true, email: true, designation: true, joinedOn: true, status: true,
-      memberships: { select: { type: true, isPrimary: true, department: { select: { name: true } } } },
-    },
-  });
-  // A missing person and one the viewer may not see look the same.
-  if (!person) notFound();
-  if (!canViewProfile(viewer, person)) redirect("/directory");
-  const joined = person.joinedOn?.toISOString().slice(0, 10) ?? null;
-  const tenure = tenureLabel(joined, todayStr());
-
+  const seeInactive = canSeeInactive(viewer);
+  const q = param(searchParams.q, 60);
+  const dept = param(searchParams.dept, 40);
+  const showInactive = seeInactive && param(searchParams.inactive) === "1";
+  const page = pageParam(searchParams.page);
+  const where: Prisma.UserWhereInput = {
+    ...(showInactive ? {} : { status: "ACTIVE" }),
+    ...(dept ? { memberships: { some: { departmentId: dept } } } : {}),
+    ...(q ? { OR: [{ displayName: { contains: q, mode: "insensitive" } }, { designation: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : {}),
+  };
+  const [total, people, departments] = await Promise.all([
+    db.user.count({ where }),
+    db.user.findMany({
+      where, orderBy: { displayName: "asc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, displayName: true, email: true, designation: true, status: true, memberships: { select: { type: true, isPrimary: true, department: { select: { name: true } } } } },
+    }),
+    db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
+  ]);
   return (
     <Shell>
-      <PageHeader
-        title={person.displayName}
-        crumbs={[{ label: "Directory", href: "/directory" }, { label: person.displayName }]}
-        description={person.designation ?? undefined}
-        actions={viewer.systemRole === "ADMIN" && <Link className="btn ghost" href={`/admin/users/${encodeURIComponent(person.id)}`}><Pencil className="ic" aria-hidden="true" />Manage</Link>}
-      />
-      <div className="card">
-        <div className="card-body">
-          <div className="person-hero">
-            <Avatar name={person.displayName} size="lg" />
-            <div><b>{person.displayName}</b><span className="muted">{person.email}</span></div>
+      <PageHeader title="Directory" description="Everyone in the company, with their department and role. Contact details only; private records stay in their own modules." />
+      <form className="filters card" method="get" action="/directory">
+        <Field id="q" label="Search"><input id="q" name="q" defaultValue={q} maxLength={60} placeholder="Name, role or email" /></Field>
+        <Field id="dept" label="Department"><select id="dept" name="dept" defaultValue={dept}><option value="">All</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
+        {seeInactive && <label className="check"><input type="checkbox" name="inactive" value="1" defaultChecked={showInactive} /> Include deactivated</label>}
+        <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href="/directory">Clear</Link></div>
+      </form>
+      <div className="table-wrap">
+        {people.length === 0 ? (
+          <EmptyState icon={Users} title="No one found">No person matches these filters.</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Name</th><th>Role</th><th>Departments</th><th>Email</th></tr></thead>
+              <tbody>
+                {people.map((p) => (
+                  <tr key={p.id}>
+                    <td className="primary"><Link className="row-link" href={`/directory/${p.id}`}><Avatar name={p.displayName} size="sm" /> {p.displayName}</Link>{p.status !== "ACTIVE" && <span className="sub-line">Deactivated</span>}</td>
+                    <td data-label="Role">{p.designation ?? <span className="muted">—</span>}</td>
+                    <td data-label="Departments"><DepartmentTags memberships={p.memberships} /></td>
+                    <td data-label="Email">{p.email}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <dl className="props" style={{ marginTop: "1.1rem" }}>
-            <div><dt>Designation</dt><dd>{person.designation ?? <span className="muted">Not set</span>}</dd></div>
-            <div><dt>Departments</dt><dd><DepartmentTags memberships={person.memberships} /></dd></div>
-            <div><dt>Joined</dt><dd>{joined ? <>{dateFmt.format(person.joinedOn!)}{tenure && <span className="muted"> · {tenure}</span>}</> : <span className="muted">Not set</span>}</dd></div>
-            <div><dt>Status</dt><dd>{person.status === "ACTIVE" ? <span className="badge ok">Active</span> : <span className="badge off">Deactivated</span>}</dd></div>
-          </dl>
-        </div>
+        )}
+        <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(pg) => listHref("/directory", { q, dept, inactive: showInactive ? "1" : "", page: pg > 1 ? pg : null })} />
       </div>
     </Shell>
   );

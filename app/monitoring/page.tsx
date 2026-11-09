@@ -1,133 +1,68 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Activity } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
-import { Field, PageHeader } from "@/lib/ui";
+import { EmptyState, PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
-import { visibleProjectWhere } from "@/lib/projects";
-import { SEVERITIES, isUnresolved, severityLabel } from "@/lib/incidents";
-import { IncidentStatusBadge, SeverityBadge } from "@/lib/incident-ui";
 import { MonitorStatusBadge, pingLabel } from "@/lib/monitoring-ui";
-import { WINDOWS, canManageMonitoring, canViewMonitoring, monitorStatusLabel, uptimeLabel, uptimePercent } from "@/lib/monitoring";
-import { SubmitButton } from "@/lib/submit-button";
-import { updateMonitor } from "../actions";
+import { canViewMonitoring } from "@/lib/monitoring";
+import { param } from "@/lib/list-ui";
+import { visibleProjectWhere } from "@/lib/projects";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Monitor" };
+export const metadata = { title: "Monitoring" };
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function MonitorDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function Monitoring({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewMonitoring(user)) redirect("/");
-  const m = await db.monitor.findUnique({
-    where: { id: params.id },
-    include: { asset: { select: { id: true, name: true } }, department: { select: { id: true, name: true } } },
+  const monitors = await db.monitor.findMany({
+    orderBy: [{ name: "asc" }], take: 500,
+    select: { id: true, name: true, url: true, status: true, lastStatusChangeAt: true, lastEventAt: true, lastPingMs: true, projectId: true, asset: { select: { name: true } } },
   });
-  if (!m) redirect("/monitoring");
-  const manage = canManageMonitoring(user);
-  const now = new Date();
-  const since = new Date(now.getTime() - 31 * 86_400_000);
-  const projectScope = visibleProjectWhere(user);
-
-  const [events, changes, incidents, project, assets, projects, departments] = await Promise.all([
-    db.monitorEvent.findMany({ where: { monitorId: m.id }, orderBy: { occurredAt: "desc" }, take: 50, select: { id: true, status: true, occurredAt: true, message: true, pingMs: true } }),
-    db.monitorEvent.findMany({ where: { monitorId: m.id, previousStatus: { not: null }, occurredAt: { gte: since } }, select: { occurredAt: true, previousStatus: true, status: true } }),
-    db.incident.findMany({ where: { monitorId: m.id }, orderBy: { createdAt: "desc" }, take: 10, select: { id: true, title: true, severity: true, status: true, createdAt: true } }),
-    // A project's name is shown only to people who may see that project.
-    m.projectId ? db.project.findFirst({ where: { AND: [projectScope, { id: m.projectId }] }, select: { id: true, name: true } }) : null,
-    manage ? db.techAsset.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } }) : [],
-    manage ? db.project.findMany({ where: projectScope, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } }) : [],
-    manage ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
-  ]);
-  const transitions = changes.map((c) => ({ at: c.occurredAt, from: c.previousStatus ?? "UNKNOWN", to: c.status }));
-  const open = incidents.find((i) => isUnresolved(i.status));
-
+  // A project's name is shown only to people who may open that project.
+  const pids = monitors.map((m) => m.projectId).filter((x): x is string => !!x);
+  const visible = pids.length ? await db.project.findMany({ where: { AND: [visibleProjectWhere(user), { id: { in: pids } }] }, select: { id: true, name: true } }) : [];
+  const projectName = new Map(visible.map((p) => [p.id, p.name]));
+  const count = (s: string) => monitors.filter((m) => m.status === s).length;
+  // Down first, then unknown, then maintenance, then up, so a problem is never below the fold.
+  const rank: Record<string, number> = { DOWN: 0, UNKNOWN: 1, MAINTENANCE: 2, UP: 3 };
+  const rows = [...monitors].sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || a.name.localeCompare(b.name));
   return (
     <Shell>
-      <PageHeader title={m.name} crumbs={[{ label: "Monitoring", href: "/monitoring" }, { label: m.name }]} description={m.url ?? undefined}>
-        <div className="meta-row"><MonitorStatusBadge status={m.status} /></div>
-      </PageHeader>
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      {open && <p className="hint">Open incident: <Link href={`/incidents/${open.id}`}>{open.title}</Link></p>}
-
-      <div className="layout-2">
-        <div className="stack">
-          <section className="card" aria-labelledby="u-h">
-            <div className="card-head"><h2 id="u-h">Uptime</h2></div>
-            <div className="card-body">
-              <dl className="props">
-                {WINDOWS.map(([label, hours]) => (
-                  <div key={label}><dt>Last {label}</dt><dd className="num">{uptimeLabel(uptimePercent(transitions, m.status, new Date(now.getTime() - hours * 3_600_000), now))}</dd></div>
+      <PageHeader title="Monitoring" description="Service state as reported by Uptime Kuma. A state is only as recent as the last event Kuma sent; this page does not check services itself." />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <div className="stats">
+        <div className={`stat${count("DOWN") > 0 ? " bad" : ""}`}><span className="stat-top">Down</span><span className="stat-num">{count("DOWN")}</span></div>
+        <div className="stat"><span className="stat-top">Up</span><span className="stat-num">{count("UP")}</span></div>
+        <div className="stat"><span className="stat-top">Maintenance</span><span className="stat-num">{count("MAINTENANCE")}</span></div>
+        <div className="stat"><span className="stat-top">Unknown</span><span className="stat-num">{count("UNKNOWN")}</span></div>
+      </div>
+      <div className="table-wrap">
+        {rows.length === 0 ? (
+          <EmptyState icon={Activity} title="No monitors yet">Monitors appear here after Uptime Kuma sends its first event to the webhook (set KUMA_WEBHOOK_SECRET, then add a webhook notification in Uptime Kuma).</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Monitor</th><th>Status</th><th>Since</th><th>Last ping</th><th>Asset</th><th>Project</th></tr></thead>
+              <tbody>
+                {rows.map((m) => (
+                  <tr key={m.id}>
+                    <td className="primary"><Link className="row-link" href={`/monitoring/${m.id}`}>{m.name}</Link>{m.url && <span className="sub-line">{m.url}</span>}</td>
+                    <td data-label="Status"><MonitorStatusBadge status={m.status} /></td>
+                    <td data-label="Since" className="num">{m.lastStatusChangeAt ? fmtDateTime(m.lastStatusChangeAt) : "—"}</td>
+                    <td data-label="Last ping" className="num">{pingLabel(m.lastPingMs)}</td>
+                    <td data-label="Asset">{m.asset?.name ?? "—"}</td>
+                    <td data-label="Project">{m.projectId ? projectName.get(m.projectId) ?? "—" : "—"}</td>
+                  </tr>
                 ))}
-              </dl>
-              <p className="hint">Worked out from the status changes Uptime Kuma reported. Time in maintenance or before the first event is left out.</p>
-            </div>
-          </section>
-          <section className="card" aria-labelledby="e-h">
-            <div className="card-head"><h2 id="e-h">Event history</h2></div>
-            <div className="card-body">
-              {events.length === 0 ? <p className="muted">No events received yet.</p> : (
-                <ol className="timeline">
-                  {events.map((ev) => (
-                    <li key={ev.id}>
-                      <b>{monitorStatusLabel(ev.status)}</b> · <span className="num">{fmtDateTime(ev.occurredAt)}</span>{ev.pingMs !== null && <span className="muted"> · {ev.pingMs} ms</span>}
-                      {ev.message && <div className="muted">“{ev.message}”</div>}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </div>
-          </section>
-          <section className="card" aria-labelledby="i-h">
-            <div className="card-head"><h2 id="i-h">Incidents</h2></div>
-            <div className="card-body">
-              {incidents.length === 0 ? <p className="muted">No incidents opened for this service.</p> : (
-                <ul className="plain">
-                  {incidents.map((i) => (
-                    <li key={i.id}><Link href={`/incidents/${i.id}`}>{i.title}</Link> <SeverityBadge severity={i.severity} /> <IncidentStatusBadge status={i.status} /> <span className="muted num">{fmtDateTime(i.createdAt)}</span></li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </section>
-        </div>
-        <aside className="stack" aria-label="Monitor details and settings">
-          <section className="card">
-            <div className="card-head"><h2>Details</h2></div>
-            <div className="card-body">
-              <dl className="props">
-                <div><dt>Status</dt><dd>{monitorStatusLabel(m.status)}</dd></div>
-                <div><dt>Last change</dt><dd className="num">{m.lastStatusChangeAt ? fmtDateTime(m.lastStatusChangeAt) : "—"}</dd></div>
-                <div><dt>Response</dt><dd className="num">{pingLabel(m.lastPingMs)}</dd></div>
-                {m.kind && <div><dt>Check type</dt><dd>{m.kind}</dd></div>}
-                <div><dt>Asset</dt><dd>{m.asset ? <Link href={`/assets/${m.asset.id}`}>{m.asset.name}</Link> : "Not linked"}</dd></div>
-                <div><dt>Project</dt><dd>{m.projectId ? (project ? <Link href={`/projects/${project.id}`}>{project.name}</Link> : "A project you cannot see") : "Not linked"}</dd></div>
-                <div><dt>Department</dt><dd>{m.department?.name ?? "Not linked"}</dd></div>
-                <div><dt>Incident severity</dt><dd>{severityLabel(m.severity)}</dd></div>
-                <div><dt>Opens incidents</dt><dd>{m.autoIncidents ? "Automatically" : "No"}</dd></div>
-              </dl>
-            </div>
-          </section>
-          {manage && (
-            <section className="card" aria-labelledby="m-h">
-              <div className="card-head"><h2 id="m-h">Settings</h2></div>
-              <div className="card-body">
-                <form action={updateMonitor} className="action-block">
-                  <input type="hidden" name="id" value={m.id} />
-                  <Field id="assetId" label="Asset"><select id="assetId" name="assetId" defaultValue={m.assetId ?? ""}><option value="">Not linked</option>{assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></Field>
-                  <Field id="projectId" label="Project"><select id="projectId" name="projectId" defaultValue={m.projectId ?? ""}><option value="">Not linked</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Field>
-                  <Field id="departmentId" label="Department"><select id="departmentId" name="departmentId" defaultValue={m.departmentId ?? ""}><option value="">Not linked</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></Field>
-                  <Field id="severity" label="Severity of incidents it opens" required><select id="severity" name="severity" defaultValue={m.severity}>{SEVERITIES.map((s) => <option key={s} value={s}>{severityLabel(s)}</option>)}</select></Field>
-                  <Field id="auto" label="Open incidents automatically" required hint="Turn off for a service that is being retired or is known to be flaky. Events are still recorded.">
-                    <select id="auto" name="auto" defaultValue={m.autoIncidents ? "yes" : "no"}><option value="yes">Yes</option><option value="no">No</option></select>
-                  </Field>
-                  <SubmitButton>Save settings</SubmitButton>
-                </form>
-              </div>
-            </section>
-          )}
-        </aside>
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </Shell>
   );

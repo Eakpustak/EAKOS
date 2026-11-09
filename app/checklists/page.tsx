@@ -1,158 +1,69 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { Check, RotateCcw } from "lucide-react";
+import { ClipboardCheck, Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ConfirmSubmit } from "@/lib/confirm";
-import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { Flash } from "@/lib/task-ui";
-import { Alert, Field, PageHeader, Person } from "@/lib/ui";
-import {
-  canManageCases, canViewCase, caseDateLabel, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue, visibleItems,
-} from "@/lib/checklists";
-import { addItem, closeCase, markItem, reassignItem } from "../actions";
-import { SubmitButton } from "@/lib/submit-button";
+import { EmptyState, PageHeader, Person } from "@/lib/ui";
+import { Progress } from "@/lib/project-ui";
+import { caseProgress, canManageCases, caseDateLabel, caseStatusLabel, caseTypeLabel, itemOverdue, visibleCaseWhere } from "@/lib/checklists";
+import { fmtDate, todayStr } from "@/lib/tasks";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function ChecklistDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function Checklists({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const c = await db.peopleCase.findUnique({
-    where: { id: params.id },
-    include: {
-      subject: { select: { id: true, displayName: true } },
-      createdBy: { select: { displayName: true } },
-      closedBy: { select: { displayName: true } },
-      items: { orderBy: { position: "asc" }, include: { owner: { select: { id: true, displayName: true } }, doneBy: { select: { displayName: true } } } },
-    },
-  });
-  // Same reply for missing and forbidden so IDs cannot be probed.
-  if (!c || !canViewCase(user, c.subjectId, c.items)) redirect("/checklists");
-
-  const hr = canManageCases(user);
-  const open = c.status === "OPEN";
-  const shown = visibleItems(user, c.items);
-  const hidden = c.items.length - shown.length;
+  const manage = canManageCases(user);
+  const view = param(searchParams.view) === "closed" ? "closed" : "open";
+  const page = pageParam(searchParams.page);
   const today = todayStr();
-  const progress = caseProgress(c.items);
-  const people = hr && open
-    ? await db.user.findMany({ where: { status: "ACTIVE", id: { not: c.subjectId } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } })
-    : [];
-
+  // The subject of a checklist never sees it; HR head sees all others; step owners see the cases they own steps in.
+  const where: Prisma.PeopleCaseWhereInput = { AND: [visibleCaseWhere(user), view === "open" ? { status: "OPEN" } : { status: { not: "OPEN" } }] };
+  const [total, rows] = await Promise.all([
+    db.peopleCase.count({ where }),
+    db.peopleCase.findMany({
+      where, orderBy: view === "open" ? [{ effectiveDate: "asc" }] : [{ closedAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, type: true, status: true, effectiveDate: true, subject: { select: { displayName: true } }, items: { select: { status: true, dueAt: true, ownerId: true } } },
+    }),
+  ]);
   return (
     <Shell>
-      <PageHeader
-        title={`${caseTypeLabel(c.type)}: ${c.subject.displayName}`}
-        crumbs={[{ label: "Checklists", href: "/checklists" }, { label: c.subject.displayName }]}
-        description={`${caseDateLabel(c.type)} ${fmtDate(c.effectiveDate)} · ${caseStatusLabel(c.status)} · ${progress.done} of ${progress.total} steps done`}
-      />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      {!open && (
-        <div style={{ marginBottom: "1rem" }}>
-          <Alert kind="info">
-            {caseStatusLabel(c.status)}{c.closedAt ? ` on ${fmtDateTime(c.closedAt)}` : ""}{c.closedBy ? ` by ${c.closedBy.displayName}` : ""}.{c.closeNote ? ` ${c.status === "CANCELLED" ? "Reason" : "Note"}: ${c.closeNote}` : ""} Its steps can no longer be changed.
-          </Alert>
-        </div>
-      )}
-      {!hr && <p className="hint" style={{ marginBottom: "1rem" }}>You can see only the steps assigned to you{hidden > 0 ? ` (${hidden} other step${hidden === 1 ? "" : "s"} hidden)` : ""}.</p>}
-
-      <div className="table-wrap"><div className="table-scroll">
-        <table className="responsive">
-          <thead><tr><th>Step</th><th>Owner</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {shown.map((i) => (
-              <tr key={i.id}>
-                <td className="primary">{i.title}</td>
-                <td data-label="Owner"><Person name={i.owner.displayName} /></td>
-                <td data-label="Due" className="num">{fmtDate(i.dueAt)}{itemOverdue(i, today) && <> <span className="badge off">Overdue</span></>}</td>
-                <td data-label="Status">
-                  {i.status === "DONE"
-                    ? <><span className="badge ok">Done</span><span className="sub-line muted">{i.doneBy?.displayName}{i.doneAt ? ` · ${fmtDateTime(i.doneAt)}` : ""}</span></>
-                    : <span className="badge head">Open</span>}
-                </td>
-                <td data-label="">
-                  {open && i.status === "OPEN" && (hr || i.ownerId === user.id) && (
-                    <form action={markItem}>
-                      <input type="hidden" name="itemId" value={i.id} /><input type="hidden" name="action" value="done" />
-                      <SubmitButton className="quiet sm"><Check className="ic" aria-hidden="true" />Mark done</SubmitButton>
-                    </form>
-                  )}
-                  {open && i.status === "DONE" && hr && (
-                    <form action={markItem}>
-                      <input type="hidden" name="itemId" value={i.id} /><input type="hidden" name="action" value="reopen" />
-                      <SubmitButton className="quiet sm"><RotateCcw className="ic" aria-hidden="true" />Reopen</SubmitButton>
-                    </form>
-                  )}
-                  {open && hr && (
-                    <details style={{ marginTop: ".4rem" }}>
-                      <summary>Reassign</summary>
-                      <form action={reassignItem} style={{ marginTop: ".4rem" }}>
-                        <input type="hidden" name="itemId" value={i.id} />
-                        <label className="sr-only" htmlFor={`o-${i.id}`}>New owner for {i.title}</label>
-                        <select id={`o-${i.id}`} name="ownerId" required defaultValue="">
-                          <option value="" disabled>Choose a person…</option>
-                          {people.filter((p) => p.id !== i.ownerId).map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                        </select>
-                        <SubmitButton className="quiet sm">Reassign</SubmitButton>
-                      </form>
-                    </details>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div></div>
-
-      {open && hr && (
-        <>
-          <section className="card form-narrow" aria-labelledby="add-h" style={{ marginTop: "1.5rem" }}>
-            <div className="card-head"><h2 id="add-h">Add a step</h2></div>
-            <div className="card-body">
-              <form action={addItem}>
-                <input type="hidden" name="caseId" value={c.id} />
-                <div className="form-grid">
-                  <div className="full"><Field id="title" label="Step" required><input id="title" name="title" maxLength={200} required /></Field></div>
-                  <Field id="ownerId" label="Owner" required>
-                    <select id="ownerId" name="ownerId" required defaultValue={user.id}>
-                      {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                    </select>
-                  </Field>
-                  <Field id="dueAt" label="Due" hint="Optional."><input id="dueAt" name="dueAt" type="date" /></Field>
-                </div>
-                <div className="btn-row"><SubmitButton >Add step</SubmitButton></div>
-              </form>
-            </div>
-          </section>
-
-          <section className="card form-narrow" aria-labelledby="close-h" style={{ marginTop: "1.5rem" }}>
-            <div className="card-head"><h2 id="close-h">Close this checklist</h2></div>
-            <div className="card-body">
-              <p className="hint" style={{ marginBottom: "1rem" }}>
-                Completing needs every step done. Nothing here deactivates the person&apos;s Workspace account; an administrator does that separately.
-              </p>
-              <form action={closeCase} style={{ marginBottom: "1rem" }}>
-                <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="complete" />
-                <SubmitButton >Complete checklist</SubmitButton>
-              </form>
-              <form action={closeCase}>
-                <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="cancel" />
-                <Field id="note" label="Reason for cancelling" required hint="For example: the offer was withdrawn.">
-                  <textarea id="note" name="note" rows={2} maxLength={1000} required />
-                </Field>
-                <div className="btn-row">
-                  <ConfirmSubmit danger label="Cancel checklist" title="Cancel this checklist?"
-                    message="Its steps will be frozen and can no longer be changed. The record is kept." confirmLabel="Cancel checklist" />
-                </div>
-              </form>
-            </div>
-          </section>
-        </>
-      )}
-      <p className="hint" style={{ marginTop: "1.5rem" }}>
-        Opened by {c.createdBy.displayName}. <Link href="/checklists">Back to checklists</Link>
-      </p>
+      <PageHeader title="Checklists" description="Onboarding and offboarding steps, each with one responsible person. You never see a checklist about yourself."
+        actions={manage && <Link className="btn" href="/checklists/new"><Plus className="ic" aria-hidden="true" />New checklist</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Checklist state" items={[{ label: "Open", href: listHref("/checklists", {}), active: view === "open" }, { label: "Closed", href: listHref("/checklists", { view: "closed" }), active: view === "closed" }]} />
+      <div className="table-wrap" style={{ marginTop: ".9rem" }}>
+        {rows.length === 0 ? (
+          <EmptyState icon={ClipboardCheck} title={view === "open" ? "No open checklists" : "No closed checklists"}>{manage ? "Start one when someone joins or leaves." : "A checklist appears here when you are given a step in it."}</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Person</th><th>Type</th><th>Date</th><th>Progress</th><th>{view === "open" ? "Your open steps" : "Outcome"}</th></tr></thead>
+              <tbody>
+                {rows.map((c) => {
+                  const p = caseProgress(c.items);
+                  const mine = c.items.filter((i) => i.ownerId === user.id && i.status === "OPEN");
+                  const late = c.items.some((i) => itemOverdue(i, today));
+                  return (
+                    <tr key={c.id}>
+                      <td className="primary"><Link className="row-link" href={`/checklists/${c.id}`}><Person name={c.subject.displayName} /></Link></td>
+                      <td data-label="Type">{caseTypeLabel(c.type)}</td>
+                      <td data-label={caseDateLabel(c.type)} className="num">{fmtDate(c.effectiveDate)}</td>
+                      <td data-label="Progress"><Progress done={p.done} total={p.total} pct={p.pct} />{late && c.status === "OPEN" && <span className="sub-line overdue">A step is overdue</span>}</td>
+                      <td data-label="Steps" className="num">{view === "open" ? mine.length : caseStatusLabel(c.status)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/checklists", { view: view === "closed" ? "closed" : "", page: p > 1 ? p : null })} />
+      </div>
     </Shell>
   );
 }

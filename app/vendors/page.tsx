@@ -1,64 +1,69 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Building2, Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ConfirmSubmit } from "@/lib/confirm";
 import { Flash } from "@/lib/task-ui";
-import { fmtDateTime } from "@/lib/tasks";
-import { PageHeader, Person } from "@/lib/ui";
-import { canManageVendors, canViewVendors, vendorStatusLabel } from "@/lib/vendors";
-import { setVendorStatus, updateVendor } from "../actions";
-import { VendorFields } from "../vendor-form";
+import { EmptyState, Field, PageHeader } from "@/lib/ui";
+import { VENDOR_CATEGORIES, canManageVendors, canViewVendors, vendorStatusLabel } from "@/lib/vendors";
+import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function VendorDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
+export default async function Vendors({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewVendors(user)) redirect("/");
-  const v = await db.vendor.findUnique({ where: { id: params.id }, include: { createdBy: { select: { displayName: true } } } });
-  if (!v) redirect("/vendors");
-  const manage = canManageVendors(user);
-  // After a failed save the submitted values come back in the query string; otherwise show what is stored.
-  const shown = searchParams.name !== undefined ? { name: searchParams.name, category: searchParams.category, contactName: searchParams.contactName, email: searchParams.email, phone: searchParams.phone, notes: searchParams.notes } : v;
+  const q = param(searchParams.q, 80);
+  const category = (VENDOR_CATEGORIES as readonly string[]).includes(param(searchParams.category)) ? param(searchParams.category) : "";
+  const status = ["ACTIVE", "INACTIVE"].includes(param(searchParams.status)) ? param(searchParams.status) : "ACTIVE";
+  const page = pageParam(searchParams.page);
+  const where: Prisma.VendorWhereInput = {
+    status: status as "ACTIVE" | "INACTIVE",
+    ...(category ? { category } : {}),
+    ...(q ? { OR: [{ name: { contains: q, mode: "insensitive" } }, { contactName: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] } : {}),
+  };
+  const [total, rows] = await Promise.all([
+    db.vendor.count({ where }),
+    db.vendor.findMany({ where, orderBy: { name: "asc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, select: { id: true, name: true, category: true, contactName: true, email: true, phone: true, status: true } }),
+  ]);
   return (
     <Shell>
-      <PageHeader title={v.name} crumbs={[{ label: "Vendors", href: "/vendors" }, { label: "Vendor" }]} description={`${v.category} · ${vendorStatusLabel(v.status)}`} />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      {manage ? (
-        <>
-          <form action={updateVendor} className="panel form-narrow">
-            <input type="hidden" name="id" value={v.id} />
-            <input type="hidden" name="version" value={String(v.updatedAt.getTime())} />
-            <VendorFields v={shown} />
-            <div className="btn-row"><SubmitButton >Save changes</SubmitButton><Link className="btn ghost" href="/vendors">Back</Link></div>
-          </form>
-          <form action={setVendorStatus} className="panel form-narrow" style={{ marginTop: "1rem" }}>
-            <input type="hidden" name="id" value={v.id} />
-            <input type="hidden" name="to" value={v.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"} />
-            <h2>{v.status === "ACTIVE" ? "Deactivate" : "Reactivate"}</h2>
-            <p className="muted">{v.status === "ACTIVE" ? "Hides the vendor from the active list. Nothing is deleted." : "Puts the vendor back on the active list."}</p>
-            <div className="btn-row">
-              {v.status === "ACTIVE"
-                ? <ConfirmSubmit danger label="Deactivate vendor" title="Deactivate this vendor?" message="It moves to the Inactive list and can be reactivated later." confirmLabel="Deactivate" />
-                : <SubmitButton >Reactivate vendor</SubmitButton>}
-            </div>
-          </form>
-        </>
-      ) : (
-        <section className="card">
-          <div className="card-body">
-            <dl className="props">
-              <div><dt>Contact</dt><dd>{v.contactName ?? "—"}</dd></div>
-              <div><dt>Email</dt><dd>{v.email ?? "—"}</dd></div>
-              <div><dt>Phone</dt><dd>{v.phone ?? "—"}</dd></div>
-              <div><dt>Notes</dt><dd>{v.notes ?? "—"}</dd></div>
-            </dl>
+      <PageHeader title="Vendors" description="Who the company buys from. Vendors are deactivated, never deleted, so old purchases and invoices keep their link."
+        actions={canManageVendors(user) && <Link className="btn" href="/vendors/new"><Plus className="ic" aria-hidden="true" />Add vendor</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <form className="filters card" method="get" action="/vendors">
+        <Field id="q" label="Search"><input id="q" name="q" defaultValue={q} maxLength={80} placeholder="Name, contact or email" /></Field>
+        <Field id="category" label="Category"><select id="category" name="category" defaultValue={category}><option value="">Any</option>{VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+        <Field id="status" label="Status"><select id="status" name="status" defaultValue={status}><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select></Field>
+        <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href="/vendors">Clear</Link></div>
+      </form>
+      <div className="table-wrap">
+        {rows.length === 0 ? (
+          <EmptyState icon={Building2} title="No vendors found">{q || category ? "No vendor matches these filters." : "Add the first vendor to start raising purchase requests."}</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Vendor</th><th>Category</th><th>Contact</th><th>Status</th></tr></thead>
+              <tbody>
+                {rows.map((v) => (
+                  <tr key={v.id}>
+                    <td className="primary"><Link className="row-link" href={`/vendors/${v.id}`}>{v.name}</Link></td>
+                    <td data-label="Category">{v.category}</td>
+                    <td data-label="Contact">{[v.contactName, v.email, v.phone].filter(Boolean).join(" · ") || "—"}</td>
+                    <td data-label="Status">{v.status === "ACTIVE" ? <span className="badge ok">{vendorStatusLabel(v.status)}</span> : <span className="badge off">{vendorStatusLabel(v.status)}</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </section>
-      )}
-      <p className="hint" style={{ marginTop: "1rem" }}>Added by <Person name={v.createdBy.displayName} /> on <span className="num">{fmtDateTime(v.createdAt)}</span>. Last changed <span className="num">{fmtDateTime(v.updatedAt)}</span>.</p>
+        )}
+        <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/vendors", { q, category, status, page: p > 1 ? p : null })} />
+      </div>
     </Shell>
   );
 }
