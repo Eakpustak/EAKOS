@@ -79,6 +79,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="assets" href="/assets" label="Technical assets" icon="assets" />,
         <NavItem key="incidents" href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />,
         <NavItem key="monitoring" href="/monitoring" label="Monitoring" icon="monitoring" />,
+        <NavItem key="repos" href="/repositories" label="Repositories" icon="repos" />,
         <NavItem key="releases" href="/releases" label="Releases" icon="releases" />,
         <NavItem key="sops" href="/hub?type=POLICY&dept=technology" label="Technical SOPs" icon="hub" />,
       ] : [],

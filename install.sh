@@ -31,6 +31,7 @@ ADMIN_EMAIL=$ADMIN_EMAIL
 ADMIN_NAME=Administrator
 ADMIN_PASSWORD=$AP
 KUMA_WEBHOOK_SECRET=$(openssl rand -hex 24)
+GITHUB_WEBHOOK_SECRET=$(openssl rand -hex 24)
 ENV
   chmod 600 .env
   NEW_ADMIN_PASSWORD="$AP"

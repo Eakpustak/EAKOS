@@ -98,6 +98,7 @@ model User {
   releasesCreated   Release[]              @relation("ReleaseCreator")
   releasesDeployed  Release[]              @relation("ReleaseDeployer")
   releaseEvents     ReleaseEvent[]
+  githubReposRegistered GithubRepo[]       @relation("GithubRepoRegistrar")
   serviceRequested  ServiceRequest[]      @relation("ServiceRequester")
   serviceAssigned   ServiceRequest[]      @relation("ServiceAssignee")
   serviceEvents     ServiceEvent[]
@@ -119,6 +120,7 @@ model Department {
   purchasesToReview PurchaseRequest[]
   serviceRequests   ServiceRequest[]
   monitors           Monitor[]
+  githubRepos        GithubRepo[]
 }
 
 model DepartmentMembership {
@@ -1220,6 +1222,76 @@ model ReleaseEvent {
   @@index([releaseId, createdAt])
 }
 
+
+// ---- V2 Phase 6 slice 1: GitHub mirror (repositories, releases, activity). GitHub stays the source of truth; nothing here is written back. ----
+
+enum GithubActivityKind {
+  PUSH
+  DEPLOYMENT
+}
+
+/// A repository registered by the Technology head. Events from unregistered or inactive repositories are ignored.
+model GithubRepo {
+  id             String         @id @default(cuid())
+  fullName       String
+  /// Lower-cased fullName: unique, so "Acme/App" and "acme/app" cannot both be registered.
+  fullNameKey    String         @unique
+  htmlUrl        String
+  description    String?
+  defaultBranch  String?
+  isPrivate      Boolean        @default(false)
+  active         Boolean        @default(true)
+  projectId      String?
+  registeredById String
+  lastEventAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  project        Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  registeredBy   User           @relation("GithubRepoRegistrar", fields: [registeredById], references: [id])
+  releases       GithubRelease[]
+  activity       GithubActivity[]
+
+  @@index([projectId])
+}
+
+/// A published (never draft) GitHub release, mirrored read-only. Only a notes excerpt is kept; the full notes stay on GitHub.
+model GithubRelease {
+  id          String     @id @default(cuid())
+  repoId      String
+  githubId    String
+  tag         String
+  name        String?
+  notes       String?
+  htmlUrl     String
+  prerelease  Boolean    @default(false)
+  publishedAt DateTime
+  authorLogin String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  repo        GithubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@unique([repoId, githubId])
+  @@index([repoId, publishedAt])
+}
+
+/// A branch push or a deployment status. Only the first line of a commit message is kept.
+model GithubActivity {
+  id          String             @id @default(cuid())
+  repoId      String
+  kind        GithubActivityKind
+  ref         String?
+  sha         String?
+  summary     String?
+  actorLogin  String?
+  environment String?
+  state       String?
+  occurredAt  DateTime
+  dedupeKey   String             @unique
+  receivedAt  DateTime           @default(now())
+  repo        GithubRepo         @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, occurredAt])
+}
 
 // ---- Phase 4 slice 1: clients and sales invoices (invoices WE send; the vendor register above is invoices we RECEIVE) ----
 
