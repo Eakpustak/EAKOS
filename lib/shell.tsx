@@ -43,6 +43,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="tasks" href="/tasks" label="Tasks" icon="tasks" />,
         <NavItem key="handovers" href="/handovers" label="Handovers" icon="handovers" count={awaitingHandovers} countLabel="awaiting your response" />,
         <NavItem key="projects" href="/projects" label="Projects" icon="projects" />,
+        <NavItem key="apps" href="/apps" label="Applications" icon="apps" />,
         (canManageCases(user) || openCaseItems > 0) && <NavItem key="checklists" href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />,
         isSalesMember(user) && <NavItem key="leads" href="/leads" label="Leads" icon="leads" />,
         canViewPipelineSummary(user) && <NavItem key="pipeline" href="/pipeline" label="Pipeline summary" icon="pipeline" />,
@@ -97,6 +98,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       items: user.systemRole === "ADMIN" ? [
         <NavItem key="people" href="/admin/users" label="Manage people" icon="admin" />,
         <NavItem key="roles" href="/admin/project-roles" label="Project roles" icon="projects" />,
+        <NavItem key="admin-apps" href="/admin/apps" label="Applications" icon="apps" />,
         <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
       ] : [],
     },

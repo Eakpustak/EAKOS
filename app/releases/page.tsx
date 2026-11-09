@@ -1,41 +1,81 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Alert, Field, PageHeader, Person } from "@/lib/ui";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ReleaseTable } from "@/lib/release-ui";
-import { canCreateRelease, canViewReleases } from "@/lib/releases";
+import { safeHttpUrl } from "@/lib/hub";
+import { ReleaseStatusBadge } from "@/lib/release-ui";
+import { MAX_TEXT, availableReleaseActions, canViewReleases } from "@/lib/releases";
 import { Flash } from "@/lib/task-ui";
-import { PageHeader } from "@/lib/ui";
-import type { Prisma } from "@prisma/client";
+import { fmtDateTime } from "@/lib/tasks";
+import { actOnRelease } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
-const VIEWS = [["planned", "Planned"], ["deployed", "Deployed"], ["problems", "Failed or rolled back"], ["all", "All"]] as const;
-const PAGE = 25;
+const EVENT_LABEL: Record<string, string> = { plan: "Planned", deploy: "Deployed", fail: "Failed", cancel: "Cancelled", rollback: "Rolled back", note: "Note" };
 
-export default async function Releases({ searchParams }: { searchParams: { view?: string; page?: string; error?: string; ok?: string } }) {
+export default async function ReleaseDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
   if (!canViewReleases(user)) redirect("/");
-  const view = VIEWS.some(([v]) => v === searchParams.view) ? searchParams.view! : "planned";
-  const page = Math.max(1, Math.min(1000, Number(searchParams.page) || 1));
-  const where: Prisma.ReleaseWhereInput = view === "planned" ? { status: "PLANNED" } : view === "deployed" ? { status: "DEPLOYED" } : view === "problems" ? { status: { in: ["FAILED", "ROLLED_BACK"] } } : {};
-  const [rows, total] = await Promise.all([
-    db.release.findMany({ where, orderBy: [{ createdAt: "desc" }], skip: (page - 1) * PAGE, take: PAGE,
-      select: { id: true, version: true, environment: true, status: true, createdAt: true, deployedAt: true, asset: { select: { name: true } } } }),
-    db.release.count({ where }),
-  ]);
-  const pages = Math.max(1, Math.ceil(total / PAGE));
+  const x = await db.release.findUnique({
+    where: { id: params.id },
+    include: {
+      creator: { select: { displayName: true } }, deployer: { select: { displayName: true } }, asset: { select: { id: true, name: true } },
+      events: { orderBy: { createdAt: "asc" }, include: { actor: { select: { displayName: true } } } },
+    },
+  });
+  if (!x) redirect("/releases");
+  const actions = availableReleaseActions(user, x);
+  // Re-validated at render, opened with rel=noopener noreferrer nofollow.
+  const link = x.changeUrl ? safeHttpUrl(x.changeUrl) : null;
+  const textForm = (action: string, label: string, required: boolean, button: string, danger = false) => (
+    <form action={actOnRelease} className="action-block" key={action}>
+      <input type="hidden" name="releaseId" value={x.id} /><input type="hidden" name="action" value={action} />
+      <Field id={`t-${action}`} label={label} required={required}><textarea id={`t-${action}`} name="text" rows={3} maxLength={MAX_TEXT} required={required} /></Field>
+      <SubmitButton  className={danger ? "quiet danger-text" : undefined}>{button}</SubmitButton>
+    </form>
+  );
   return (
     <Shell>
-      <PageHeader title="Releases" description="Deployment and release records. GitHub stays the source of truth for code; never paste secrets here."
-        actions={canCreateRelease(user) && <Link className="btn" href="/releases/new"><Plus className="ic" aria-hidden="true" />Plan release</Link>} />
+      <PageHeader title={x.version} crumbs={[{ label: "Releases", href: "/releases" }, { label: "Release" }]} description={`${x.asset.name} · ${x.environment}`}>
+        <div className="meta-row"><ReleaseStatusBadge status={x.status} /></div>
+      </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
-      <nav aria-label="View" className="btn-row" style={{ marginBottom: "1rem" }}>
-        {VIEWS.map(([v, l]) => <Link key={v} className={view === v ? "btn" : "btn ghost"} href={`/releases?view=${v}`} aria-current={view === v ? "page" : undefined}>{l}</Link>)}
-      </nav>
-      <ReleaseTable rows={rows} empty={view === "planned" ? "No releases are planned." : "Nothing here yet."} />
-      {pages > 1 && <p className="hint" style={{ marginTop: "1rem" }}>Page {page} of {pages} · {page > 1 && <Link href={`/releases?view=${view}&page=${page - 1}`}>Previous</Link>}{page > 1 && page < pages && " · "}{page < pages && <Link href={`/releases?view=${view}&page=${page + 1}`}>Next</Link>}</p>}
+      {x.status === "PLANNED" && <Alert kind="info">Planned only. Nothing has been recorded as deployed yet.</Alert>}
+      {x.status !== "PLANNED" && x.status !== "DEPLOYED" && x.outcomeNote && <Alert kind={x.status === "CANCELLED" ? "info" : "err"}>{releaseStatusLabelText(x.status)}: “{x.outcomeNote}”</Alert>}
+      <div className="layout-2">
+        <div className="stack">
+          <section className="card"><div className="card-head"><h2>What changes</h2></div><div className="card-body"><p className="desc">{x.summary}</p></div></section>
+          <section className="card" aria-labelledby="h-h">
+            <div className="card-head"><h2 id="h-h">History</h2></div>
+            <div className="card-body"><ol className="timeline">{x.events.map((ev) => (
+              <li key={ev.id}><b>{EVENT_LABEL[ev.action] ?? ev.action}</b> by {ev.actor.displayName} · <span className="num">{fmtDateTime(ev.createdAt)}</span>
+                {ev.comment && <div className="muted">“{ev.comment}”</div>}</li>
+            ))}</ol></div>
+          </section>
+        </div>
+        <aside className="stack" aria-label="Release details and actions">
+          <section className="card"><div className="card-head"><h2>Details</h2></div><div className="card-body"><dl className="props">
+            <div><dt>Asset</dt><dd>{x.asset.name}</dd></div>
+            <div><dt>Environment</dt><dd>{x.environment}</dd></div>
+            <div><dt>Recorded by</dt><dd><Person name={x.creator.displayName} /></dd></div>
+            <div><dt>Recorded</dt><dd className="num">{fmtDateTime(x.createdAt)}</dd></div>
+            {x.deployer && x.deployedAt && <div><dt>Deployed by</dt><dd><Person name={x.deployer.displayName} /> · <span className="num">{fmtDateTime(x.deployedAt)}</span></dd></div>}
+            {x.commitRef && <div><dt>Commit</dt><dd className="num">{x.commitRef}</dd></div>}
+            {link && <div><dt>Change</dt><dd><a href={link} target="_blank" rel="noopener noreferrer nofollow">Open link</a></dd></div>}
+          </dl></div></section>
+          {actions.length > 0 && (
+            <section className="card"><div className="card-head"><h2>Update</h2></div><div className="card-body">
+              {actions.includes("deploy") && textForm("deploy", "Note", false, "Record as deployed")}
+              {actions.includes("fail") && textForm("fail", "What went wrong?", true, "Record as failed", true)}
+              {actions.includes("cancel") && textForm("cancel", "Why is it cancelled?", true, "Cancel release", true)}
+              {actions.includes("rollback") && textForm("rollback", "Why was it rolled back?", true, "Record as rolled back", true)}
+              {actions.includes("note") && textForm("note", "Add a note", true, "Add note")}
+            </div></section>
+          )}
+        </aside>
+      </div>
     </Shell>
   );
 }
+function releaseStatusLabelText(s: string) { return s === "ROLLED_BACK" ? "Rolled back" : s === "FAILED" ? "Failed" : "Cancelled"; }

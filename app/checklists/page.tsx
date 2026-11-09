@@ -1,97 +1,158 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ClipboardCheck, ListChecks, Plus } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDate, todayStr } from "@/lib/tasks";
-import { EmptyState, PageHeader, Person } from "@/lib/ui";
-import { canManageCases, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue } from "@/lib/checklists";
+import { ConfirmSubmit } from "@/lib/confirm";
+import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
+import { Flash } from "@/lib/task-ui";
+import { Alert, Field, PageHeader, Person } from "@/lib/ui";
+import {
+  canManageCases, canViewCase, caseDateLabel, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue, visibleItems,
+} from "@/lib/checklists";
+import { addItem, closeCase, markItem, reassignItem } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-export default async function Checklists({ searchParams }: { searchParams: { view?: string } }) {
+export default async function ChecklistDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  const hr = canManageCases(user);
-  const today = todayStr();
-  const mine = await db.caseItem.findMany({
-    where: { ownerId: user.id, status: "OPEN", case: { status: "OPEN", subjectId: { not: user.id } } },
-    orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }], take: 100,
-    include: { case: { select: { id: true, type: true, subject: { select: { displayName: true } } } } },
+  const c = await db.peopleCase.findUnique({
+    where: { id: params.id },
+    include: {
+      subject: { select: { id: true, displayName: true } },
+      createdBy: { select: { displayName: true } },
+      closedBy: { select: { displayName: true } },
+      items: { orderBy: { position: "asc" }, include: { owner: { select: { id: true, displayName: true } }, doneBy: { select: { displayName: true } } } },
+    },
   });
-  if (!hr && mine.length === 0) redirect("/");
+  // Same reply for missing and forbidden so IDs cannot be probed.
+  if (!c || !canViewCase(user, c.subjectId, c.items)) redirect("/checklists");
 
-  const closed = searchParams.view === "closed";
-  const cases = hr
-    ? await db.peopleCase.findMany({
-        where: { status: closed ? { in: ["COMPLETED", "CANCELLED"] } : "OPEN", subjectId: { not: user.id } },
-        orderBy: { createdAt: "desc" }, take: 100,
-        include: { subject: { select: { displayName: true } }, items: { select: { status: true, dueAt: true } } },
-      })
+  const hr = canManageCases(user);
+  const open = c.status === "OPEN";
+  const shown = visibleItems(user, c.items);
+  const hidden = c.items.length - shown.length;
+  const today = todayStr();
+  const progress = caseProgress(c.items);
+  const people = hr && open
+    ? await db.user.findMany({ where: { status: "ACTIVE", id: { not: c.subjectId } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } })
     : [];
 
   return (
     <Shell>
       <PageHeader
-        title="Checklists"
-        description="Onboarding and offboarding steps with a named owner for each. Nothing closes or switches off an account by itself."
-        actions={hr && <Link className="btn" href="/checklists/new"><Plus className="ic" aria-hidden="true" />New checklist</Link>}
+        title={`${caseTypeLabel(c.type)}: ${c.subject.displayName}`}
+        crumbs={[{ label: "Checklists", href: "/checklists" }, { label: c.subject.displayName }]}
+        description={`${caseDateLabel(c.type)} ${fmtDate(c.effectiveDate)} · ${caseStatusLabel(c.status)} · ${progress.done} of ${progress.total} steps done`}
       />
-
-      <section className="section" aria-labelledby="mine-h">
-        <div className="section-head"><h2 id="mine-h">Assigned to you <span className="muted num">({mine.length})</span></h2></div>
-        {mine.length === 0 ? (
-          <div className="table-wrap"><EmptyState icon={ClipboardCheck} title="Nothing assigned to you">Checklist items you own will appear here.</EmptyState></div>
-        ) : (
-          <div className="table-wrap"><div className="table-scroll">
-            <table className="responsive">
-              <thead><tr><th>Item</th><th>Checklist</th><th>Due</th></tr></thead>
-              <tbody>
-                {mine.map((i) => (
-                  <tr key={i.id}>
-                    <td className="primary"><Link href={`/checklists/${i.case.id}`}>{i.title}</Link></td>
-                    <td data-label="Checklist">{caseTypeLabel(i.case.type)} · {i.case.subject.displayName}</td>
-                    <td data-label="Due" className="num">{fmtDate(i.dueAt)}{itemOverdue(i, today) && <> <span className="badge off">Overdue</span></>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div></div>
-        )}
-      </section>
-
-      {hr && (
-        <section className="section" aria-labelledby="all-h">
-          <div className="section-head">
-            <h2 id="all-h">{closed ? "Closed checklists" : "Checklists in progress"} <span className="muted num">({cases.length})</span></h2>
-            <Link href={closed ? "/checklists" : "/checklists?view=closed"}>{closed ? "Show in progress" : "Show closed"}</Link>
-          </div>
-          {cases.length === 0 ? (
-            <div className="table-wrap"><EmptyState icon={ListChecks} title={closed ? "No closed checklists" : "No checklists in progress"}>{closed ? "Completed and cancelled checklists will appear here." : "Open one when someone joins or leaves."}</EmptyState></div>
-          ) : (
-            <div className="table-wrap"><div className="table-scroll">
-              <table className="responsive">
-                <thead><tr><th>Person</th><th>Type</th><th>Date</th><th>Progress</th><th>Status</th></tr></thead>
-                <tbody>
-                  {cases.map((c) => {
-                    const p = caseProgress(c.items);
-                    const late = c.items.filter((i) => itemOverdue(i, today)).length;
-                    return (
-                      <tr key={c.id}>
-                        <td className="primary"><Link href={`/checklists/${c.id}`}><Person name={c.subject.displayName} /></Link></td>
-                        <td data-label="Type">{caseTypeLabel(c.type)}</td>
-                        <td data-label="Date" className="num">{fmtDate(c.effectiveDate)}</td>
-                        <td data-label="Progress" className="num">{p.done} of {p.total}{late > 0 && <> <span className="badge off">{late} overdue</span></>}</td>
-                        <td data-label="Status">{caseStatusLabel(c.status)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div></div>
-          )}
-        </section>
+      <Flash error={searchParams.error} ok={searchParams.ok} />
+      {!open && (
+        <div style={{ marginBottom: "1rem" }}>
+          <Alert kind="info">
+            {caseStatusLabel(c.status)}{c.closedAt ? ` on ${fmtDateTime(c.closedAt)}` : ""}{c.closedBy ? ` by ${c.closedBy.displayName}` : ""}.{c.closeNote ? ` ${c.status === "CANCELLED" ? "Reason" : "Note"}: ${c.closeNote}` : ""} Its steps can no longer be changed.
+          </Alert>
+        </div>
       )}
+      {!hr && <p className="hint" style={{ marginBottom: "1rem" }}>You can see only the steps assigned to you{hidden > 0 ? ` (${hidden} other step${hidden === 1 ? "" : "s"} hidden)` : ""}.</p>}
+
+      <div className="table-wrap"><div className="table-scroll">
+        <table className="responsive">
+          <thead><tr><th>Step</th><th>Owner</th><th>Due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {shown.map((i) => (
+              <tr key={i.id}>
+                <td className="primary">{i.title}</td>
+                <td data-label="Owner"><Person name={i.owner.displayName} /></td>
+                <td data-label="Due" className="num">{fmtDate(i.dueAt)}{itemOverdue(i, today) && <> <span className="badge off">Overdue</span></>}</td>
+                <td data-label="Status">
+                  {i.status === "DONE"
+                    ? <><span className="badge ok">Done</span><span className="sub-line muted">{i.doneBy?.displayName}{i.doneAt ? ` · ${fmtDateTime(i.doneAt)}` : ""}</span></>
+                    : <span className="badge head">Open</span>}
+                </td>
+                <td data-label="">
+                  {open && i.status === "OPEN" && (hr || i.ownerId === user.id) && (
+                    <form action={markItem}>
+                      <input type="hidden" name="itemId" value={i.id} /><input type="hidden" name="action" value="done" />
+                      <SubmitButton className="quiet sm"><Check className="ic" aria-hidden="true" />Mark done</SubmitButton>
+                    </form>
+                  )}
+                  {open && i.status === "DONE" && hr && (
+                    <form action={markItem}>
+                      <input type="hidden" name="itemId" value={i.id} /><input type="hidden" name="action" value="reopen" />
+                      <SubmitButton className="quiet sm"><RotateCcw className="ic" aria-hidden="true" />Reopen</SubmitButton>
+                    </form>
+                  )}
+                  {open && hr && (
+                    <details style={{ marginTop: ".4rem" }}>
+                      <summary>Reassign</summary>
+                      <form action={reassignItem} style={{ marginTop: ".4rem" }}>
+                        <input type="hidden" name="itemId" value={i.id} />
+                        <label className="sr-only" htmlFor={`o-${i.id}`}>New owner for {i.title}</label>
+                        <select id={`o-${i.id}`} name="ownerId" required defaultValue="">
+                          <option value="" disabled>Choose a person…</option>
+                          {people.filter((p) => p.id !== i.ownerId).map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                        </select>
+                        <SubmitButton className="quiet sm">Reassign</SubmitButton>
+                      </form>
+                    </details>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div></div>
+
+      {open && hr && (
+        <>
+          <section className="card form-narrow" aria-labelledby="add-h" style={{ marginTop: "1.5rem" }}>
+            <div className="card-head"><h2 id="add-h">Add a step</h2></div>
+            <div className="card-body">
+              <form action={addItem}>
+                <input type="hidden" name="caseId" value={c.id} />
+                <div className="form-grid">
+                  <div className="full"><Field id="title" label="Step" required><input id="title" name="title" maxLength={200} required /></Field></div>
+                  <Field id="ownerId" label="Owner" required>
+                    <select id="ownerId" name="ownerId" required defaultValue={user.id}>
+                      {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="dueAt" label="Due" hint="Optional."><input id="dueAt" name="dueAt" type="date" /></Field>
+                </div>
+                <div className="btn-row"><SubmitButton >Add step</SubmitButton></div>
+              </form>
+            </div>
+          </section>
+
+          <section className="card form-narrow" aria-labelledby="close-h" style={{ marginTop: "1.5rem" }}>
+            <div className="card-head"><h2 id="close-h">Close this checklist</h2></div>
+            <div className="card-body">
+              <p className="hint" style={{ marginBottom: "1rem" }}>
+                Completing needs every step done. Nothing here deactivates the person&apos;s Workspace account; an administrator does that separately.
+              </p>
+              <form action={closeCase} style={{ marginBottom: "1rem" }}>
+                <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="complete" />
+                <SubmitButton >Complete checklist</SubmitButton>
+              </form>
+              <form action={closeCase}>
+                <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="cancel" />
+                <Field id="note" label="Reason for cancelling" required hint="For example: the offer was withdrawn.">
+                  <textarea id="note" name="note" rows={2} maxLength={1000} required />
+                </Field>
+                <div className="btn-row">
+                  <ConfirmSubmit danger label="Cancel checklist" title="Cancel this checklist?"
+                    message="Its steps will be frozen and can no longer be changed. The record is kept." confirmLabel="Cancel checklist" />
+                </div>
+              </form>
+            </div>
+          </section>
+        </>
+      )}
+      <p className="hint" style={{ marginTop: "1.5rem" }}>
+        Opened by {c.createdBy.displayName}. <Link href="/checklists">Back to checklists</Link>
+      </p>
     </Shell>
   );
 }

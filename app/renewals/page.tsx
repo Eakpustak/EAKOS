@@ -1,63 +1,59 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Plus, RefreshCw } from "lucide-react";
+import { Alert, PageHeader } from "@/lib/ui";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageRenewals, canViewRenewals, cycleLabel, daysUntil, formatMoney, renewalState } from "@/lib/renewals";
+import { ConfirmSubmit } from "@/lib/confirm";
+import { addCycle, canManageRenewals, canViewRenewals, cycleLabel, daysUntil, formatMoney, renewalState } from "@/lib/renewals";
 import { Flash } from "@/lib/task-ui";
-import { fmtDate, todayStr } from "@/lib/tasks";
-import { EmptyState, PageHeader } from "@/lib/ui";
+import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
+import { cancelRenewal, markRenewed } from "../actions";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export default async function Renewals({ searchParams }: { searchParams: { view?: string; error?: string; ok?: string } }) {
+export default async function RenewalDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
   if (!canViewRenewals(user)) redirect("/");
-  const cancelled = searchParams.view === "cancelled";
+  // Vendor name only: contact details stay in the vendor register.
+  const r = await db.renewal.findUnique({ where: { id: params.id }, include: { vendor: { select: { name: true } }, createdBy: { select: { displayName: true } } } });
+  if (!r) redirect("/renewals");
   const today = todayStr();
-  const rows = await db.renewal.findMany({
-    where: { status: cancelled ? "CANCELLED" : "ACTIVE" }, orderBy: [{ renewalDate: "asc" }, { name: "asc" }], take: 300,
-    select: { id: true, name: true, category: true, amountMinor: true, currency: true, cycle: true, renewalDate: true, reminderDays: true, status: true, vendor: { select: { name: true } } },
-  });
+  const cur = iso(r.renewalDate);
+  const st = renewalState({ status: r.status, renewalDate: cur, reminderDays: r.reminderDays }, today);
+  const d = daysUntil(cur, today);
+  const manage = canManageRenewals(user) && r.status === "ACTIVE";
   return (
     <Shell>
-      <PageHeader title="Renewals" description="Subscriptions, domains and hosting. Never store logins or licence keys here."
-        actions={canManageRenewals(user) && <Link className="btn" href="/renewals/new"><Plus className="ic" aria-hidden="true" />Add renewal</Link>} />
+      <PageHeader title={r.name} crumbs={[{ label: "Renewals", href: "/renewals" }, { label: "Renewal" }]} description={`${r.category} · ${formatMoney(r.amountMinor, r.currency)} ${cycleLabel(r.cycle).toLowerCase()}`} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
-      <nav aria-label="View" className="btn-row" style={{ marginBottom: "1rem" }}>
-        <Link className={!cancelled ? "btn" : "btn ghost"} href="/renewals" aria-current={!cancelled ? "page" : undefined}>Active</Link>
-        <Link className={cancelled ? "btn" : "btn ghost"} href="/renewals?view=cancelled" aria-current={cancelled ? "page" : undefined}>Cancelled</Link>
-      </nav>
-      {rows.length === 0 ? (
-        <div className="table-wrap"><EmptyState icon={RefreshCw} title="No renewals">{cancelled ? "Cancelled renewals appear here." : "Add the first renewal to start tracking."}</EmptyState></div>
-      ) : (
-        <div className="table-wrap"><div className="table-scroll">
-          <table className="responsive">
-            <thead><tr><th>Renewal</th><th>Vendor</th><th>Cost</th><th>Next renewal</th><th>Status</th></tr></thead>
-            <tbody>
-              {rows.map((r) => {
-                const st = renewalState({ status: r.status, renewalDate: iso(r.renewalDate), reminderDays: r.reminderDays }, today);
-                const d = daysUntil(iso(r.renewalDate), today);
-                return (
-                  <tr key={r.id}>
-                    <td className="primary"><Link className="row-link" href={`/renewals/${r.id}`}>{r.name}</Link></td>
-                    <td data-label="Vendor">{r.vendor?.name ?? "—"}</td>
-                    <td data-label="Cost" className="num">{formatMoney(r.amountMinor, r.currency)} · {cycleLabel(r.cycle)}</td>
-                    <td data-label="Next renewal" className="num">{fmtDate(r.renewalDate)}</td>
-                    <td data-label="Status">
-                      {st === "overdue" ? <span className="badge lv-rejected">Overdue · {-d}d</span>
-                        : st === "due-soon" ? <span className="badge lv-open">{d === 0 ? "Due today" : `Due in ${d}d`}</span>
-                        : st === "cancelled" ? <span className="badge lv-cancelled">Cancelled</span>
-                        : <span className="badge lv-approved">Scheduled</span>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div></div>
+      {st === "overdue" && <Alert kind="err">The renewal date passed {-d} day{-d === 1 ? "" : "s"} ago. Renew it, or cancel it if it lapsed on purpose.</Alert>}
+      {st === "due-soon" && <Alert kind="info">{d === 0 ? "Due today." : `Due in ${d} day${d === 1 ? "" : "s"}.`}</Alert>}
+      <section className="card"><div className="card-body"><dl className="props">
+        <div><dt>Next renewal</dt><dd className="num">{fmtDate(r.renewalDate)}</dd></div>
+        <div><dt>Reminder</dt><dd>{r.reminderDays} days before</dd></div>
+        <div><dt>Vendor</dt><dd>{r.vendor?.name ?? "—"}</dd></div>
+        <div><dt>Cost</dt><dd className="num">{formatMoney(r.amountMinor, r.currency)} · {cycleLabel(r.cycle)}</dd></div>
+        {r.lastRenewedAt && <div><dt>Last marked renewed</dt><dd className="num">{fmtDateTime(r.lastRenewedAt)}</dd></div>}
+        {r.cancelledAt && <div><dt>Cancelled</dt><dd className="num">{fmtDateTime(r.cancelledAt)}</dd></div>}
+        <div><dt>Added by</dt><dd>{r.createdBy.displayName} · <span className="num">{fmtDateTime(r.createdAt)}</span></dd></div>
+      </dl></div></section>
+      {manage && (
+        <>
+          <form action={markRenewed} className="panel form-narrow" style={{ marginTop: "1rem" }}>
+            <input type="hidden" name="id" value={r.id} /><input type="hidden" name="current" value={cur} />
+            <h2>Mark as renewed</h2>
+            <p className="muted">Records that it was renewed elsewhere. The next date moves to {fmtDate(new Date(`${addCycle(cur, r.cycle)}T00:00:00.000Z`))}.</p>
+            <div className="btn-row"><SubmitButton >Mark as renewed</SubmitButton></div>
+          </form>
+          <form action={cancelRenewal} className="panel form-narrow" style={{ marginTop: "1rem" }}>
+            <input type="hidden" name="id" value={r.id} />
+            <h2>Cancel</h2>
+            <p className="muted">Stops reminders. The record stays in the register.</p>
+            <div className="btn-row"><ConfirmSubmit danger label="Cancel renewal" title="Cancel this renewal?" message="Reminders stop. This cannot be undone; add it again if needed." confirmLabel="Cancel renewal" /></div>
+          </form>
+        </>
       )}
     </Shell>
   );

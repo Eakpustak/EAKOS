@@ -1,55 +1,77 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { Prisma } from "@prisma/client";
-import { Plus } from "lucide-react";
-import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { Flash } from "@/lib/task-ui";
-import { PageHeader } from "@/lib/ui";
-import { todayStr } from "@/lib/tasks";
-import { canManageQuotes, canViewQuotes } from "@/lib/quotations";
-import { QuoteTable } from "@/lib/quotation-ui";
+import { fmtDate, todayStr } from "@/lib/tasks";
+import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
+import { canViewQuotes, displayQuoteStatus, quoteStatusLabel } from "@/lib/quotations";
+import { PrintButton } from "@/lib/print-button";
+import { loadTemplate } from "@/lib/doc-template-store";
+import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
 
 export const dynamic = "force-dynamic";
-const PAGE = 25;
-const VIEWS = [["all", "All"], ["draft", "Drafts"], ["sent", "Awaiting reply"], ["accepted", "Accepted"], ["rejected", "Rejected"], ["expired", "Expired"], ["converted", "Converted"]] as const;
+export const metadata = { title: "Quotation" };
 
-export default async function Quotations({ searchParams }: { searchParams: { view?: string; page?: string; error?: string; ok?: string } }) {
+/** Print view: a clean A4 page. "Save as PDF" in the browser's print dialog produces the PDF; no PDF library is involved (same as invoices). */
+export default async function PrintQuotation({ params }: { params: { id: string } }) {
   const user = await requireUser();
   if (!canViewQuotes(user)) redirect("/");
-  const view = VIEWS.some(([v]) => v === searchParams.view) ? searchParams.view! : "all";
-  const page = Math.max(1, Number.parseInt(searchParams.page ?? "1", 10) || 1);
-  const today = todayStr();
-  const todayDate = new Date(`${today}T00:00:00.000Z`);
-  // "Expired" is derived: still SENT after the valid-until date. "Awaiting reply" is SENT and still valid, so the two never overlap.
-  const where: Prisma.QuotationWhereInput =
-    view === "draft" ? { status: "DRAFT" }
-    : view === "sent" ? { status: "SENT", validUntil: { gte: todayDate } }
-    : view === "expired" ? { status: "SENT", validUntil: { lt: todayDate } }
-    : view === "accepted" ? { status: "ACCEPTED" } : view === "rejected" ? { status: "REJECTED" } : view === "converted" ? { status: "CONVERTED" } : {};
-  const [rows, total] = await Promise.all([
-    db.quotation.findMany({
-      where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE,
-      select: { id: true, number: true, totalMinor: true, currency: true, issueDate: true, validUntil: true, status: true, client: { select: { name: true } } },
-    }),
-    db.quotation.count({ where }),
-  ]);
-  const pages = Math.max(1, Math.ceil(total / PAGE));
-  const qs = (o: { view?: string; page?: number }) => `/quotations?${new URLSearchParams({ view: o.view ?? view, page: String(o.page ?? 1) }).toString()}`;
+  const x = await db.quotation.findUnique({
+    where: { id: params.id },
+    include: { client: { select: { name: true, email: true, phone: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
+  });
+  if (!x) redirect("/quotations");
+  await db.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.print", resourceType: "quotation", resourceId: x.id, outcome: "success" } });
+  const t = computeTotals(x.lines, x.discountBps);
+  const m = (n: number) => formatMoney(n, x.currency);
+  const tpl = await loadTemplate();
+  const shown = displayQuoteStatus(x.status, x.validUntil.toISOString().slice(0, 10), todayStr());
   return (
-    <Shell>
-      <PageHeader title="Sales quotations" description="Offers you send to clients. An accepted quotation becomes a draft invoice." actions={canManageQuotes(user) && <Link className="btn" href="/quotations/new"><Plus className="ic" aria-hidden="true" />New quotation</Link>} />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      <nav aria-label="View" className="btn-row" style={{ margin: "1rem 0" }}>
-        {VIEWS.map(([v, l]) => <Link key={v} className={view === v ? "btn" : "btn ghost"} href={qs({ view: v })} aria-current={view === v ? "page" : undefined}>{l}</Link>)}
-      </nav>
-      <QuoteTable rows={rows} today={today} empty="No quotations in this view." />
-      {pages > 1 && (
-        <p className="hint" style={{ marginTop: "1rem" }}>
-          Page {page} of {pages} · {page > 1 && <Link href={qs({ page: page - 1 })}>Previous</Link>}{page > 1 && page < pages && " · "}{page < pages && <Link href={qs({ page: page + 1 })}>Next</Link>}
-        </p>
-      )}
-    </Shell>
+    <main className="invoice-sheet">
+      <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
+        <PrintButton />
+        <Link className="btn ghost" href={`/quotations/${x.id}`}>Back</Link>
+      </div>
+      {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}
+      {shown === "EXPIRED" && <p className="invoice-mark">EXPIRED</p>}
+      {x.status === "REJECTED" && <p className="invoice-mark">REJECTED</p>}
+      <Letterhead t={tpl}>
+        <h2>Quotation</h2>
+        <div className="num">{x.number}</div>
+        <div>Status: {quoteStatusLabel(shown)}</div>
+      </Letterhead>
+      <section className="invoice-meta">
+        <div>
+          <b>Prepared for</b>
+          <div>{x.client.name}</div>
+          {x.client.address && <div style={{ whiteSpace: "pre-line" }}>{x.client.address}</div>}
+          {x.client.email && <div>{x.client.email}</div>}
+          {x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
+        </div>
+        <div style={{ textAlign: "right" }}>
+          <div>Issued: <span className="num">{fmtDate(x.issueDate)}</span></div>
+          <div>Valid until: <span className="num">{fmtDate(x.validUntil)}</span></div>
+        </div>
+      </section>
+      <table className="invoice-table">
+        <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax</th><th>Amount</th></tr></thead>
+        <tbody>
+          {x.lines.map((l, i) => (
+            <tr key={l.id}>
+              <td>{l.description}</td><td className="num">{milliToQty(l.quantityMilli)}</td><td className="num">{m(l.unitPriceMinor)}</td>
+              <td className="num">{l.taxBps ? `${bpsToPercent(l.taxBps)}%` : "—"}</td><td className="num">{m(t.lines[i].netMinor)}</td>
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr><td colSpan={4}>Subtotal</td><td className="num">{m(x.subtotalMinor)}</td></tr>
+          {x.discountMinor > 0 && <tr><td colSpan={4}>Discount ({bpsToPercent(x.discountBps)}%)</td><td className="num">−{m(x.discountMinor)}</td></tr>}
+          <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>
+          <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(x.totalMinor)}</b></td></tr>
+        </tfoot>
+      </table>
+      {x.terms && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Terms and conditions</b><br />{x.terms}</p>}
+      <DocFooter t={tpl} />
+    </main>
   );
 }

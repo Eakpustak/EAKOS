@@ -1,149 +1,276 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
-import { AlarmClock, Briefcase, CalendarX, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { redirect } from "next/navigation";
+import { Mail, Phone } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { LeadTable } from "@/lib/lead-ui";
+import { FollowUp, StageBadge } from "@/lib/lead-ui";
 import { Flash } from "@/lib/task-ui";
-import { EmptyState, PageHeader } from "@/lib/ui";
-import { LEAD_SOURCES, LEAD_STAGES, OPEN_STAGES, SALES_SLUG, STAGE_LABEL, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
-import { PAGE_SIZE, isFiltered, leadFilterWhere, parseLeadFilters } from "@/lib/lead-search";
-import { todayStr } from "@/lib/tasks";
+import { Field, PageHeader, Person } from "@/lib/ui";
+import { fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr } from "@/lib/tasks";
+import {
+  INTERACTION_LABEL, MANUAL_INTERACTIONS, MAX_REASON, MAX_SUMMARY, SALES_SLUG, STAGE_LABEL, allowedNextStages,
+  canAccessLead, canHandOverLead, canManageLead, isOpenStage, validEmail, validPhone,
+} from "@/lib/leads";
+import { HandoverStatusBadge } from "@/lib/handover-ui";
+import { visibleHandoverWhere } from "@/lib/handovers";
+import { changeStage, createFollowUpTask, logInteraction, reassignLead, setFollowUp } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-type SP = { scope?: string; stage?: string; fu?: string; q?: string; owner?: string; source?: string; from?: string; to?: string; page?: string; error?: string; ok?: string };
-
-export default async function Leads({ searchParams }: { searchParams: SP }) {
+export default async function LeadDetail({
+  params, searchParams,
+}: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!isSalesMember(user)) {
-    return (
-      <Shell>
-        <PageHeader title="Leads" />
-        <div className="table-wrap">
-          <EmptyState icon={Briefcase} title="Leads are for Sales & Marketing">You are not a member of that department, so there are no leads for you to see.</EmptyState>
-        </div>
-      </Shell>
-    );
-  }
-  const head = isSalesHead(user);
-  const f = parseLeadFilters(searchParams, head);
-  const { scope, stage, fu, q, page } = f;
-  const today = new Date(`${todayStr()}T00:00:00.000Z`);
-
-  const visible = visibleLeadWhere(user);
-  const open: Prisma.LeadWhereInput = { stage: { in: OPEN_STAGES } };
-  const overdue: Prisma.LeadWhereInput = { AND: [open, { nextFollowUpAt: { lt: today } }] };
-  const none: Prisma.LeadWhereInput = { AND: [open, { nextFollowUpAt: null }] };
-
-  const where: Prisma.LeadWhereInput = { AND: [visible, ...leadFilterWhere(f, user.id, today, process.env.APP_TZ || "Asia/Kolkata")] };
-  const scoped = scope === "mine" ? [visible, { ownerId: user.id }] : [visible];
-  const salesPeople = await db.user.findMany({
-    where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } },
-    orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
+  const lead = await db.lead.findUnique({
+    where: { id: params.id },
+    include: {
+      owner: { select: { displayName: true } },
+      createdBy: { select: { displayName: true } },
+      interactions: { orderBy: { occurredAt: "desc" }, take: 200, include: { actor: { select: { displayName: true } } } },
+    },
   });
+  // Same response for "missing" and "forbidden" so IDs cannot be probed.
+  if (!lead || !canAccessLead(user, lead)) redirect("/leads");
 
-  const [rows, total, nOpen, nOverdue, nNone] = await Promise.all([
-    db.lead.findMany({
-      where, include: { owner: { select: { displayName: true } } },
-      // Overdue follow-ups first, then the soonest; leads with no follow-up date come after.
-      orderBy: [{ nextFollowUpAt: { sort: "asc", nulls: "last" } }, { lastActivityAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+  await db.notification.updateMany({ where: { userId: user.id, leadId: lead.id, readAt: null }, data: { readAt: new Date() } });
+
+  const manage = canManageLead(user, lead);
+  const open = isOpenStage(lead.stage);
+  const nextStages = allowedNextStages(user, lead);
+  const handable = canHandOverLead(user, lead);
+  const [salesPeople, tasks, handovers] = await Promise.all([
+    manage && open
+      ? db.user.findMany({
+          where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } },
+          orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
+        })
+      : Promise.resolve([]),
+    // Only follow-up tasks this user may already see (task access rules still apply).
+    db.task.findMany({
+      where: { AND: [{ leadId: lead.id }, visibleTaskWhere(user)] },
+      orderBy: [{ dueAt: "asc" }], take: 20,
+      select: { id: true, title: true, status: true, dueAt: true, assignee: { select: { displayName: true } } },
     }),
-    db.lead.count({ where }),
-    db.lead.count({ where: { AND: [...scoped, open] } }),
-    db.lead.count({ where: { AND: [...scoped, overdue] } }),
-    db.lead.count({ where: { AND: [...scoped, none] } }),
+    // Delivery handovers from this lead that the viewer may already see (handover access rules still apply).
+    db.handover.findMany({
+      where: { AND: [{ leadId: lead.id }, visibleHandoverWhere(user)] },
+      orderBy: { createdAt: "desc" }, take: 20,
+      select: { id: true, title: true, status: true, receiver: { select: { displayName: true } }, toDepartment: { select: { name: true } } },
+    }),
   ]);
-
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const qs = (over: Partial<SP>) => {
-    const p = new URLSearchParams();
-    const m = { scope, stage, fu, q, owner: f.owner, source: f.source, from: f.from, to: f.to, page: "1", ...over };
-    for (const [k, v] of Object.entries(m)) if (v) p.set(k, String(v));
-    return `/leads?${p.toString()}`;
-  };
-  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(page * PAGE_SIZE, total);
-  const scopes = [["mine", "My leads"], ...(head ? [["all", "Everyone's leads"]] : [])] as const;
+  const today = todayStr();
 
   return (
     <Shell>
       <PageHeader
-        title="Leads"
-        description="Every lead has one owner and a planned next step. You see leads you own or created; the Sales head sees them all."
-        actions={canCreateLead(user) && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>}
-      />
+        title={lead.organizationName}
+        crumbs={[{ label: "Leads", href: "/leads" }, { label: lead.organizationName }]}
+        description={`Contact: ${lead.contactName}`}
+      >
+        <div className="meta-row">
+          <StageBadge stage={lead.stage} />
+          {open && <span className="badge plain"><FollowUp lead={lead} /></span>}
+        </div>
+      </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
 
-      <div className="stats" style={{ marginBottom: "1.5rem" }}>
-        <Link className="stat" href={qs({ stage: "open", fu: "" })}>
-          <span className="stat-top">Open leads<Briefcase className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{nOpen}</span>
-          <span className="stat-note">New through proposal</span>
-        </Link>
-        <Link className={`stat${nOverdue > 0 ? " bad" : ""}`} href={qs({ stage: "open", fu: "overdue" })}>
-          <span className="stat-top">Follow-up overdue<AlarmClock className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{nOverdue}</span>
-          <span className="stat-note">Planned date has passed</span>
-        </Link>
-        <Link className={`stat${nNone > 0 ? " warn" : ""}`} href={qs({ stage: "open", fu: "none" })}>
-          <span className="stat-top">No follow-up planned<CalendarX className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{nNone}</span>
-          <span className="stat-note">Open, with no next step</span>
-        </Link>
+      <div className="layout-2">
+        <div className="stack">
+          <section className="card" aria-labelledby="contact-h">
+            <div className="card-head"><h2 id="contact-h">Contact</h2></div>
+            <div className="card-body">
+              <dl className="props">
+                <div><dt>Person</dt><dd>{lead.contactName}</dd></div>
+                {lead.contactEmail && (
+                  <div><dt>Email</dt><dd>
+                    {validEmail(lead.contactEmail)
+                      ? <a href={`mailto:${lead.contactEmail}`}><Mail className="ic" aria-hidden="true" /> {lead.contactEmail}</a>
+                      : lead.contactEmail}
+                  </dd></div>
+                )}
+                {lead.contactPhone && (
+                  <div><dt>Phone</dt><dd>
+                    {validPhone(lead.contactPhone)
+                      ? <a href={`tel:${lead.contactPhone.replace(/[^\d+]/g, "")}`}><Phone className="ic" aria-hidden="true" /> {lead.contactPhone}</a>
+                      : lead.contactPhone}
+                  </dd></div>
+                )}
+                <div><dt>Source</dt><dd>{lead.source}</dd></div>
+                {lead.lostReason && <div><dt>Reason lost</dt><dd>{lead.lostReason}</dd></div>}
+              </dl>
+            </div>
+          </section>
+
+          {(handovers.length > 0 || handable) && (
+            <section className="card" aria-labelledby="ho-h">
+              <div className="card-head"><h2 id="ho-h">Delivery handover</h2></div>
+              <div className="card-body">
+                {handovers.length > 0 && (
+                  <ul className="list" style={{ margin: "-.5rem -1rem 0" }}>
+                    {handovers.map((h) => (
+                      <li key={h.id}>
+                        <div className="grow">
+                          <Link href={`/handovers/${h.id}`}>{h.title}</Link>
+                          <span className="sub-line muted">{h.receiver.displayName} · {h.toDepartment.name}</span>
+                        </div>
+                        <HandoverStatusBadge status={h.status} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {handable && (
+                  <p style={{ marginTop: handovers.length ? "1rem" : 0 }}>
+                    <Link className="btn" href={`/handovers/new?leadId=${lead.id}`}>Hand over for delivery</Link>
+                  </p>
+                )}
+              </div>
+            </section>
+          )}
+
+          {tasks.length > 0 && (
+            <section className="card" aria-labelledby="tasks-h">
+              <div className="card-head"><h2 id="tasks-h">Follow-up tasks</h2></div>
+              <div className="card-body">
+                <ul className="list" style={{ margin: "-.5rem -1rem" }}>
+                  {tasks.map((t) => (
+                    <li key={t.id}>
+                      <div className="grow">
+                        <Link href={`/tasks/${t.id}`}>{t.title}</Link>
+                        <span className="sub-line muted">
+                          {t.assignee.displayName} · {STATUS_LABEL[t.status] ?? t.status} · due {fmtDate(t.dueAt)}
+                          {t.dueAt && dueStr(t.dueAt) < today && (t.status === "TODO" || t.status === "IN_PROGRESS" || t.status === "BLOCKED") ? " · overdue" : ""}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </section>
+          )}
+
+          <section className="card" aria-labelledby="tl-h">
+            <div className="card-head"><h2 id="tl-h">Timeline</h2></div>
+            <div className="card-body">
+              <ol className="timeline">
+                {lead.interactions.map((i) => (
+                  <li key={i.id}>
+                    <span className="kind">{INTERACTION_LABEL[i.type] ?? i.type}</span>
+                    <b>{i.actor.displayName}</b>
+                    <p className="reason">{i.summary}</p>
+                    <time dateTime={i.occurredAt.toISOString()}>{fmtDateTime(i.occurredAt)}</time>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          </section>
+        </div>
+
+        <aside className="stack" aria-label="Lead details and actions">
+          {manage && (
+            <section className="card" aria-labelledby="log-h">
+              <div className="card-head"><h2 id="log-h">Log an interaction</h2></div>
+              <div className="card-body">
+                <form action={logInteraction} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="i-type" label="What happened" required>
+                    <select id="i-type" name="type" defaultValue="CALL" required>
+                      {MANUAL_INTERACTIONS.map((t) => <option key={t} value={t}>{INTERACTION_LABEL[t]}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="i-date" label="Date"><input id="i-date" name="date" type="date" defaultValue={today} max={today} /></Field>
+                  <Field id="i-summary" label="Summary" required hint="What was discussed and what was agreed.">
+                    <textarea id="i-summary" name="summary" rows={4} maxLength={MAX_SUMMARY} required />
+                  </Field>
+                  <SubmitButton >Log it</SubmitButton>
+                </form>
+              </div>
+            </section>
+          )}
+
+          {manage && nextStages.length > 0 && (
+            <section className="card" aria-labelledby="stage-h">
+              <div className="card-head"><h2 id="stage-h">Move stage</h2></div>
+              <div className="card-body">
+                <form action={changeStage} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="s-stage" label="New stage" required>
+                    <select id="s-stage" name="stage" required defaultValue={nextStages[0]}>
+                      {nextStages.map((s) => <option key={s} value={s}>{lead.stage === "LOST" ? "Reopen as " : ""}{STAGE_LABEL[s]}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="s-reason" label="Reason" hint="Required when marking a lead lost.">
+                    <textarea id="s-reason" name="reason" rows={2} maxLength={MAX_REASON} />
+                  </Field>
+                  <SubmitButton  className="quiet">Change stage</SubmitButton>
+                </form>
+              </div>
+            </section>
+          )}
+
+          {manage && open && (
+            <section className="card" aria-labelledby="fu-h">
+              <div className="card-head"><h2 id="fu-h">Follow-up</h2></div>
+              <div className="card-body">
+                <form action={setFollowUp} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="f-date" label="Next follow-up date" hint="Leave empty to clear it.">
+                    <input id="f-date" name="nextFollowUpAt" type="date" min={today} defaultValue={lead.nextFollowUpAt ? dueStr(lead.nextFollowUpAt) : ""} />
+                  </Field>
+                  <SubmitButton  className="quiet">Save date</SubmitButton>
+                </form>
+                <form action={createFollowUpTask} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <input type="hidden" name="clientToken" value={randomUUID()} />
+                  <h3>Assign a follow-up task</h3>
+                  <Field id="t-title" label="Task" required>
+                    <input id="t-title" name="title" maxLength={200} required defaultValue={`Follow up with ${lead.organizationName}`} />
+                  </Field>
+                  <Field id="t-assignee" label="Who will do it" required>
+                    <select id="t-assignee" name="assigneeId" defaultValue={lead.ownerId} required>
+                      {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="t-due" label="Due" required><input id="t-due" name="dueAt" type="date" min={today} required /></Field>
+                  <SubmitButton >Create task</SubmitButton>
+                </form>
+              </div>
+            </section>
+          )}
+
+          {manage && open && (
+            <section className="card" aria-labelledby="own-h">
+              <div className="card-head"><h2 id="own-h">Owner</h2></div>
+              <div className="card-body">
+                <form action={reassignLead} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="o-owner" label="Reassign to" hint="The new owner is notified and the change is recorded in the timeline.">
+                    <select id="o-owner" name="ownerId" defaultValue={lead.ownerId}>
+                      {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <SubmitButton  className="quiet">Reassign</SubmitButton>
+                </form>
+              </div>
+            </section>
+          )}
+
+          <section className="card">
+            <div className="card-head"><h2>Details</h2></div>
+            <div className="card-body">
+              <dl className="props">
+                <div><dt>Owner</dt><dd><Person name={lead.owner.displayName} /></dd></div>
+                <div><dt>Created by</dt><dd>{lead.createdBy.displayName}</dd></div>
+                <div><dt>Created</dt><dd className="num">{fmtDateTime(lead.createdAt)}</dd></div>
+                <div><dt>Last activity</dt><dd className="num">{fmtDateTime(lead.lastActivityAt)}</dd></div>
+                {lead.closedAt && <div><dt>Closed</dt><dd className="num">{fmtDateTime(lead.closedAt)}</dd></div>}
+              </dl>
+            </div>
+          </section>
+        </aside>
       </div>
-
-      <div style={{ marginBottom: "1rem", display: "flex", gap: ".75rem", flexWrap: "wrap", alignItems: "center" }}>
-        {scopes.length > 1 && (
-          <div className="segmented" role="navigation" aria-label="Scope">
-            {scopes.map(([v, label]) => <Link key={v} href={qs({ scope: v })} aria-current={scope === v ? "true" : undefined}>{label}</Link>)}
-          </div>
-        )}
-        <div className="segmented" role="navigation" aria-label="Stage">
-          {[["open", "Open"], ...LEAD_STAGES.filter((s) => s === "WON" || s === "LOST").map((s) => [s, STAGE_LABEL[s]]), ["all", "All"]].map(([v, label]) => (
-            <Link key={v} href={qs({ stage: v })} aria-current={stage === v ? "true" : undefined}>{label}</Link>
-          ))}
-        </div>
-      </div>
-
-      <form action="/leads" method="get" role="search" className="panel filters" aria-label="Search and filter leads">
-        <input type="hidden" name="scope" value={scope} />
-        <input type="hidden" name="stage" value={stage} />
-        {fu && <input type="hidden" name="fu" value={fu} />}
-        <div className="field" style={{ maxWidth: "22rem", flex: "2 1 14rem" }}>
-          <label htmlFor="q">Search</label>
-          <input id="q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Company, contact, email or phone" />
-        </div>
-        <div className="field"><label htmlFor="owner">Assigned to</label>
-          <select id="owner" name="owner" defaultValue={f.owner}>
-            <option value="">Anyone</option>
-            {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === user.id ? " (you)" : ""}</option>)}
-          </select></div>
-        <div className="field"><label htmlFor="source">Source</label>
-          <select id="source" name="source" defaultValue={f.source}>
-            <option value="">Any source</option>
-            {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select></div>
-        <div className="field"><label htmlFor="from">Created from</label><input id="from" name="from" type="date" defaultValue={f.from} /></div>
-        <div className="field"><label htmlFor="to">Created to</label><input id="to" name="to" type="date" defaultValue={f.to} /></div>
-        <div className="btn-row">
-          <SubmitButton className="quiet"><Search className="ic" aria-hidden="true" />Search</SubmitButton>
-          {isFiltered(f) && <Link className="btn ghost" href={`/leads?scope=${scope}`}>Clear</Link>}
-        </div>
-      </form>
-
-      <LeadTable rows={rows} empty={isFiltered(f) ? "No leads match these filters." : scope === "mine" ? "You don't own any open leads. Create one to get started." : "No open leads."} />
-
-      {total > 0 && (
-        <nav aria-label="Pagination" style={{ display: "flex", alignItems: "center", gap: ".75rem", marginTop: "1rem" }}>
-          <span className="muted">Showing {from}–{to} of {total}</span>
-          {page > 1 && <Link className="btn quiet" href={qs({ page: String(page - 1) })}><ChevronLeft className="ic" aria-hidden="true" />Previous</Link>}
-          {page < pages && <Link className="btn quiet" href={qs({ page: String(page + 1) })}>Next<ChevronRight className="ic" aria-hidden="true" /></Link>}
-        </nav>
-      )}
     </Shell>
   );
 }
