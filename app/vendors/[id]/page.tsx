@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
@@ -7,7 +8,7 @@ import { ConfirmSubmit } from "@/lib/confirm";
 import { Flash } from "@/lib/task-ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { PageHeader, Person } from "@/lib/ui";
-import { canManageVendors, canViewVendors, vendorStatusLabel } from "@/lib/vendors";
+import { vendorStatusLabel } from "@/lib/vendors";
 import { setVendorStatus, updateVendor } from "../actions";
 import { VendorFields } from "../vendor-form";
 import { SubmitButton } from "@/lib/submit-button";
@@ -16,10 +17,10 @@ export const dynamic = "force-dynamic";
 
 export default async function VendorDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
-  if (!canViewVendors(user)) redirect("/");
+  if (!can(user, "operations.vendors.read")) redirect("/");
   const v = await db.vendor.findUnique({ where: { id: params.id }, include: { createdBy: { select: { displayName: true } } } });
   if (!v) redirect("/vendors");
-  const manage = canManageVendors(user);
+  const manage = can(user, "operations.vendors.manage");
   // After a failed save the submitted values come back in the query string; otherwise show what is stored.
   const shown = searchParams.name !== undefined ? { name: searchParams.name, category: searchParams.category, contactName: searchParams.contactName, email: searchParams.email, phone: searchParams.phone, notes: searchParams.notes } : v;
   return (

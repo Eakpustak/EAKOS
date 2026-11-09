@@ -1,10 +1,11 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
-import { canViewQuotes, displayQuoteStatus, quoteStatusLabel } from "@/lib/quotations";
+import { displayQuoteStatus, quoteStatusLabel } from "@/lib/quotations";
 import { PrintButton } from "@/lib/print-button";
 import { loadTemplate } from "@/lib/doc-template-store";
 import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
@@ -12,10 +13,10 @@ import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotation" };
 
-/** Print view: a clean A4 page. "Save as PDF" in the browser's print dialog produces the PDF; no PDF library is involved (same as invoices). */
+/** Print view: a clean A4 page for the browser's print dialog. The downloadable PDF is built on the server (`/api/quotations/[id]/pdf`) and mirrors this page. */
 export default async function PrintQuotation({ params }: { params: { id: string } }) {
   const user = await requireUser();
-  if (!canViewQuotes(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.quotation.findUnique({
     where: { id: params.id },
     include: { client: { select: { name: true, email: true, phone: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
@@ -30,6 +31,7 @@ export default async function PrintQuotation({ params }: { params: { id: string 
     <main className="invoice-sheet">
       <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
         <PrintButton />
+        <a className="btn ghost" href={`/api/quotations/${x.id}/pdf`}>Download PDF</a>
         <Link className="btn ghost" href={`/quotations/${x.id}`}>Back</Link>
       </div>
       {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}

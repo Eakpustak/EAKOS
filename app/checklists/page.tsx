@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { ClipboardCheck, Plus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -7,7 +8,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader, Person } from "@/lib/ui";
 import { Progress } from "@/lib/project-ui";
-import { caseProgress, canManageCases, caseDateLabel, caseStatusLabel, caseTypeLabel, itemOverdue, visibleCaseWhere } from "@/lib/checklists";
+import { caseProgress, caseDateLabel, caseStatusLabel, caseTypeLabel, itemOverdue, visibleCaseWhere } from "@/lib/checklists";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
@@ -17,7 +18,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Checklists({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const manage = canManageCases(user);
+  const manage = can(user, "hr.checklists.manage");
   const view = param(searchParams.view) === "closed" ? "closed" : "open";
   const page = pageParam(searchParams.page);
   const today = todayStr();

@@ -1,6 +1,7 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Pencil, Printer } from "lucide-react";
+import { Download, Pencil, Printer } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ import { Field, PageHeader } from "@/lib/ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { QuoteStatusBadge } from "@/lib/quotation-ui";
 import { SubmitButton } from "@/lib/submit-button";
-import { addDaysISO, availableQuoteActions, canEditQuotation, canViewQuotes, DEFAULT_DUE_DAYS } from "@/lib/quotations";
+import { addDaysISO, availableQuoteActions, canEditQuotation, DEFAULT_DUE_DAYS } from "@/lib/quotations";
 import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
 import { actOnQuotation, convertQuotation } from "../actions";
 
@@ -20,7 +21,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function QuotationDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewQuotes(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.quotation.findUnique({
     where: { id: params.id },
     include: {
@@ -39,7 +40,9 @@ export default async function QuotationDetail({ params, searchParams }: { params
       <PageHeader title={x.number} crumbs={[{ label: "Quotations", href: "/quotations" }, { label: x.number }]}
         actions={<span className="btn-row">
           {canEditQuotation(user, x) && <Link className="btn ghost" href={`/quotations/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}
-          <Link className="btn ghost" href={`/quotations/${x.id}/print`}><Printer className="ic" aria-hidden="true" />Print / PDF</Link>
+          {/* Plain anchors: a PDF download must not be prefetched by the router. */}
+          <a className="btn" href={`/api/quotations/${x.id}/pdf`}><Download className="ic" aria-hidden="true" />Download PDF</a>
+          <Link className="btn ghost" href={`/quotations/${x.id}/print`}><Printer className="ic" aria-hidden="true" />Print view</Link>
         </span>} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
       <div className="layout-2">
@@ -82,7 +85,7 @@ export default async function QuotationDetail({ params, searchParams }: { params
               <h2>Actions</h2>
               {actions.includes("send") && (
                 <form action={actOnQuotation} className="stack"><input type="hidden" name="quotationId" value={x.id} /><input type="hidden" name="action" value="send" />
-                  <p className="muted">Sending locks the quotation. Nothing is emailed: print it or save as PDF and send it yourself.</p>
+                  <p className="muted">Sending locks the quotation. Nothing is emailed: download the PDF and send it yourself.</p>
                   <div className="btn-row"><SubmitButton>Mark as sent</SubmitButton></div></form>
               )}
               {actions.includes("accept") && (

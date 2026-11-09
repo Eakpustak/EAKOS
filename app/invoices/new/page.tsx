@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -5,7 +6,7 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CURRENCIES } from "@/lib/expenses";
-import { MAX_REFERENCE, canManageRecords } from "@/lib/finance-records";
+import { MAX_REFERENCE } from "@/lib/finance-records";
 import { Flash } from "@/lib/task-ui";
 import { todayStr } from "@/lib/tasks";
 import { Field, PageHeader } from "@/lib/ui";
@@ -18,7 +19,7 @@ type P = { error?: string; kind?: string; vendorId?: string; reference?: string;
 
 export default async function NewRecord({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!canManageRecords(user)) redirect("/");
+  if (!can(user, "finance.records.manage")) redirect("/");
   const v = searchParams;
   const vendors = await db.vendor.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });
   return (

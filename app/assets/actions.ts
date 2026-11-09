@@ -1,10 +1,11 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageAssets, validateAsset } from "@/lib/assets";
+import { validateAsset } from "@/lib/assets";
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { changedFields } from "@/lib/vendors";
 
@@ -18,7 +19,7 @@ const isUnique = (e: unknown, field: string) => e instanceof Prisma.PrismaClient
 
 async function requireManager() {
   const user = await requireUser();
-  if (!canManageAssets(user)) {
+  if (!can(user, "tech.assets.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "asset.write", resourceType: "tech-asset", outcome: "denied" } });
     redirect("/");
   }

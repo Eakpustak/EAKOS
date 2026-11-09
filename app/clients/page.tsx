@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { Users } from "lucide-react";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
-import { canManageSales, canViewSales } from "@/lib/sales-invoices";
+
 import { MAX_CLIENT_NAME } from "@/lib/clients";
 import { SubmitButton } from "@/lib/submit-button";
 import { createClient, setClientStatus } from "../sales-invoices/actions";
@@ -17,8 +18,8 @@ type P = { error?: string; ok?: string; name?: string; email?: string; phone?: s
 
 export default async function Clients({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!canViewSales(user)) redirect("/");
-  const manage = canManageSales(user);
+  if (!can(user, "finance.records.read")) redirect("/");
+  const manage = can(user, "finance.records.manage");
   const rows = await db.client.findMany({ orderBy: { name: "asc" }, take: 300, select: { id: true, name: true, email: true, phone: true, status: true, _count: { select: { invoices: true } } } });
   const v = searchParams;
   return (

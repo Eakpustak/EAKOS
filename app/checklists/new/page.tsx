@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
-import { CASE_TYPES, TEMPLATES, canManageCases, caseDateLabel, caseTypeLabel } from "@/lib/checklists";
+import { CASE_TYPES, TEMPLATES, caseDateLabel, caseTypeLabel } from "@/lib/checklists";
 import { createCase } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -16,7 +17,7 @@ type P = { error?: string; subjectId?: string; type?: string; effectiveDate?: st
 
 export default async function NewChecklist({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!canManageCases(user)) redirect("/");
+  if (!can(user, "hr.checklists.manage")) redirect("/");
   const people = await db.user.findMany({ where: { status: "ACTIVE", id: { not: user.id } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, email: true } });
   const v = searchParams;
   return (

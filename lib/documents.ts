@@ -1,3 +1,4 @@
+import { DEPT, isHeadOf } from "./dept-rules";
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 
@@ -32,10 +33,10 @@ export const MAX_DOC_NOTE = 300;
 export const MAX_NAME = 120;
 
 export type DocViewer = { id: string; memberships: { departmentId: string; type: string; department?: { slug: string } | null }[] };
-export const HR_SLUG = "human-resources";
+export const HR_SLUG = DEPT.HR;
 
 export function isDocHrHead(u: DocViewer): boolean {
-  return u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === HR_SLUG);
+  return isHeadOf(u, HR_SLUG);
 }
 
 // ---- Visibility (V2 3.3) ------------------------------------------------------------------------------------

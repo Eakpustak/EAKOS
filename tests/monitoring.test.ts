@@ -118,9 +118,9 @@ test("source guards: secret checked before the body is read, route exempt from s
   assert.ok(r.indexOf("tokenMatches(") > -1 && r.indexOf("tokenMatches(") < r.indexOf("req.text()"), "secret before body");
   assert.ok(r.includes("KUMA_WEBHOOK_SECRET") && r.includes("404"), "disabled without a secret");
   assert.match(read("middleware.ts"), /api\/monitoring\/kuma/);
-  for (const f of ["app/monitoring/page.tsx", "app/monitoring/[id]/page.tsx"]) assert.ok(read(f).includes("canViewMonitoring(user)"), f);
+  for (const f of ["app/monitoring/page.tsx", "app/monitoring/[id]/page.tsx"]) assert.ok(read(f).includes("can(user, \"tech.monitoring.read\")"), f);
   const a = read("app/monitoring/actions.ts");
-  assert.ok(a.includes("canManageMonitoring(user)") && a.includes('"monitor.write"') && a.includes('"denied"'));
+  assert.ok(a.includes("can(user, \"tech.monitoring.manage\")") && a.includes('"monitor.write"') && a.includes('"denied"'));
   assert.ok(!/metadata:[^}]*(url|message)/.test(a), "audit lists field names only");
 });
 

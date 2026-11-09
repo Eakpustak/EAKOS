@@ -1,3 +1,4 @@
+import { DEPT, isHeadOf } from "./dept-rules";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -23,8 +24,8 @@ export const MAX_DAYS = 60;
 /** How far back a request may start (e.g. a sick day reported afterwards). */
 export const MAX_BACKDATE_DAYS = 14;
 
-export const MANAGEMENT_SLUG = "management";
-export const HR_SLUG = "human-resources";
+export const MANAGEMENT_SLUG = DEPT.MANAGEMENT;
+export const HR_SLUG = DEPT.HR;
 
 export const LEAVE_STATUS_LABEL: Record<string, string> = {
   PENDING: "Awaiting decision", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled",
@@ -87,7 +88,7 @@ export type LeaveViewer = { id: string; memberships: { departmentId: string; typ
 export type LeaveLike = { requesterId: string; approverDepartmentId: string; status: string; startDate?: Date };
 
 export function isHrHead(u: LeaveViewer): boolean {
-  return u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === HR_SLUG);
+  return isHeadOf(u, HR_SLUG);
 }
 function isApprover(u: LeaveViewer, l: LeaveLike): boolean {
   return l.requesterId !== u.id && u.memberships.some((m) => m.type === "HEAD" && m.departmentId === l.approverDepartmentId);

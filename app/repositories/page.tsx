@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { GitBranch } from "lucide-react";
@@ -7,7 +8,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Alert, EmptyState, Field, PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
-import { canManageRepos, canViewRepos } from "@/lib/github";
+
 import { visibleProjectWhere } from "@/lib/projects";
 import { SubmitButton } from "@/lib/submit-button";
 import { param } from "@/lib/list-ui";
@@ -19,8 +20,8 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Repositories({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewRepos(user)) redirect("/");
-  const manage = canManageRepos(user);
+  if (!can(user, "tech.repos.read")) redirect("/");
+  const manage = can(user, "tech.repos.manage");
   const configured = !!process.env.GITHUB_WEBHOOK_SECRET;
   const repos = await db.githubRepo.findMany({
     orderBy: { fullName: "asc" }, take: 300,

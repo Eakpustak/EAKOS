@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity } from "lucide-react";
@@ -8,7 +9,7 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { MonitorStatusBadge, pingLabel } from "@/lib/monitoring-ui";
-import { canViewMonitoring } from "@/lib/monitoring";
+
 import { param } from "@/lib/list-ui";
 import { visibleProjectWhere } from "@/lib/projects";
 
@@ -18,7 +19,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Monitoring({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewMonitoring(user)) redirect("/");
+  if (!can(user, "tech.monitoring.read")) redirect("/");
   const monitors = await db.monitor.findMany({
     orderBy: [{ name: "asc" }], take: 500,
     select: { id: true, name: true, url: true, status: true, lastStatusChangeAt: true, lastEventAt: true, lastPingMs: true, projectId: true, asset: { select: { name: true } } },

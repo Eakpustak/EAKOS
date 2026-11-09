@@ -1,19 +1,19 @@
+import { can } from "./permissions";
 import { Building2 } from "lucide-react";
 import { requireUser } from "./auth";
 import { DONE_STATUSES } from "./incidents";
 import { db } from "./db";
 import SignOutButton from "./signout";
 import { NavItem, ShellFrame } from "./shell-client";
-import { isSalesMember } from "./leads";
-import { isHrHead } from "./leave";
-import { canViewPipelineSummary } from "./pipeline";
-import { canManageCases } from "./checklists";
-import { documentReadWhere, isDocHrHead } from "./documents";
-import { canViewVendors } from "./vendors";
-import { canManageRecords, canViewRecords } from "./finance-records";
-import { attentionCount, canViewRenewals } from "./renewals";
+
+
+
+import { documentReadWhere } from "./documents";
+
+
+import { attentionCount } from "./renewals";
 import { todayStr } from "./tasks";
-import { canViewAssets, isTechHead } from "./assets";
+
 import { Avatar, DepartmentTags } from "./ui";
 import { sortForDisplay } from "./memberships";
 
@@ -24,10 +24,10 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const openCaseItems = await db.caseItem.count({ where: { ownerId: user.id, status: "OPEN", case: { status: "OPEN", subjectId: { not: user.id } } } });
   const assignedService = await db.serviceRequest.count({ where: { assigneeId: user.id, requesterId: { not: user.id }, status: { in: ["OPEN", "IN_PROGRESS"] } } });
   // No scheduler yet: the sidebar count is computed here, only for people who may read renewals.
-  const renewalRows = canViewRenewals(user) ? await db.renewal.findMany({ where: { status: "ACTIVE" }, select: { status: true, renewalDate: true, reminderDays: true }, take: 500 }) : [];
+  const renewalRows = can(user, "operations.renewals.read") ? await db.renewal.findMany({ where: { status: "ACTIVE" }, select: { status: true, renewalDate: true, reminderDays: true }, take: 500 }) : [];
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
   // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
-  const openIncidents = canViewAssets(user) ? await db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(isTechHead(user) ? [{ assigneeId: null }] : [])] } }) : 0;
+  const openIncidents = can(user, "tech.assets.read") ? await db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(can(user, "tech.team.head") ? [{ assigneeId: null }] : [])] } }) : 0;
   const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
@@ -40,13 +40,14 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       label: null,
       items: [
         <NavItem key="home" href="/" label="My work" icon="work" />,
+        <NavItem key="search" href="/search" label="Search" icon="search" />,
         <NavItem key="tasks" href="/tasks" label="Tasks" icon="tasks" />,
         <NavItem key="handovers" href="/handovers" label="Handovers" icon="handovers" count={awaitingHandovers} countLabel="awaiting your response" />,
         <NavItem key="projects" href="/projects" label="Projects" icon="projects" />,
         <NavItem key="apps" href="/apps" label="Applications" icon="apps" />,
-        (canManageCases(user) || openCaseItems > 0) && <NavItem key="checklists" href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />,
-        isSalesMember(user) && <NavItem key="leads" href="/leads" label="Leads" icon="leads" />,
-        canViewPipelineSummary(user) && <NavItem key="pipeline" href="/pipeline" label="Pipeline summary" icon="pipeline" />,
+        (can(user, "hr.checklists.manage") || openCaseItems > 0) && <NavItem key="checklists" href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />,
+        can(user, "sales.leads.read") && <NavItem key="leads" href="/leads" label="Leads" icon="leads" />,
+        can(user, "sales.pipeline.read") && <NavItem key="pipeline" href="/pipeline" label="Pipeline summary" icon="pipeline" />,
       ],
     },
     {
@@ -55,8 +56,8 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="leave" href="/leave" label="Leave" icon="leave" />,
         <NavItem key="holidays" href="/holidays" label="Holidays" icon="holidays" />,
         <NavItem key="directory" href="/directory" label="Directory" icon="people" />,
-        isHrHead(user) && <NavItem key="hr" href="/hr" label="HR overview" icon="hr" />,
-        (isDocHrHead(user) || ownDocs > 0) && <NavItem key="docs" href="/documents" label={isDocHrHead(user) ? "Employee documents" : "Documents"} icon="documents" />,
+        can(user, "hr.leave.read_all") && <NavItem key="hr" href="/hr" label="HR overview" icon="hr" />,
+        (can(user, "hr.documents.read_all") || ownDocs > 0) && <NavItem key="docs" href="/documents" label={can(user, "hr.documents.read_all") ? "Employee documents" : "Documents"} icon="documents" />,
       ],
     },
     {
@@ -65,18 +66,18 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="expenses" href="/expenses" label="Expenses" icon="expenses" />,
         <NavItem key="purchases" href="/purchases" label="Purchases" icon="purchases" />,
         <NavItem key="service" href="/service-requests" label="Service requests" icon="service" count={assignedService} countLabel="assigned to you" />,
-        canViewVendors(user) && <NavItem key="vendors" href="/vendors" label="Vendors" icon="vendors" />,
-        canViewRecords(user) && <NavItem key="invoices" href="/invoices" label="Invoices & quotes" icon="invoices" />,
-        canViewRecords(user) && <NavItem key="quotations" href="/quotations" label="Sales quotations" icon="invoices" />,
-        canViewRecords(user) && <NavItem key="sales-invoices" href="/sales-invoices" label="Sales invoices" icon="invoices" />,
-        canViewRecords(user) && <NavItem key="clients" href="/clients" label="Clients" icon="people" />,
-        canManageRecords(user) && <NavItem key="doc-templates" href="/document-templates" label="Document templates" icon="invoices" />,
-        canViewRenewals(user) && <NavItem key="renewals" href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />,
+        can(user, "operations.vendors.read") && <NavItem key="vendors" href="/vendors" label="Vendors" icon="vendors" />,
+        can(user, "finance.records.read") && <NavItem key="invoices" href="/invoices" label="Invoices & quotes" icon="invoices" />,
+        can(user, "finance.records.read") && <NavItem key="quotations" href="/quotations" label="Sales quotations" icon="invoices" />,
+        can(user, "finance.records.read") && <NavItem key="sales-invoices" href="/sales-invoices" label="Sales invoices" icon="invoices" />,
+        can(user, "finance.records.read") && <NavItem key="clients" href="/clients" label="Clients" icon="people" />,
+        can(user, "finance.records.manage") && <NavItem key="doc-templates" href="/document-templates" label="Document templates" icon="invoices" />,
+        can(user, "operations.renewals.read") && <NavItem key="renewals" href="/renewals" label="Renewals" icon="renewals" count={renewalsAttention} countLabel="due soon or overdue" />,
       ],
     },
     {
       label: "Technology",
-      items: canViewAssets(user) ? [
+      items: can(user, "tech.assets.read") ? [
         <NavItem key="assets" href="/assets" label="Technical assets" icon="assets" />,
         <NavItem key="incidents" href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />,
         <NavItem key="monitoring" href="/monitoring" label="Monitoring" icon="monitoring" />,
@@ -100,6 +101,9 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="roles" href="/admin/project-roles" label="Project roles" icon="projects" />,
         <NavItem key="admin-apps" href="/admin/apps" label="Applications" icon="apps" />,
         <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
+        <NavItem key="access" href="/admin/access" label="Access" icon="access" />,
+        <NavItem key="audit" href="/admin/audit" label="Audit log" icon="audit" />,
+        <NavItem key="backups" href="/admin/backups" label="Backups" icon="backups" />,
       ] : [],
     },
   ];

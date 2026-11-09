@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -7,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
-import { RECORD_KINDS, canManageRecords, canViewRecords, kindLabel } from "@/lib/finance-records";
+import { RECORD_KINDS, kindLabel } from "@/lib/finance-records";
 import { RecordTable } from "@/lib/finance-record-ui";
 import { outstandingLabel } from "@/lib/dashboard";
 import { parseDueDate, todayStr } from "@/lib/tasks";
@@ -20,7 +21,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Invoices({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewRecords(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const views: [string, string][] = [["open", "Open"], ["overdue", "Overdue"], ["settled", "Settled"], ["all", "All"]];
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
   const kind = (RECORD_KINDS as readonly string[]).includes(param(searchParams.kind)) ? param(searchParams.kind) : "";
@@ -43,7 +44,7 @@ export default async function Invoices({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Invoices & quotations" description="Documents received from vendors. This is a register: no money moves here, and amounts in different currencies are never added together."
-        actions={canManageRecords(user) && <Link className="btn" href="/invoices/new"><Plus className="ic" aria-hidden="true" />Record document</Link>} />
+        actions={can(user, "finance.records.manage") && <Link className="btn" href="/invoices/new"><Plus className="ic" aria-hidden="true" />Record document</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <div className="stats">
         <div className="stat"><span className="stat-top">Outstanding invoices</span><span className="stat-num">{outstandingLabel(outstanding.map((g) => ({ currency: g.currency, minor: g._sum.amountMinor ?? 0, count: g._count._all })))}</span></div>

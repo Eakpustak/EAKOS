@@ -1,14 +1,12 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { todayStr } from "@/lib/tasks";
-import {
-  CASE_NOTIFY, MAX_ITEMS, OPERATIONS_SLUG, TECHNOLOGY_SLUG, buildItems, canManageCases, canOwnItem, canViewCase,
-  caseTypeLabel, decideCase, decideItem, isCaseType, openKeyFor, validateCaseInput, validateItemInput,
-} from "@/lib/checklists";
+import { CASE_NOTIFY, MAX_ITEMS, OPERATIONS_SLUG, TECHNOLOGY_SLUG, buildItems, canOwnItem, canViewCase, caseTypeLabel, decideCase, decideItem, isCaseType, openKeyFor, validateCaseInput, validateItemInput } from "@/lib/checklists";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -20,7 +18,7 @@ const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 /** Open a checklist for one person. HR head only. Owners are decided here from stored heads, never from the form. */
 export async function createCase(formData: FormData) {
   const user = await requireUser();
-  if (!canManageCases(user)) redirect("/");
+  if (!can(user, "hr.checklists.manage")) redirect("/");
   const raw = { subjectId: g(formData, "subjectId"), type: g(formData, "type"), effectiveDate: g(formData, "effectiveDate"), clientToken: g(formData, "clientToken") };
   const keep = { ...raw };
   const fail = (m: string): never => back("/checklists/new", "error", m, keep);
@@ -135,7 +133,7 @@ export async function markItem(formData: FormData) {
 /** Move an item to a different owner. HR head only; the owner must be an active person other than the subject. */
 export async function reassignItem(formData: FormData) {
   const user = await requireUser();
-  if (!canManageCases(user)) redirect("/checklists");
+  if (!can(user, "hr.checklists.manage")) redirect("/checklists");
   const item = await loadItem(user, g(formData, "itemId"));
   const path = `/checklists/${item.caseId}`;
   const ownerId = g(formData, "ownerId");
@@ -164,7 +162,7 @@ export async function reassignItem(formData: FormData) {
 /** Add a custom item to an open checklist. HR head only. */
 export async function addItem(formData: FormData) {
   const user = await requireUser();
-  if (!canManageCases(user)) redirect("/checklists");
+  if (!can(user, "hr.checklists.manage")) redirect("/checklists");
   const caseId = g(formData, "caseId");
   const path = `/checklists/${caseId}`;
   const c = await db.peopleCase.findUnique({ where: { id: caseId }, select: { id: true, status: true, subjectId: true, _count: { select: { items: true } } } });
@@ -197,7 +195,7 @@ export async function addItem(formData: FormData) {
 /** Complete (every item done) or cancel (reason required) a checklist. HR head only. Never automatic. */
 export async function closeCase(formData: FormData) {
   const user = await requireUser();
-  if (!canManageCases(user)) redirect("/checklists");
+  if (!can(user, "hr.checklists.manage")) redirect("/checklists");
   const caseId = g(formData, "caseId");
   const path = `/checklists/${caseId}`;
   const c = await db.peopleCase.findUnique({ where: { id: caseId }, select: { id: true, status: true } });

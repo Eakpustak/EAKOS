@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { Users } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -5,7 +6,7 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Avatar, DepartmentTags, EmptyState, Field, PageHeader } from "@/lib/ui";
-import { canSeeInactive } from "@/lib/employees";
+
 import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -15,7 +16,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Directory({ searchParams }: { searchParams: SP }) {
   const viewer = await requireUser();
-  const seeInactive = canSeeInactive(viewer);
+  const seeInactive = can(viewer, "people.inactive.read");
   const q = param(searchParams.q, 60);
   const dept = param(searchParams.dept, 40);
   const showInactive = seeInactive && param(searchParams.inactive) === "1";

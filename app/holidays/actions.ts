@@ -1,10 +1,11 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageHolidays, validateHolidayInput, type HolidayKind } from "@/lib/holidays";
+import { validateHolidayInput, type HolidayKind } from "@/lib/holidays";
 import { calendarHref, parseCalendarParams } from "@/lib/holiday-calendar";
 import { todayStr } from "@/lib/tasks";
 
@@ -36,7 +37,7 @@ function refresh() {
 
 export async function addHoliday(formData: FormData) {
   const user = await requireUser();
-  if (!canManageHolidays(user)) back("error", NOT_ALLOWED, formData);
+  if (!can(user, "hr.holidays.manage")) back("error", NOT_ALLOWED, formData);
   const i = read(formData);
   const err = validateHolidayInput(i);
   if (err) back("error", err, formData, /^\d{4}-/.test(i.date) ? i.date : undefined);
@@ -56,7 +57,7 @@ export async function addHoliday(formData: FormData) {
 
 export async function updateHoliday(formData: FormData) {
   const user = await requireUser();
-  if (!canManageHolidays(user)) back("error", NOT_ALLOWED, formData);
+  if (!can(user, "hr.holidays.manage")) back("error", NOT_ALLOWED, formData);
   const id = String(formData.get("id") ?? "");
   const i = read(formData);
   const fail = (msg: string): never => {
@@ -85,7 +86,7 @@ export async function updateHoliday(formData: FormData) {
 
 export async function removeHoliday(formData: FormData) {
   const user = await requireUser();
-  if (!canManageHolidays(user)) back("error", NOT_ALLOWED, formData);
+  if (!can(user, "hr.holidays.manage")) back("error", NOT_ALLOWED, formData);
   const id = String(formData.get("id") ?? "");
   const h = await db.holiday.findUnique({ where: { id } });
   if (!h) back("ok", "That holiday was already removed.", formData);

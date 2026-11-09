@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlarmClock, CalendarX, Target, Trophy } from "lucide-react";
@@ -6,13 +7,10 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
-import { OPEN_STAGES, isSalesHead } from "@/lib/leads";
+import { OPEN_STAGES } from "@/lib/leads";
 import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff, ackWindowHours } from "@/lib/handovers";
 import { PROJECT_STATUSES, projectStatusLabel } from "@/lib/projects";
-import {
-  canViewPipelineSummary, closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent,
-  stageBreakdown, winRatePercent,
-} from "@/lib/pipeline";
+import { closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent, stageBreakdown, winRatePercent } from "@/lib/pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +22,7 @@ export const dynamic = "force-dynamic";
  */
 export default async function PipelineSummary() {
   const user = await requireUser();
-  if (!canViewPipelineSummary(user)) redirect("/");
+  if (!can(user, "sales.pipeline.read")) redirect("/");
 
   const today = todayStr();
   const t = new Date(`${today}T00:00:00.000Z`);
@@ -75,7 +73,7 @@ export default async function PipelineSummary() {
         </div>
       </div>
 
-      {isSalesHead(user) && <p className="hint" style={{ marginBottom: "1.5rem" }}>You are the Sales head, so you can open the individual leads from the <Link href="/leads">Leads list</Link>.</p>}
+      {can(user, "sales.leads.read_all") && <p className="hint" style={{ marginBottom: "1.5rem" }}>You are the Sales head, so you can open the individual leads from the <Link href="/leads">Leads list</Link>.</p>}
 
       <section className="section" aria-labelledby="stage-h">
         <div className="section-head"><h2 id="stage-h">Leads by stage</h2></div>

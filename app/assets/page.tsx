@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus, Server } from "lucide-react";
@@ -7,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
-import { ASSET_TYPES, ENVIRONMENTS, assetStatusLabel, canManageAssets, canViewAssets } from "@/lib/assets";
+import { ASSET_TYPES, ENVIRONMENTS, assetStatusLabel } from "@/lib/assets";
 import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -17,7 +18,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Assets({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewAssets(user)) redirect("/");
+  if (!can(user, "tech.assets.read")) redirect("/");
   const q = param(searchParams.q, 80);
   const type = (ASSET_TYPES as readonly string[]).includes(param(searchParams.type)) ? param(searchParams.type) : "";
   const env = (ENVIRONMENTS as readonly string[]).includes(param(searchParams.env)) ? param(searchParams.env) : "";
@@ -35,7 +36,7 @@ export default async function Assets({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Technical assets" description="What exists and who owns it: servers, domains, repositories, accounts. Never store passwords, keys or tokens here."
-        actions={canManageAssets(user) && <Link className="btn" href="/assets/new"><Plus className="ic" aria-hidden="true" />Add asset</Link>} />
+        actions={can(user, "tech.assets.manage") && <Link className="btn" href="/assets/new"><Plus className="ic" aria-hidden="true" />Add asset</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <form className="filters card" method="get" action="/assets">
         <Field id="q" label="Search name"><input id="q" name="q" defaultValue={q} maxLength={80} /></Field>

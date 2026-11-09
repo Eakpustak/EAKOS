@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -7,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { canManageQuotes, canViewQuotes } from "@/lib/quotations";
+
 import { QuoteTable } from "@/lib/quotation-ui";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
@@ -18,7 +19,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Quotations({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewQuotes(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const views: [string, string][] = [["open", "Awaiting client"], ["draft", "Drafts"], ["accepted", "Accepted"], ["closed", "Closed"], ["all", "All"]];
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
   const page = pageParam(searchParams.page);
@@ -41,7 +42,7 @@ export default async function Quotations({ searchParams }: { searchParams: SP })
   return (
     <Shell>
       <PageHeader title="Quotations" description="Quotes you send to clients. When a client accepts, convert it into a draft invoice."
-        actions={canManageQuotes(user) && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/quotations/new"><Plus className="ic" aria-hidden="true" />New quotation</Link></span>} />
+        actions={can(user, "finance.records.manage") && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/quotations/new"><Plus className="ic" aria-hidden="true" />New quotation</Link></span>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Quotation view" items={views.map(([k, l]) => ({ label: l, href: listHref("/quotations", { view: k === "open" ? "" : k }), active: k === view }))} />
       <QuoteTable rows={rows} today={today} empty="No quotations here." />

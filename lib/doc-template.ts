@@ -1,6 +1,7 @@
 import { canManageRecords } from "./finance-records";
 import type { ExpenseViewer } from "./expenses";
 import { BAD_CHARS } from "./sales-invoices";
+import type { LogoMeta } from "./doc-logo";
 
 /**
  * Document templates for sales invoices and quotations (V2 Phase 4.3). Pure: no DB, no session.
@@ -11,8 +12,8 @@ import { BAD_CHARS } from "./sales-invoices";
  *    new company address or payment details. There is no per-document snapshot yet (listed as a gap).
  *  - Numbering: a prefix (2-10 capital letters), with or without the year, zero-padded to 3-8 digits. The defaults reproduce the
  *    numbers already issued (INV-2026-0001 / QUO-2026-0001). A change affects NEW documents only; issued numbers never change.
- *  - No logo yet: it needs file storage and a security review (SVG scripts, size limits). The accent colour and the text
- *    header/footer are the branding in this slice.
+ *  - The logo (lib/doc-logo.ts) is uploaded on its own form, not through validateTemplate, and saving the text fields never
+ *    touches it. It is optional: a missing or unreadable logo file prints the document without one instead of failing.
  */
 
 export const MAX_COMPANY = 120;
@@ -44,6 +45,8 @@ export type Template = {
   quotePrefix: string;
   numberYear: boolean;
   numberDigits: number;
+  /** Present only when a logo is stored. Not part of the form, so `validateTemplate` never returns it and `changedFields` never lists it. */
+  logo?: LogoMeta;
 };
 
 /** What every document uses until the head of Finance saves a template. Numbering defaults match the numbers already issued. */
@@ -143,14 +146,28 @@ export function validateTemplate(f: TemplateForm): TemplateOk | { ok: false; err
 
 /** Field names whose value differs; the audit event lists these names, never the values (payment details are not copied into the log). */
 export function changedFields(before: Template, after: Template): string[] {
-  return (Object.keys(after) as (keyof Template)[]).filter((k) => before[k] !== after[k]);
+  return (Object.keys(after) as (keyof Template)[]).filter((k) => k !== "logo" && before[k] !== after[k]);
 }
 
 /** Row from the database (or null) to the template every page uses. A missing row means the defaults. */
-export function templateFrom(row: (Template & { id?: string }) | null | undefined, envCompany?: string): Template {
+export type TemplateRow = Omit<Template, "logo"> & {
+  id?: string;
+  logoKey?: string | null; logoMime?: string | null; logoWidth?: number | null; logoHeight?: number | null; logoBytes?: number | null; logoSha256?: string | null;
+};
+
+/** The stored logo columns as one object, or undefined unless every column is present and the type is one we accept. */
+export function logoFrom(row: Pick<TemplateRow, "logoKey" | "logoMime" | "logoWidth" | "logoHeight" | "logoBytes" | "logoSha256">): LogoMeta | undefined {
+  const { logoKey, logoMime, logoWidth, logoHeight, logoBytes, logoSha256 } = row;
+  if (!logoKey || !logoWidth || !logoHeight || !logoBytes || !logoSha256) return undefined;
+  if (logoMime !== "image/png" && logoMime !== "image/jpeg") return undefined;
+  return { key: logoKey, mime: logoMime, width: logoWidth, height: logoHeight, bytes: logoBytes, sha256: logoSha256 };
+}
+
+export function templateFrom(row: TemplateRow | null | undefined, envCompany?: string): Template {
   if (!row) return { ...DEFAULT_TEMPLATE, companyName: envCompany?.trim() || DEFAULT_TEMPLATE.companyName };
   const { companyName, tagline, address, email, phone, taxId, footerText, paymentInfo, quoteTerms, accentColor, invoicePrefix, quotePrefix, numberYear, numberDigits } = row;
-  return { companyName, tagline, address, email, phone, taxId, footerText, paymentInfo, quoteTerms, accentColor, invoicePrefix, quotePrefix, numberYear, numberDigits };
+  const logo = logoFrom(row);
+  return { companyName, tagline, address, email, phone, taxId, footerText, paymentInfo, quoteTerms, accentColor, invoicePrefix, quotePrefix, numberYear, numberDigits, ...(logo ? { logo } : {}) };
 }
 
 /** Example numbers shown on the settings page so the effect of a numbering choice is visible before saving. */

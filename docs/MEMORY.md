@@ -3,7 +3,7 @@
 
 > This file is the compact handoff note for future development sessions. Keep it factual, current and concise.
 
-- Last updated: 2026-11-09 (latest section: 53, V2 Phase 6 slice 1 GitHub mirror)
+- Last updated: 2026-11-09 (latest section: 64, V2 4.1/4.2 server-side PDF for sales invoices and quotations)
 - Status: Phase 3 (handovers) written and partially verified (see section 14); Phase 1 scaffolded, Phase 2 (tasks) written, UI redesigned per DESIGN.md, Phase 2 known gaps closed (admin silent failures, form-input preservation, creator-only edit); NOTHING build-verified against a real toolchain/database yet (see sections 10, 12, 13).
 - Current milestone: Phase 9 start (restore of documents, rollout doc, section 35) on top of Phase 8 slice 4 (technical SOPs via the hub, section 34, completes Phase 8 as written) on top of slice 3 (releases, section 33) on top of slice 2 (incidents, section 32) on top of slice 1 (technical assets, section 31) on top of Phase 7 slice 6 (renewals, section 30; completes Phase 7 as written) on top of slice 5 (invoice/quotation register, section 29) on top of slice 4 (service requests, section 28) on top of slice 3 (purchase requests, section 27) on top of slice 2 (vendor register, section 26) on top of slice 1 (expenses, section 25) on top of Phase 6 (complete as written; slice 5 restricted document register, section 24) on top of slice 4 (HR checklist widget, section 23) on top of slice 3 (onboarding/offboarding checklists, section 22) written on top of Phase 5 (complete as written, section 21), account settings (section 21) and Phase 6 slices 1-2 (sections 19-20). NOTHING has run against a live Prisma engine or database; build, apply migrations and click through before adding more.
 
@@ -1178,3 +1178,217 @@ Scope: PHASES 7.1 registry, 7.2 employee dashboard, 7.3 admin controls and acces
 
 ## Repair: overwritten list pages (rebuilt)
 About 25 list pages (and the home page, `hub/[id]`, `sales-invoices/[id]`, `quotations/[id]`, `document-templates`) were byte-for-byte copies of a neighbouring page. All were rebuilt from each module's `lib/` helpers; shared filter/paging helpers live in `lib/list-ui.tsx`. `tests/no-duplicate-pages.test.ts` now fails if two `page.tsx` files are identical or a top-level page imports `../actions`. Run `npm test` after every copy or unzip.
+
+## 55. V2 3.1 — global search (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES "3.1 Global Search" over employees, projects, leads, documents, SOPs, invoices, quotations, incidents. **No migration, no schema change.** Page `/search` (also a Search nav item and a top-bar icon). NOT in this slice: ranking, typo tolerance, a full-text/trigram index, search inside comments/timelines/task titles/handovers, a keyboard shortcut or type-ahead box.
+
+**Added**
+- `lib/search.ts` (pure): `parseSearchQuery` (2-60 chars, whitespace collapsed), `allowedGroups(user)` (role gate per group), one Prisma filter builder per group, `hitHref`, `groupHref`, small label helpers. `lib/search-data.ts`: `searchGroup()` runs one count + one findMany per group with narrow selects. `app/search/page.tsx`: overview (5 per group, "See all N") and `?in=<group>` (25 per page, pager).
+- Groups: People, Projects, Leads, Employee documents, Company hub and SOPs, Sales invoices, Quotations, Vendor invoices and quotes, Incidents.
+
+**Decisions (NOT confirmed)**
+- Search has no permission logic of its own. Each group ANDs the owning module's own filter FIRST (`visibleProjectWhere`, `visibleLeadWhere`, `visibleContentWhere`, `documentReadWhere`) or sits behind the module's own role gate (`isSalesMember`, `canViewRecords`, `canViewIncidents`). A group the person may not use is neither queried nor listed. `?in=` naming a forbidden or unknown group silently falls back to the overview. The Administrator role adds nothing (RULES 2.7).
+- Results show a title and a short label only. Never an amount, body, note, email, phone or description (a test scans the selects). Employees: active only, matched on name / designation / email. Hub: title and body of items the viewer may read (so drafts stay with their managers). Documents: file name, note, person's name, through the register's read filter, so PRIVATE documents stay HR-head only.
+- Opening a result is still governed by the destination page's own check; search is a finder, not a grant.
+- Documents are searched but opening one still records the usual audited access. Searching itself is NOT audited and queries are not stored.
+
+**Verification (actual):** `npm test` 454/454 (438 + 16 new in `tests/search.test.ts`). Five mutation checks each made a test fail: project access filter dropped, document read filter dropped, incidents opened to everyone, an `email` added to a select, `?in=` trusted without the allowed check. `tsc --noEmit`: the new files produce only the two error classes the whole repo shows while the Prisma client is not generated (missing `*WhereInput`, implicit-any callbacks); nothing else. NOT run: `prisma generate` (engine download is blocked in this sandbox, 403), `next build`, any page in a browser, any query against PostgreSQL.
+
+**Risks to check first:** Prisma accepts the nested `subject: { displayName: ... }` / `client: { name: ... }` / `vendor: { name: ... }` relation filters and the `AND: [access, OR[...]]` shapes; `contains` treats `%` and `_` in the typed text as LIKE wildcards (only narrows within already-permitted rows, but a `%` query matches every permitted row); `contains` on `body` of large hub items is a sequential scan (fine at this size; add a trigram index if the hub grows); no query is cancelled when the person types again.
+
+**Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npm test`. In the browser: as a Technology member search a known incident title (found) and a lead company (no Leads group at all); as a Sales intern search another intern's lead (not found) and your own (found); as a plain employee search a PRIVATE document's file name (not found) and an ORGANIZATION one (found); as the Finance head search an invoice number and a client name; search `%` and a 500-character string; open `/search?in=incidents&q=test` as a Sales member (must show the overview, not incidents). After that: V2 3.2 notification center, or Phase 7 slice 2 (SSO, seed the five applications).
+
+## 56. V2 3.2 — notification center, in-app (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES "3.2 Notification Center", in-app first. **No migration, no schema change.** NOT in this slice: email or Discord for the new items, new stored notifications for employee-document uploads, new releases and service outages (each needs a new reference column or a generic one), notification preferences, a scheduler.
+
+**Added**
+- `/notifications` rebuilt: All / Unread (with count) view, filter by kind (handover, hub, lead, project, leave, checklist, expense, purchase, service request, task, incident, other), 25 per page with pager, per-row Mark read / Mark unread. `lib/notification-center.ts` (pure), `app/notifications/actions.ts` (`setNotificationRead`), `NOTIFICATION_KINDS` / `kindColumn` / `REF_COLUMNS` added to `lib/notification-link.ts`.
+- "Coming up" card (first page only): holidays in the next 14 days, and for people who pass `canViewRecords` sales invoices unpaid and due within 7 days or already overdue. COMPUTED when the page loads: not stored, not emailed, not in the unread badge, no read state. This is how "upcoming holidays" and "invoice due dates" are met without a scheduler.
+
+**Decisions (NOT confirmed):** horizons 14 / 7 days; invoice reminders use the finance gate only; Administrator role alone sees no invoice reminders; mark-read redirects back only to `/notifications` URLs (anything else goes to the default); an unknown kind filter matches nothing; "Other" = no reference column set.
+
+**Verification (actual):** `npm test` 464/464 (454 + 10 in `tests/notification-center.test.ts`). Five mutation checks each made a test fail: action not scoped to the caller's id, finance gate removed, userId no longer first in the filter, paid invoices included, open redirect allowed. `tsc` shows only the usual Prisma-client-not-generated errors. NOT run: `prisma generate`, `next build`, any browser or DB run.
+
+**Risks to check first:** Prisma accepts `{ [column]: { not: null } }` built from a computed key (typed as a dynamic object, may need a cast); the invoice `dueDate: { lte }` date comparison on a `@db.Date` column; `redirect()` inside the server action with a query string.
+
+**Next action:** build and test as in section 55, then click through: two users, mark one's notification read as the other via a forged form (must change nothing); Unread view and a kind filter; a Finance head sees overdue invoices under Coming up and a plain employee does not; page 2 shows no Coming up. After that: stored notifications for document uploads and new releases, or Phase 7 slice 2.
+
+## 57. V2 3.3 — audit log viewer (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES "3.3 Activity Audit Logs". The app already wrote 113 audit rows' worth of call sites and had NO way to read them. **No migration, no schema change.** NOT in this slice: new audit writes for gaps (project-membership changes, some invoice edits, role changes outside `user.departments`), retention, export, search inside metadata, auditing the act of viewing the log.
+
+**Added:** `/admin/audit` (Administration nav "Audit log"): filter by area (action prefix), result, person, date range (APP_TZ day boundaries); 25 per page; columns When / Person / Action / Record link / Result. `lib/audit-log.ts` (pure). No actions file: read-only.
+
+**Decisions (NOT confirmed):** ADMIN system role only (ARCHITECTURE `audit.read` has no role mapping yet). Metadata is shown as FIELD NAMES ONLY (nested one level, max 12), never values, because rows can hold an email (failed sign-in), before/after pairs or error text. Record links go through the destination page's own access check, so an admin still cannot open a private record by clicking. Actor names come from one User lookup (no relation on AuditEvent); a deleted user shows "Removed user", no actor shows "System".
+
+**Found while testing:** a test that scans every `action: "x.y"` string in the code found two prefixes my first list missed (`account`, `launcher_grant`). That test now fails when anyone adds a new audit prefix without a label, which keeps the filter complete.
+
+**Verification (actual):** `npm test` 474/474 (464 + 10 in `tests/audit-log.test.ts`). Four mutation checks each made a test fail: metadata values leaked, category filter loosened from prefix to substring, page no longer admin-only, nav link moved out of Administration. `tsc` shows only the usual Prisma-client-not-generated errors in the new files. NOT run: `prisma generate`, `next build`, browser, DB.
+
+**Risks to check first:** `db.auditEvent` orderBy two keys; `startsWith` on `action`; no index on `action` or `actorUserId` (the two filters scan; fine at current volume, add indexes if the table grows large).
+
+**Next action:** build as in section 55. Click through: as admin do a failed sign-in, change a user's designation, stage-move a lead; each appears with the right area and only field names; a non-admin opening `/admin/audit` is redirected; filter by person and by a one-day range. After that: stored notifications for document uploads and releases, or Phase 7 slice 2.
+
+
+## 58. V2 3.5 — backup and recovery (2026-11-09, WRITTEN, NOT BUILT, NOT RUN IN DOCKER OR AGAINST POSTGRES)
+
+Scope: PHASES "3.5 Backup & Recovery": automated backups, retention, verification, recovery documentation, health checks, error logging. **No migration, no schema change.** The nightly service, `restore.sh` and `/api/health` already existed; this slice fixes the backup job, makes it checkable, and documents recovery.
+
+**Bug fixed (real):** the compose backup loop ran `pg_dump | gzip > file`. When `pg_dump` failed the pipeline still exited 0 (gzip's status) and left a tiny valid `.gz`, which counted toward "newest 14" and, night by night, pushed genuine backups out. Nothing noticed.
+
+**Added**
+- `scripts/backup.sh` (POSIX sh, run by the `backup` service as `sh /scripts/backup.sh`, also runnable by hand): dump to a temp file with no pipe; accept only if >= 200 bytes, ends with "PostgreSQL database dump complete" and `gzip -t` passes; rename into place; archive documents and read the archive back; prune only after a NEW verified file exists (`BACKUP_KEEP`, default 14, junk values fall back to 14); writes `backups/status.json` with fixed error codes and file names only (never a password, host or command output). Exit non-zero if either part failed.
+- `lib/backup-status.ts` (pure: strict `parseBackupStatus`, `assessBackup`, labels, `formatBytes`, `ageText`; stale = 36 h), `lib/backup-read.ts` (reads only `$BACKUPS_DIR/status.json`, 64 KB cap, never throws).
+- `/admin/backups` (ADMIN only, read-only, no actions file, no browser input): verdict banner, Database and Employee-documents cards, "what this does not cover". Nav "Backups" under Administration; `backups: Database` icon; small `.alert-list` CSS.
+- `docker-compose.yml`: backup service mounts `./scripts/backup.sh` read-only and runs it daily; the app mounts `./backups:/backups:ro` with `BACKUPS_DIR=/backups`.
+- `verify-restore.sh`: loads a dump (default newest `nightly-*`) into scratch DB `eakos_verify_<pid>` inside the running db container, checks tables >= 10, applied migrations >= 1, users >= 1, an active ADMIN >= 1, prints PASS/FAIL, ALWAYS drops the scratch DB (EXIT trap), never connects to or drops `eakos`.
+- `docs/RECOVERY.md` (what is and is not backed up, daily check, off-server copy example, restore A bad data / B VM lost, drill table, housekeeping, limits); `DEPLOY.md` and `docs/ROLLOUT.md` link to it.
+
+**Decisions (NOT confirmed)**
+- Stale threshold 36 h. The page reports only; no emails or push alerts (stated in RECOVERY section 3). Restore stays a server command, never a button.
+- Admin role may see backup status (file names, sizes, ages); it exposes no backup content.
+- Not done: RBAC (V2 3.4: permission checks are spread over about 20 `lib/*.ts` modules as department-head/ADMIN rules, so a configurable role system is a cross-cutting rewrite that needs a real build and DB to do safely), off-server copy automation, backup encryption, point-in-time recovery, alerting, pruning of `pre-update-*`/`pre-restore-*` files, structured error logging beyond `docker compose logs`. RECOVERY time is deliberately left blank until a drill measures it.
+
+**Verification (actual):** `npm test` 503/503 (474 + 29: `backup-script` 7, `backup-status` 11, `verify-restore` 5, `backup-wiring` 6). `backup.sh` runs under `sh` with a stub `pg_dump` (success, failed dump, tiny dump, truncated dump, retention, missing docs folder, junk `BACKUP_KEEP`, no secrets in status). `verify-restore.sh` runs under bash with a fake `docker` that records every command (PASS, five FAIL paths all dropping the scratch DB, live DB never touched, newest-nightly default). Mutation checks (10, each made a test fail): prune on failure (found a weak test first, tightened), skipped completeness check, skipped size check, unsanitised `BACKUP_KEEP`, error text leaking into status, no cleanup trap, scratch named like the live DB, admin check removed, load failure ignored, default picking any file. `tsc --strict` passes on the two new libs; `sh -n`/`bash -n` pass; compose parses as YAML; page and shell files parse (esbuild). NOT run: busybox/alpine (this sandbox has dash and coreutils only), real `pg_dump`/`psql`, `docker compose up`, `next build`, the page in a browser, a real restore.
+
+**Risks to check first:** busybox `stat -c %Y`, `ls -1t` globbing and `tail -n +N` inside postgres:16-alpine behave as under dash/coreutils; `Database` exists in lucide-react 0.460; `Alert` children (a text-only message) render inside its `<span>`; the app container (user `node`) can read `/backups/status.json` (the script sets mode 644); `pg_dump` 16 client writes the "dump complete" trailer on the last lines (plain format) so the completeness check passes on a good dump.
+
+**Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npm test`, then on the VM: `docker compose up -d`, `docker compose logs backup` (look for "backup ok" and "documents backup ok"), open `/admin/backups` as admin (verified and recent), `./verify-restore.sh` (PASS), stop the db container briefly and restart `backup` to see a "dump failed" row on the page and no new file, then do the section 5B drill and fill in the recovery time. After that: V2 3.4 RBAC (start by inventorying every permission check into one table), or Phase 7 slice 2.
+
+## 59. V2 3.4 — RBAC slice 1: one access catalogue (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES "3.4 Role-Based Access Control", first step only. **No migration, no schema change, and NO change to enforcement.** Section 58 said RBAC is a cross-cutting rewrite that is unsafe without a real build and database, so this slice does the inventory it asked for and makes it readable. NOT in this slice: editable roles or permissions, per-person overrides, a "Super Admin", moving any page or action onto the catalogue, scoped (record-level) evaluation.
+
+**Added**
+- `lib/permissions.ts` (pure): `PERMISSIONS`, 47 entries keyed `area.thing.verb` (for example `hr.documents.read_all`, `tech.incidents.assign`). Each has an area, a plain-language "who", a reach (company / department / record) and a `check` that CALLS the predicate the application already uses (`canViewRecords`, `isDocHrHead`, `canManageLauncher`, ...), so the catalogue cannot disagree with the pages. 8 "work.*" entries (task, handover, project, leave, expense, service request, launcher) have `check: null`: they depend on the record, so no role-level yes/no exists. Helpers: `can(user, key)`, `grantedKeys(user)`, `standardRoles(user)`, `groupedByArea()`.
+- `/admin/access` (ADMIN only, read-only, no actions file): every permission by area, and "Check a person" (GET `?user=<id>`, active people only) showing their standard roles, departments and a Yes/No per role-level permission. Nav "Access" under Administration (`access: ShieldCheck`).
+- `tests/permissions.test.ts` (15).
+
+**Decisions (NOT confirmed)**
+- The six roles in PHASES 3.4 are DERIVED, never stored: Administrator = system role ADMIN; HR = head of Human Resources; Finance = head of Finance & Administration; Project Manager = head of any department (project owners are decided per project); Employee = everyone. **Super Admin is not implemented** (the page says so); no role sits above Administrator.
+- Pinned by tests (RULES 2.7): the Administrator role alone is granted all `admin.*` plus exactly three existing exceptions (`content.author`, `content.publish_company`, `people.inactive.read`) and nothing in HR, finance, technology, sales or operations.
+- The page shows names, departments and Yes/No only: no email, no records. Viewing is not audited.
+
+**Verification (actual):** `node --experimental-strip-types` with a resolver shim (tsx is not installed here): 487 tests, 482 pass. The 5 failures are the same as before this slice and come from the shim: `__dirname` is undefined in ES-module mode in `backup-script`, `backup-wiring`, `verify-restore` and one `backup-status` test, plus `mail.test.ts` (parameter property); `tsx` runs them. +15 new, all pass. Seven mutation checks each made a test fail: `admin.users.manage` open to all, an Administrator reaching private HR documents, department heads counted as administrators, Administrator counted as Project Manager, `requireAdmin` removed from the page, the nav link removed, and the single-person lookup no longer limited to ACTIVE users (the last one survived until I tightened the assertion). `tsc --strict` reports nothing in `lib/permissions.ts` (the only errors are the missing `@prisma/client` and `@types/node` in modules it imports). NOT run: `prisma generate`, `next build`, the page in a browser, a database.
+
+**Risks to check first:** Prisma accepts the nested `memberships.select.department.select` on `/admin/access`; `ShieldCheck` exists in lucide-react 0.460; passing the page's selected user to `can()` typechecks without a cast (it has `id`, `systemRole`, `memberships`).
+
+**Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npm test`. In the browser as admin open `/admin/access`; pick the Finance head (Finance yes, HR no), pick an ordinary employee (nothing role-level), pick yourself (administration plus the three exceptions); as a non-admin `/admin/access` must redirect. Then RBAC slice 2: pick one module (suggest vendors/renewals, the smallest) and make its predicates read from `can()` instead of repeating the department rule, with the module's existing tests unchanged. After that: Phase 7 slice 2 (SSO where supported) and the Production Hardening pass (section 6 Definition of Done: security review, loading/responsive checks, a real restore drill).
+
+**Addendum (same day):** `tests/permissions.test.ts` now has a drift guard (16 tests): every exported `can*` predicate in `lib/` must appear in `lib/permissions.ts` or be named in the test's record-level / alias lists, so a new permission cannot be added without the access page learning about it (mutation check: an exported `canDeleteEverything` in `lib/vendors.ts` made it fail). **Correction to section 57:** the "missing audit writes" note is out of date; project membership add/role/remove, sales invoice and quotation edits, and user membership/profile/status/password changes all already write audit rows. What may still lack audit rows (not checked): launcher grant changes beyond `launcher_grant`, and notification-setting changes. Circular imports prevent `lib/vendors.ts` from calling `can()` directly (the catalogue imports it), so RBAC slice 2 needs the department rules moved into a small shared module first.
+
+## 60. V2 3.4 — RBAC slice 2: one place for department rules (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: removes the duplicated "head/member of department X" rule that section 59 flagged. **No behaviour change, no migration.**
+
+**Added/changed**
+- `lib/dept-rules.ts` (imports nothing): `DEPT` slugs, `isHeadOf(u, slug)`, `isMemberOf(u, slug)`.
+- `isHrHead`, `isDocHrHead`, `isFinanceHead`, `isTechHead`/`isTechMember`, `isSalesHead`/`isSalesMember`, `isOperationsHead`, `isManagementHead`, `canManageCases` and `canViewPipelineSummary` now call those helpers. The exported `*_SLUG` constants stay (now `= DEPT.X`), so no importer changed. The duplicate `MANAGEMENT_SLUG`/`HR_SLUG`/`OPERATIONS_SLUG` definitions in different modules now share one source.
+- `tests/dept-rules.test.ts` (5): slugs match the seeded departments; head vs member vs wrong department vs unloaded department for every predicate above; a scan that fails if any other `lib/` file compares `department?.slug ===` inline; dept-rules has no imports.
+
+**Verification (actual):** shim run, 493 tests, 488 pass; the same 5 shim-only failures as before (`__dirname` x4, `mail.test.ts`). Mutation check: dropping the HEAD condition from `isHeadOf` made 5 tests fail. NOT run: `tsc` project-wide, `prisma generate`, `next build`, browser, DB.
+
+**Next action:** build and test as in section 59. Then RBAC slice 3: let `lib/permissions.ts` own the rule text and have one module (vendors/renewals) call `can()` for its page gates, with that module's tests unchanged. Then Phase 7 slice 2 (SSO) and Production Hardening.
+
+## 61. V2 3.4 — RBAC slice 3: vendors and renewals gate through `can()` (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: first module whose pages and actions are enforced FROM the catalogue. **No behaviour change, no migration.**
+
+**Changed:** `app/vendors/{page,new/page,[id]/page,actions}` and `app/renewals/{page,new/page,[id]/page,actions}` now call `can(user, "operations.vendors.read|manage")` / `can(user, "operations.renewals.read|manage")` (from `@/lib/permissions`) instead of `canViewVendors` etc. The original predicates stay (the sidebar, dashboard, search and existing tests still use them). Because the catalogue entries CALL those predicates, the two paths cannot diverge; a test also compares them for 15 kinds of person.
+
+**Tests (+3, now 18 in `tests/permissions.test.ts`):** can() equals the old predicates for admin, no-department, every department head and member, and a person who is Operations head plus Finance member; the eight files above use `can(...)`, import it, contain no old predicate name or `systemRole`, and have no empty import. Mutation check: pointing `operations.vendors.manage` at the view predicate made 2 tests fail.
+
+**Verification (actual):** shim run, 495 tests, 490 pass; the same 5 shim-only failures (`__dirname` x4, `mail.test.ts`). NOT run: `tsc` project-wide, `next build`, browser, DB.
+
+**Risks to check first:** `user` from `requireUser()` is accepted by `can()` (needs `id`, `systemRole`, memberships with `department.slug`; the include already provides them); the sed-style edit left import lines tidy in `app/vendors/new/page.tsx` (an empty import was removed by hand).
+
+**Next action:** build and test as in section 59; click through as Operations head (add/edit vendor and renewal), Finance head (read only, no "Add" button) and a plain employee (redirected). Then RBAC slice 4: repeat for another small module (Technology assets/monitoring/repos), then SSO and Production Hardening.
+
+## 62. V2 3.4 — RBAC finished: every app gate goes through `can()` (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES 3.4 "standardize permissions across the application". **No behaviour change, no migration.** Role-level checks only; record-level checks (owner, assignee, member) stay in their modules by design.
+
+**Changed:** 56 files under `app/` plus `lib/shell.tsx` (sidebar) replaced direct predicate calls (`canViewRecords(user)`, `isTechHead(user)`, ...) with `can(user, "<key>")`: about 120 call sites (91 + the sidebar). New key `tech.team.head`. `requireAdmin()` stays on `/admin/*` (it is the guard; the `admin.*` keys document it). Sixteen source-text assertions in older tests (doc-template, github, holidays, monitoring, quotations, sales-invoices, notification-center) now look for the `can(user, "key")` form; what they check is unchanged.
+
+**New tests (+3 in `tests/permissions.test.ts`, 21 total):** every `can(x, "key")` in `app/` and the sidebar names a real catalogue key and a role-level one (a typo would otherwise deny everyone silently; at least 100 call sites); `app/` and the sidebar never call a role-level predicate directly; no catalogue row is unused except a named, explained list (admin pages guarded by `requireAdmin`, rules applied inside lib modules).
+
+**Verification (actual):** shim run, 498 tests, 493 pass; the same 5 shim-only failures (`__dirname` x4, `mail.test.ts`). Four mutation checks each made a test fail: a typo'd key in a page, an old predicate back in a page, `finance.records.manage` mapped to the view predicate, the holiday action gate replaced by `true`. NOT run: `tsc` project-wide, `prisma generate`, `next build`, browser, DB.
+
+**Risks to check first:** `can()` needs `id`, `systemRole` and memberships with `department.slug` on whatever object each file passes (always `user` from `requireUser()`, and `viewer` in `app/directory/page.tsx`); unused-import removal left no stray blank imports (a check found none, `tsc` will confirm); the sidebar converted two HR checks in the last step.
+
+**Still NOT done (RBAC):** editable roles and permissions (no role table, no overrides), a Super Admin, per-scope grants (a head limited to one project), moving record-level rules into the catalogue, notifying people when permissions change. Roles remain DERIVED from system role and department heads. These need stakeholder decisions, not just code.
+
+**Next action:** build and test as in section 59; sign in as each kind of person (plain employee, Operations head, Finance head, HR head, Technology head, Sales head, Management head, Administrator) and confirm the sidebar and a few pages match `/admin/access`. Then Phase 7 slice 2 (SSO) and Production Hardening.
+
+## 63. V2 3.2 — notification center completed: document and release notifications (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: the three items section 56 left out (document uploads, new releases, service outages). Migration `20261214000000_notification_new_items` (additive: three nullable columns, nothing backfilled). NOT in this slice: Discord, notification preferences per kind, a scheduler, notifying on document expiry.
+
+**Added**
+- `Notification.documentId` (-> EmployeeDocument), `releaseId` (-> Release), `githubRepoId` (-> GithubRepo), all `ON DELETE CASCADE`; a DB CHECK allows at most one of the three per row. `lib/notification-link.ts` maps them to `/documents/<id>`, `/releases/<id>`, `/repositories/<id>` and to the filter kinds Document, Release, Repository release. `lib/notification-email.ts` selects the new columns, so these rows are emailed by the existing outbox with the right link and no other change.
+- `lib/new-item-notifications.ts` (pure): `documentUploadRecipient`, `documentVisibleRecipient`, `releaseRecipients`, `isNewGithubRelease`, fixed generic titles, `MAX_RECIPIENTS` = 200.
+- Wiring, always inside the transaction that makes the change: `uploadDocument` (tells the employee), `updateDocument` (tells the employee only when the edit moves PRIVATE -> EMPLOYEE/ORGANIZATION), `actOnRelease` on `deploy` (tells Technology members except the person who recorded it), `ingestGithub` (tells Technology members once, when a GitHub release first appears).
+- `ingestGithub` now treats ANY unique-key collision as a duplicate (before: only for activity), because two simultaneous deliveries of the same new release can collide on the release upsert.
+
+**Decisions (NOT confirmed)**
+- A PRIVATE document sends NOTHING: the person cannot open it, and a link would reveal that it exists. Locking a document (-> PRIVATE) is never announced.
+- Releases: Technology MEMBERS are told (they can already read `/releases` and `/repositories`). Only a recorded DEPLOYMENT is announced from release records, not plans, failures, cancellations or notes. Pre-releases are announced like others.
+- Titles are fixed texts with no file name, type, version, tag or repository (RULES 3). A notification is not access: each destination page still checks the viewer.
+- Service outages needed no new code: an outage already opens an incident and notifies the Technology heads and the asset owner (`lib/monitoring-ingest.ts`, section 51). Technology members who are not heads are NOT told about outages; say if they should be.
+
+**Verification (actual results)**
+- `tsx --test tests/*.test.ts`: 539 pass, 0 fail (529 before; +10 in `tests/new-item-notifications.test.ts`). Five mutation checks each made a test fail: PRIVATE document announced, actor told about their own release, every GitHub event notifying (not only a new release), the email select losing `githubRepoId`, deactivated people notified.
+- `lib/new-item-notifications.ts`, `lib/notification-link.ts` and `lib/dept-rules.ts` pass `tsc --strict` in isolation. The three changed server-side files parse with the TypeScript compiler (syntax only).
+- NOT run: `prisma generate` / `validate` (the three new relations and back-relations have never been parsed by Prisma), the migration on PostgreSQL (the CHECK uses boolean-to-int casts: confirm on your Postgres version), project-wide `tsc`, `next build`, any action or the webhook against a database, a real email, a browser.
+
+**Risks to check first:** `tx.notification.createMany` with the new scalar columns (Prisma's unchecked input); `tx.departmentMembership.findMany` select with nested `user` and `department` (also used by `monitoring-ingest`); the repeated Prisma `Notification` relation names (no `@relation` names are needed because each target has only one relation to Notification, but `prisma validate` is the proof).
+
+**Next action:** `npm ci && npx prisma generate && npx prisma validate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`. Then click through: HR head adds a document for an intern with Employee visibility (the intern gets a notification that opens it); adds one with Private (the intern gets nothing); edits that Private one to Employee (one notification); a Technology member records a release as deployed (other Technology members are notified, the recorder is not, and a Sales member is not); send a GitHub `release` webhook twice (one round of notifications, not two); filter `/notifications` by Document, Release and Repository release.
+
+## 64. V2 4.1 / 4.2 — real PDF download for sales invoices and quotations (2026-11-09, WRITTEN, BUILT, PDF ENGINE RUN IN A REAL NEXT SERVER; NOT RUN AGAINST A DATABASE)
+
+Scope: PHASES V2 4.1 "Generate PDF invoices / Download and print" and 4.2 "Generate PDF quotations". Until now only the browser's print dialog produced a PDF (sections 48-49). **No migration, no schema change.** NOT in this slice: company logo (4.3; needs image storage and a review), layout/typography choices, emailing a PDF, storing generated files, a per-document snapshot of the template, languages whose scripts DejaVu lacks.
+
+**Added**
+- Dependencies (exact pins, lockfile updated by real npm): `pdf-lib` 1.17.1 and `@pdf-lib/fontkit` 1.1.1 (pure JS, no native code, so the arm64 image needs nothing extra). Fonts `assets/fonts/DejaVuSans.ttf` and `DejaVuSans-Bold.ttf` plus `LICENSE-DejaVu.txt` (free licence, notice kept). The whole repo is already copied into the image; the font directory can be overridden with `PDF_FONT_DIR`.
+- `lib/pdf-model.ts` (pure): `invoicePdf`, `quotationPdf` map stored rows to a neutral `PdfDoc` using the same `computeTotals` / `formatMoney` as the pages; `pdfFileName`, `pdfDisposition`. `lib/pdf-document.ts`: `renderPdf` draws A4 with embedded subset fonts, letterhead in the template colour and details, party and dates, line table (row never split, header repeats), totals block kept together, notes / terms / payment information flowing across pages, the template footer and "Page x of y" on EVERY page (footer height is reserved up front), a red mark for DRAFT / CANCELLED / EXPIRED / REJECTED on page 1 and in the running header. `lib/pdf-response.ts`: headers.
+- Routes `GET /api/sales-invoices/[id]/pdf` and `GET /api/quotations/[id]/pdf`. Buttons: "Download PDF" (plain `<a>`, so the router never prefetches it) on both detail pages and both print pages; the old "Print / PDF" link is now "Print view".
+
+**Decisions (NOT confirmed)**
+- Same readers as the pages (`finance.records.read`: Finance and Operations heads). A forbidden caller and a missing record both get 404; a forbidden attempt is audited. Audit `sales-invoice.pdf` / `quotation.pdf` with outcome success / denied / error; metadata is page count and unsupported-character count only, never amounts or names.
+- The PDF mirrors the print view: quotations print terms but never internal notes or payment information; invoices print notes and the template's payment information. The template is applied as it is NOW (no snapshot), as with printing.
+- A character DejaVu cannot draw (Devanagari, Odia and similar scripts) prints as "?" and is counted, so the download still works but such a name is wrong in the file. If clients use those scripts a different font must be added.
+- Limits: 30 pages (a clear error, audited, HTTP 500 "The PDF could not be created"); each free-text block is cut at 20,000 characters. Output is deterministic for the same data and time. Nothing is stored on disk; the file is built per request (about 20-35 KB).
+- Response: attachment, exact type, `nosniff`, `default-src 'none'; sandbox`, `private, no-store`. The file name comes from the document number, cleaned to letters, digits, dot, dash.
+
+**Verification (actual results)**
+- `npm ci` + `prisma generate --no-engine`: `tsc --noEmit` reports nothing in any new or changed file (the only remaining errors are the old ones in `tests/backup-script`, `dept-rules`, `permissions`, `verify-restore`). `npx next build` succeeds. `npm test`: 560 pass, 0 fail (539 before + 21 in `tests/pdf.test.ts`).
+- Real Next production server (`next start`) with a temporary probe route (since removed): the PDF came back 200 with the headers above, `file` says "PDF document, version 1.7, 1 page", `pdftotext` shows the right text; unauthenticated requests to both real routes are redirected to sign-in by the middleware. This proves bundling, font loading from disk and the response; it does NOT prove the routes' database reads.
+- Rendered samples were rasterised and inspected: 10-line invoice with a long description, discount, tax, part payment, notes and payment information; draft invoice; 3-page quotation with 60 clauses. Text extraction confirms numbers, totals, mark, footer and "Page n of N" on every page; non-Latin text outside the font becomes "?".
+- Nine mutation checks each made a test fail: derived quotation status ignored, payment information on quotations, Balance due dropped, control characters kept, page limit removed, footer on the last page only, record read before the permission check, file name not cleaned, a `<Link>` instead of an anchor.
+
+**NOT verified:** the routes against a real database and session (Prisma query engine is blocked here); the downloaded file in Acrobat, Preview and mobile viewers (checked with poppler only); the Docker image on arm64; very long single words in client names across a column edge.
+
+**Risks to check first:** `include: { client: { select: ... } }` plus `lines` ordering compile (tsc says yes) and return the same rows the print pages read; the Docker image runs the server from `/app`, so `process.cwd()/assets/fonts` must exist there (it does when the Dockerfile copies the repo; set `PDF_FONT_DIR` if the layout changes).
+
+**Next action:** build and deploy, then as the Finance head: open an invoice and a quotation, press Download PDF, open the file on a phone and a desktop, compare with the print view; try a draft (red mark), a part-paid invoice (Paid and Balance due), an expired quotation; as the Operations head confirm it downloads (read access); as the Sales head confirm 404 and an audit `denied` row. Then 4.3 gaps: the company logo, then emailing a document to the client.
+
+## 65. V2 4.3 — company logo on invoice and quotation templates (2026-11-09, WRITTEN, NOT BUILT, MIGRATION NOT RUN; PDF RENDER CHECKED WITH A REAL PNG AND JPEG)
+
+Scope: PHASES V2 4.3 "Company logo" (the gap named in sections 50 and 64). NOT in this slice: layout and typography choices, a per-document snapshot of the template, emailing a document, cropping or resizing in the browser, SVG.
+
+- **Decisions not confirmed by stakeholders:** PNG and JPEG only (SVG refused: scripts and external references); type and size are read from the file's bytes, never from its name or declared type; up to 512 KB, 32-4000 px per side, at most 12 M pixels, ratio at most 8:1; interlaced PNG and CMYK JPEG refused (the PDF library cannot embed the first; browsers show the second inverted). The original file name is never stored.
+- `lib/doc-logo.ts` (pure): `validateLogo`, `fitLogo` (shrink only, never enlarge; print box 180x64, PDF box 150x54), response headers, ETag helpers. Migration `20261215000000_template_logo`: six nullable columns on `DocTemplate` (`logoKey`, `logoMime`, `logoWidth`, `logoHeight`, `logoBytes`, `logoSha256`), CHECKs: all set or all empty, key shape, mime, size ranges, hash shape.
+- Storage: same private store as employee documents (`DOCUMENTS_DIR`, random `uuid.png|jpg` key, already allowed by `isSafeStorageKey`). Bytes never go in a row.
+- `Template.logo` is optional and outside the text form: `validateTemplate` never returns it, `changedFields` skips it, and `saveTemplate` writes no logo column. The logo has its own forms (`uploadLogo`, `removeLogo`): Finance head only (`finance.templates.manage`), denied attempts audited, version-checked like the text form (a first upload creates the row from the defaults), the new file is removed if the save fails, the replaced or removed file is deleted after the commit, audit `doc-template.logo` with change, type, size only (no key, no hash).
+- `/api/template-logo`: readers of finance records or the template manager; everyone else and a missing logo get the same 404 (denied is audited, successful loads are not); `ETag` = hash, 304 on match, `nosniff`, sandboxed CSP, `private, no-cache`.
+- Print views and the preview use `Letterhead`, which now shows the logo above the company name. Both PDF routes call `loadLogoBytes`, which returns null (and logs) when the file is missing or does not match its recorded size and hash, so a bad logo never stops an invoice from downloading; the PDF is drawn without it. PDF audit metadata gains `logo: true|false`.
+- **Tests:** +19 in `tests/doc-logo.test.ts` (accept/refuse by content, truncation at every byte, interlace/CMYK, limits, sizing, headers, template mapping, PDF with PNG and JPEG embedded, graceful fallbacks, wiring, schema/migration). Three older tests were adjusted to stay true: the exact PDF audit metadata now includes the logo flag (`pdf.test.ts`), "the notification migration sorts last" became "sorts after the launcher migration" (`new-item-notifications.test.ts`), and the template migration test reads both migrations (`doc-template.test.ts`). Full suite 579/579 with `tsx`. A real RGBA PNG and a JPEG made with PIL were embedded and rendered with `pdftoppm`: logo top-left, correct size, alpha kept.
+- **NOT run:** `prisma generate` (no network to the engine binaries here, so `tsc` reports the same Prisma-typed `tx` errors as before), the migration, `next build`, an upload from a browser.
+
+**Not done / gaps:** layout and typography choices; snapshot of the template onto sent documents (a reprint still picks up a new logo); emailing documents; a DB-backed authorization test; removing stray files if a delete fails after commit (logged only).
+
+**Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`; as the Finance head open Document template, upload a PNG (shows in Logo), open both previews and both print views (logo above the name), download both PDFs (logo drawn), replace it with a JPEG, try an SVG, a 2 MB file, a renamed `.txt`, and a GIF renamed `.png` (each refused with a clear message), remove it (confirm dialog) and check documents print without one; as the Operations head confirm the logo shows on print views but `/document-templates` is closed; as the Sales head confirm `/api/template-logo` is 404 and an audit `denied` row appears.
+

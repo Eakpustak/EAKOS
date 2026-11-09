@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
@@ -6,7 +7,7 @@ import { db } from "@/lib/db";
 import { ConfirmSubmit } from "@/lib/confirm";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
-import { HOLIDAY_TYPES, HOLIDAY_TYPE_LABEL, MAX_HOLIDAY_NAME, canManageHolidays } from "@/lib/holidays";
+import { HOLIDAY_TYPES, HOLIDAY_TYPE_LABEL, MAX_HOLIDAY_NAME } from "@/lib/holidays";
 import { MAX_YEAR, MIN_YEAR, calendarHref } from "@/lib/holiday-calendar";
 import { removeHoliday, updateHoliday } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 export default async function EditHoliday({ params, searchParams }: { params: { id: string }; searchParams: { error?: string } }) {
   const user = await requireUser();
   // Only the HR head edits the calendar; everyone else is sent back to read it.
-  if (!canManageHolidays(user)) redirect("/holidays");
+  if (!can(user, "hr.holidays.manage")) redirect("/holidays");
   const h = await db.holiday.findUnique({ where: { id: params.id } });
   if (!h) notFound();
   const date = h.date.toISOString().slice(0, 10);

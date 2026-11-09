@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Briefcase } from "lucide-react";
@@ -5,7 +6,7 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
-import { LEAD_SOURCES, canCreateLead } from "@/lib/leads";
+import { LEAD_SOURCES } from "@/lib/leads";
 import { createLead } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -19,7 +20,7 @@ type P = {
 export default async function NewLead({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
   const crumbs = [{ label: "Leads", href: "/leads" }, { label: "New lead" }];
-  if (!canCreateLead(user)) {
+  if (!can(user, "sales.leads.create")) {
     return (
       <Shell>
         <PageHeader title="New lead" crumbs={crumbs} />

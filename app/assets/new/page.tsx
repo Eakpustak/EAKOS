@@ -1,10 +1,11 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageAssets } from "@/lib/assets";
+
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
@@ -17,7 +18,7 @@ type P = { error?: string; name?: string; assetType?: string; environment?: stri
 
 export default async function NewAsset({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!canManageAssets(user)) redirect("/");
+  if (!can(user, "tech.assets.manage")) redirect("/");
   const owners = await db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { department: { slug: TECHNOLOGY_SLUG } } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } });
   return (
     <Shell>

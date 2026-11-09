@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
@@ -6,11 +7,10 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
-import {
-  MAX_ADDRESS, MAX_COMPANY, MAX_CONTACT, MAX_FOOTER, MAX_PAYMENT, MAX_QUOTE_TERMS, MAX_TAGLINE, MAX_TAXID, MAX_DIGITS, MIN_DIGITS,
-  canManageTemplate, exampleNumbers, templateFrom,
-} from "@/lib/doc-template";
-import { saveTemplate } from "./actions";
+import { ConfirmSubmit } from "@/lib/confirm";
+import { MAX_LOGO_BYTES, MAX_LOGO_SIDE, MIN_LOGO_SIDE, PRINT_BOX, fitLogo, logoVersion } from "@/lib/doc-logo";
+import { MAX_ADDRESS, MAX_COMPANY, MAX_CONTACT, MAX_FOOTER, MAX_PAYMENT, MAX_QUOTE_TERMS, MAX_TAGLINE, MAX_TAXID, MAX_DIGITS, MIN_DIGITS, exampleNumbers, templateFrom } from "@/lib/doc-template";
+import { removeLogo, saveTemplate, uploadLogo } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Document template" };
@@ -18,7 +18,7 @@ type SP = Record<string, string | undefined>;
 
 export default async function DocumentTemplate({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canManageTemplate(user)) redirect("/");
+  if (!can(user, "finance.templates.manage")) redirect("/");
   const row = await db.docTemplate.findUnique({ where: { id: "default" } });
   const t = templateFrom(row, process.env.COMPANY_NAME);
   // After a rejected save the URL carries what was typed, so nothing has to be retyped.
@@ -36,6 +36,27 @@ export default async function DocumentTemplate({ searchParams }: { searchParams:
         description="The letterhead, footer and numbering used on every invoice and quotation. Numbers already issued never change."
         actions={<span className="btn-row"><Link className="btn ghost" href="/document-templates/preview">Preview invoice</Link><Link className="btn ghost" href="/document-templates/preview?kind=quotation">Preview quotation</Link></span>} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
+      <section className="panel form-narrow" aria-labelledby="logo-h">
+        <h2 id="logo-h">Logo</h2>
+        <p className="muted">Printed at the top left of every invoice and quotation, above the company name. PNG or JPEG, up to {MAX_LOGO_BYTES / 1024} KB, {MIN_LOGO_SIDE} to {MAX_LOGO_SIDE} pixels on each side. A wide logo on a white or transparent background works best.</p>
+        {t.logo ? (
+          <div style={{ margin: "0.75rem 0", padding: "0.75rem", background: "#fff", border: "1px solid var(--border, #ddd)", display: "inline-block" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`/api/template-logo?v=${logoVersion(t.logo)}`} alt={`${t.companyName} logo`} width={fitLogo(t.logo.width, t.logo.height, PRINT_BOX).w} height={fitLogo(t.logo.width, t.logo.height, PRINT_BOX).h} />
+          </div>
+        ) : <p><b>No logo yet.</b> Documents print with the company name only.</p>}
+        <form action={uploadLogo} className="btn-row" style={{ alignItems: "flex-end" }}>
+          <input type="hidden" name="version" value={String(row?.version ?? 0)} />
+          <Field id="logo" label={t.logo ? "Replace the logo" : "Upload a logo"} required><input id="logo" name="logo" type="file" accept="image/png,image/jpeg" required /></Field>
+          <SubmitButton pendingLabel="Uploading…">{t.logo ? "Replace logo" : "Upload logo"}</SubmitButton>
+        </form>
+        {t.logo && (
+          <form action={removeLogo} style={{ marginTop: "0.5rem" }}>
+            <input type="hidden" name="version" value={String(row?.version ?? 0)} />
+            <ConfirmSubmit danger label="Remove logo" title="Remove the logo?" message="Invoices and quotations will print without a logo. The image file is deleted." confirmLabel="Remove logo" />
+          </form>
+        )}
+      </section>
       <form action={saveTemplate} className="panel form-narrow">
         <input type="hidden" name="version" value={version} />
         <h2>Company</h2>

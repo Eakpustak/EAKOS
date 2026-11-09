@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { isHrHead, visibleLeaveWhere } from "@/lib/leave";
+import { visibleLeaveWhere } from "@/lib/leave";
 import { leaveReviewWhere } from "@/lib/dashboard";
 import { LeaveTable } from "@/lib/leave-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
@@ -18,7 +19,7 @@ type SP = Record<string, string | string[] | undefined>;
 export default async function Leave({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
-  const hr = isHrHead(user);
+  const hr = can(user, "hr.leave.read_all");
   const views: [string, string][] = [["mine", "My leave"], ...(isHead ? [["review", "To decide"] as [string, string]] : []), ...(hr ? [["all", "Everyone"] as [string, string]] : [])];
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "mine";
   const page = pageParam(searchParams.page);

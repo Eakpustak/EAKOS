@@ -1,11 +1,12 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { todayStr } from "@/lib/tasks";
-import { canConvert, canManageQuotes, decideQuotation, validateConversion, validateQuotation, type QuoteAction } from "@/lib/quotations";
+import { canConvert, decideQuotation, validateConversion, validateQuotation, type QuoteAction } from "@/lib/quotations";
 import { LINE_SLOTS, computeTotals } from "@/lib/sales-invoices";
 import { docCounterKey, formatDocNumber } from "@/lib/doc-template";
 import { loadTemplate } from "@/lib/doc-template-store";
@@ -21,7 +22,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 async function requireManager() {
   const user = await requireUser();
-  if (!canManageQuotes(user)) {
+  if (!can(user, "finance.records.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.write", resourceType: "quotation", outcome: "denied" } });
     redirect("/");
   }

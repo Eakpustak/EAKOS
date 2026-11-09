@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { Plus, RefreshCw } from "lucide-react";
 import { Shell } from "@/lib/shell";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
-import { attentionCount, canManageRenewals, canViewRenewals, cycleLabel, daysUntil, formatMoney, renewalState } from "@/lib/renewals";
+import { attentionCount, cycleLabel, daysUntil, formatMoney, renewalState } from "@/lib/renewals";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { Segmented, listHref, param } from "@/lib/list-ui";
 
@@ -16,7 +17,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function Renewals({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewRenewals(user)) redirect("/");
+  if (!can(user, "operations.renewals.read")) redirect("/");
   const view = param(searchParams.view) === "cancelled" ? "cancelled" : "active";
   const today = todayStr();
   const all = await db.renewal.findMany({
@@ -29,7 +30,7 @@ export default async function Renewals({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Renewals" description="Subscriptions, domains and hosting. There is no scheduler, so nothing is sent: overdue and due-soon items are flagged here and in the sidebar. Never store logins or licence keys."
-        actions={canManageRenewals(user) && <Link className="btn" href="/renewals/new"><Plus className="ic" aria-hidden="true" />Add renewal</Link>} />
+        actions={can(user, "operations.renewals.manage") && <Link className="btn" href="/renewals/new"><Plus className="ic" aria-hidden="true" />Add renewal</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Renewal status" items={[
         { label: "Active", href: listHref("/renewals", {}), active: view === "active", count: active.length },

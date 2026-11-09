@@ -1,3 +1,4 @@
+import { DEPT, isHeadOf } from "./dept-rules";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -38,7 +39,7 @@ export const STATUS_LABEL: Record<string, string> = {
 export const MAX_TITLE = 200;
 export const MAX_BODY = 20000;
 export const MAX_URL = 2000;
-export const MANAGEMENT_SLUG = "management";
+export const MANAGEMENT_SLUG = DEPT.MANAGEMENT;
 
 export type HubViewer = {
   id: string;
@@ -59,7 +60,7 @@ export function headDepartmentIds(u: HubViewer): string[] {
   return u.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
 }
 export function isManagementHead(u: HubViewer): boolean {
-  return u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === MANAGEMENT_SLUG);
+  return isHeadOf(u, MANAGEMENT_SLUG);
 }
 /** May publish to the whole company. */
 export function canPublishCompanyWide(u: HubViewer): boolean {

@@ -1,6 +1,7 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Pencil, Printer } from "lucide-react";
+import { Download, Pencil, Printer } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -10,7 +11,7 @@ import { Field, PageHeader } from "@/lib/ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { SalesStatusBadge } from "@/lib/sales-invoice-ui";
 import { SubmitButton } from "@/lib/submit-button";
-import { availableInvoiceActions, bpsToPercent, canEditInvoice, canViewSales, computeTotals, formatMoney, milliToQty, outstandingMinor } from "@/lib/sales-invoices";
+import { availableInvoiceActions, bpsToPercent, canEditInvoice, computeTotals, formatMoney, milliToQty, outstandingMinor } from "@/lib/sales-invoices";
 import { actOnInvoice } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,7 @@ const EVENT_LABEL: Record<string, string> = { send: "Sent to client", pay: "Paym
 
 export default async function SalesInvoiceDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewSales(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.salesInvoice.findUnique({
     where: { id: params.id },
     include: {
@@ -38,7 +39,9 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
       <PageHeader title={x.number} crumbs={[{ label: "Sales invoices", href: "/sales-invoices" }, { label: x.number }]}
         actions={<span className="btn-row">
           {canEditInvoice(user, x) && <Link className="btn ghost" href={`/sales-invoices/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}
-          <Link className="btn ghost" href={`/sales-invoices/${x.id}/print`}><Printer className="ic" aria-hidden="true" />Print / PDF</Link>
+          {/* Plain anchors: a PDF download must not be prefetched by the router. */}
+          <a className="btn" href={`/api/sales-invoices/${x.id}/pdf`}><Download className="ic" aria-hidden="true" />Download PDF</a>
+          <Link className="btn ghost" href={`/sales-invoices/${x.id}/print`}><Printer className="ic" aria-hidden="true" />Print view</Link>
         </span>} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
       <div className="layout-2">
@@ -82,7 +85,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
               <h2>Actions</h2>
               {actions.includes("send") && (
                 <form action={actOnInvoice} className="stack"><input type="hidden" name="invoiceId" value={x.id} /><input type="hidden" name="action" value="send" />
-                  <p className="muted">Sending locks the invoice. Nothing is emailed: print it or save as PDF and send it yourself.</p>
+                  <p className="muted">Sending locks the invoice. Nothing is emailed: download the PDF and send it yourself.</p>
                   <div className="btn-row"><SubmitButton>Mark as sent</SubmitButton></div></form>
               )}
               {actions.includes("pay") && (

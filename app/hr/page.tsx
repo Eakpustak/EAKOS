@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { CalendarCheck, CalendarDays, ClipboardCheck, Hourglass, UserX } from "lucide-react";
 import { Shell } from "@/lib/shell";
@@ -7,7 +8,7 @@ import { redirect } from "next/navigation";
 import { LeaveTable } from "@/lib/leave-ui";
 import { PageHeader } from "@/lib/ui";
 import { fmtDate, todayStr } from "@/lib/tasks";
-import { isHrHead } from "@/lib/leave";
+
 import { checklistSummary } from "@/lib/checklists";
 import { untilLabel } from "@/lib/holidays";
 import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
@@ -18,7 +19,7 @@ const SOON_DAYS = 14;
 
 export default async function HrDashboard() {
   const user = await requireUser();
-  if (!isHrHead(user)) redirect("/");
+  if (!can(user, "hr.leave.read_all")) redirect("/");
   const today = todayStr();
   const t = new Date(`${today}T00:00:00.000Z`);
   const soon = new Date(t.getTime() + SOON_DAYS * 86_400_000);

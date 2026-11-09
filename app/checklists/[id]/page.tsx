@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Check, RotateCcw } from "lucide-react";
@@ -8,9 +9,7 @@ import { ConfirmSubmit } from "@/lib/confirm";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { Flash } from "@/lib/task-ui";
 import { Alert, Field, PageHeader, Person } from "@/lib/ui";
-import {
-  canManageCases, canViewCase, caseDateLabel, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue, visibleItems,
-} from "@/lib/checklists";
+import { canViewCase, caseDateLabel, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue, visibleItems } from "@/lib/checklists";
 import { addItem, closeCase, markItem, reassignItem } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -30,7 +29,7 @@ export default async function ChecklistDetail({ params, searchParams }: { params
   // Same reply for missing and forbidden so IDs cannot be probed.
   if (!c || !canViewCase(user, c.subjectId, c.items)) redirect("/checklists");
 
-  const hr = canManageCases(user);
+  const hr = can(user, "hr.checklists.manage");
   const open = c.status === "OPEN";
   const shown = visibleItems(user, c.items);
   const hidden = c.items.length - shown.length;

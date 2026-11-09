@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
+import { can } from "@/lib/permissions";
 import { Alert, PageHeader } from "@/lib/ui";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ConfirmSubmit } from "@/lib/confirm";
-import { addCycle, canManageRenewals, canViewRenewals, cycleLabel, daysUntil, formatMoney, renewalState } from "@/lib/renewals";
+import { addCycle, cycleLabel, daysUntil, formatMoney, renewalState } from "@/lib/renewals";
 import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { cancelRenewal, markRenewed } from "../actions";
@@ -15,7 +16,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function RenewalDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewRenewals(user)) redirect("/");
+  if (!can(user, "operations.renewals.read")) redirect("/");
   // Vendor name only: contact details stay in the vendor register.
   const r = await db.renewal.findUnique({ where: { id: params.id }, include: { vendor: { select: { name: true } }, createdBy: { select: { displayName: true } } } });
   if (!r) redirect("/renewals");
@@ -23,7 +24,7 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
   const cur = iso(r.renewalDate);
   const st = renewalState({ status: r.status, renewalDate: cur, reminderDays: r.reminderDays }, today);
   const d = daysUntil(cur, today);
-  const manage = canManageRenewals(user) && r.status === "ACTIVE";
+  const manage = can(user, "operations.renewals.manage") && r.status === "ACTIVE";
   return (
     <Shell>
       <PageHeader title={r.name} crumbs={[{ label: "Renewals", href: "/renewals" }, { label: "Renewal" }]} description={`${r.category} · ${formatMoney(r.amountMinor, r.currency)} ${cycleLabel(r.cycle).toLowerCase()}`} />

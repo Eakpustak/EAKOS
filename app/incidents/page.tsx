@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -7,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { canReportIncident, canViewIncidents } from "@/lib/incidents";
+
 import { IncidentTable } from "@/lib/incident-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
@@ -18,7 +19,7 @@ const UNRESOLVED = ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING"] as cons
 
 export default async function Incidents({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewIncidents(user)) redirect("/");
+  if (!can(user, "tech.incidents.read")) redirect("/");
   const views: [string, string][] = [["open", "Open"], ["mine", "Assigned to me"], ["resolved", "Resolved"], ["all", "All"]];
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
   const page = pageParam(searchParams.page);
@@ -39,7 +40,7 @@ export default async function Incidents({ searchParams }: { searchParams: SP }) 
   return (
     <Shell>
       <PageHeader title="Incidents" description="Technology incidents and automatic records from monitoring. Never put passwords or customer data in an incident."
-        actions={canReportIncident(user) && <Link className="btn" href="/incidents/new"><Plus className="ic" aria-hidden="true" />Report incident</Link>} />
+        actions={can(user, "tech.incidents.report") && <Link className="btn" href="/incidents/new"><Plus className="ic" aria-hidden="true" />Report incident</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Incident view" items={views.map(([k, l]) => ({ label: l, href: listHref("/incidents", { view: k }), active: k === view, count: k === "open" ? openN : k === "mine" ? mineN : undefined }))} />
       <IncidentTable rows={rows} empty={view === "resolved" ? "Nothing has been resolved yet." : "No incidents here."} />

@@ -1,3 +1,4 @@
+import { DEPT, isHeadOf } from "./dept-rules";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -16,7 +17,7 @@ import type { Prisma } from "@prisma/client";
  *  - Currencies are placeholders (all with two decimals). No conversion, no totals across currencies.
  */
 
-export const FINANCE_SLUG = "finance-and-administration";
+export const FINANCE_SLUG = DEPT.FINANCE;
 export const CURRENCIES = ["INR", "USD", "EUR", "GBP"] as const;
 export const CATEGORIES = ["Travel", "Meals", "Software", "Equipment", "Office", "Other"] as const;
 export const MAX_MINOR = 100_000_000; // 1,000,000.00
@@ -94,7 +95,7 @@ export type ExpenseViewer = { id: string; memberships: { departmentId: string; t
 export type ExpenseLike = { submittedById: string; approverDepartmentId: string; status: string };
 
 export function isFinanceHead(u: ExpenseViewer): boolean {
-  return u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === FINANCE_SLUG);
+  return isHeadOf(u, FINANCE_SLUG);
 }
 function isApprover(u: ExpenseViewer, e: ExpenseLike): boolean {
   return e.submittedById !== u.id && u.memberships.some((m) => m.type === "HEAD" && m.departmentId === e.approverDepartmentId);

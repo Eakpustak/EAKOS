@@ -202,6 +202,10 @@ Acceptance:
 **Project:** EAK PUSTAK Operations System (EAKOS)  
 **Approach:** Incremental development, backward compatibility and phased releases.
 
+> V2 status 2026-11-09 (latest): Phase 4.3 company logo COMPLETED as written (MEMORY 65): upload, replace and remove on the template page; shown on both print views, the preview and both PDFs. Layout/typography choices and a per-document template snapshot are still not built. Not run against a database.
+>
+> V2 status 2026-11-09 (later): Phase 4.1 and 4.2 "Generate PDF" COMPLETED as written: real server-side PDF download for sales invoices and quotations (MEMORY 64). Not run against a database.
+
 > V2 status 2026-11-08: started. Phase 4.3 template management written (company details, accent, footer, payment info, default quotation terms, numbering; logo not done; MEMORY 50). Phase 4.2 quotations written (MEMORY 49). Phase 4.1 invoices written (MEMORY 47-48). Phase 3.2 and 3.3 employee document library and visibility written (MEMORY 45). Phase 3.1 holiday calendar written (month/year views, types, recurrence, edit; MEMORY 44). Phase 2.3 (lead owner = creator) and 2.4 (lead search/filters) written (MEMORY 43). Phase 2.2 written: configurable project roles, owner shown as "Project owner" (MEMORY 42). Phase 2.1 slice 1 written: searchable directory, profiles, designation and joining date (MEMORY 41). Phase 1.3 dashboard revamp written (MEMORY 40; service availability not built, no monitoring exists). Phase 1.2 done except file-upload progress: button-level loading, duplicate-submit prevention, safer confirm dialog (MEMORY 37), success toasts and navigation progress bar (MEMORY 38). Everything else in V2 is not started.
 
 ---
@@ -444,6 +448,8 @@ Introduce a business document management module.
 
 ### 4.1 Invoice Management
 
+> Status 2026-11-09: PDF download built (`/api/sales-invoices/[id]/pdf`, MEMORY 64); the print view stays as a second option.
+
 Requirements:
 
 - Create invoices.
@@ -469,6 +475,8 @@ Invoice statuses:
 
 ### 4.2 Quotation Management
 
+> Status 2026-11-09: PDF download built (`/api/quotations/[id]/pdf`, MEMORY 64).
+
 Requirements:
 
 - Create quotations.
@@ -491,6 +499,8 @@ Quotation statuses:
 - Converted
 
 ### 4.3 Template Management
+
+> Status 2026-11-09: company logo built (MEMORY 65). Still open: layout and typography options, template snapshot on sent documents.
 
 Administrators should be able to customize invoice and quotation templates.
 
@@ -722,6 +732,8 @@ These features should be considered during V2 planning.
 
 Introduce a unified search system.
 
+> Status 2026-11-09: slice 1 written (MEMORY 55): `/search` across people, projects, leads, documents, SOPs, sales invoices, quotations, vendor records and incidents, each through its module's own access filter. No ranking, full-text index or type-ahead. Not built or run against a database.
+
 Search across:
 
 - Employees.
@@ -736,6 +748,8 @@ Search across:
 Results must respect user permissions.
 
 ## 3.2 Notification Center
+
+> Status 2026-11-09: in-app slice written (MEMORY 56): filters, paging, per-item read state, and a computed "Coming up" card for holidays and invoice due dates. COMPLETED as written (MEMORY 63): document uploads, deployed releases and new GitHub releases now create stored notifications (so they also reach the existing email outbox); service outages were already covered by incident notifications. Discord is NOT built. Not built or run against a database.
 
 Centralized notifications for:
 
@@ -753,6 +767,8 @@ Support in-app notifications first, followed by email and optional Discord integ
 
 ## 3.3 Activity Audit Logs
 
+> Status 2026-11-09: viewer written (MEMORY 57): `/admin/audit`, admin only, read-only, field names never values. Missing audit WRITES (project membership, role changes beyond departments, some invoice edits) are not added. Not built or run against a database.
+
 Track important actions:
 
 - Employee creation and updates.
@@ -767,6 +783,8 @@ Track important actions:
 Audit records should identify the actor, action, affected resource and timestamp.
 
 ## 3.4 Role-Based Access Control
+
+> Status 2026-11-09: written (MEMORY 59-62): one catalogue (`lib/permissions.ts`) and a read-only `/admin/access` page; every page, action and sidebar item now gates through `can(user, "key")`. Roles are derived, not stored; there is no Super Admin and no editable permission. Not built or run against a database.
 
 Standardize permissions across the application.
 

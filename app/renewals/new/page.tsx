@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CURRENCIES } from "@/lib/expenses";
-import { CYCLES, DEFAULT_REMINDER, MAX_NAME, MAX_REMINDER, RENEWAL_CATEGORIES, canManageRenewals, cycleLabel } from "@/lib/renewals";
+import { CYCLES, DEFAULT_REMINDER, MAX_NAME, MAX_REMINDER, RENEWAL_CATEGORIES, cycleLabel } from "@/lib/renewals";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { createRenewal } from "../actions";
@@ -16,7 +17,7 @@ type P = { error?: string; name?: string; category?: string; vendorId?: string; 
 
 export default async function NewRenewal({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!canManageRenewals(user)) redirect("/");
+  if (!can(user, "operations.renewals.manage")) redirect("/");
   const v = searchParams;
   const vendors = await db.vendor.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });
   return (

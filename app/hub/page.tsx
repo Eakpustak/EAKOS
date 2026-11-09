@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { CONTENT_TYPES, TYPE_LABEL_PLURAL, canAuthor, headDepartmentIds, visibleContentWhere } from "@/lib/hub";
+import { CONTENT_TYPES, TYPE_LABEL_PLURAL, headDepartmentIds, visibleContentWhere } from "@/lib/hub";
 import { ContentList } from "@/lib/hub-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
@@ -16,7 +17,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Hub({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const manage = canAuthor(user) || headDepartmentIds(user).length > 0;
+  const manage = can(user, "content.author") || headDepartmentIds(user).length > 0;
   const views: [string, string][] = [["live", "Published"], ...(manage ? [["draft", "Drafts"], ["archived", "Archived"]] as [string, string][] : [])];
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "live";
   const type = (CONTENT_TYPES as readonly string[]).includes(param(searchParams.type)) ? param(searchParams.type) : "";
@@ -37,7 +38,7 @@ export default async function Hub({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Company hub" description="Announcements, policies and shared resources, addressed to everyone or to specific departments."
-        actions={canAuthor(user) && <Link className="btn" href="/hub/new"><Plus className="ic" aria-hidden="true" />New item</Link>} />
+        actions={can(user, "content.author") && <Link className="btn" href="/hub/new"><Plus className="ic" aria-hidden="true" />New item</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Hub state" items={views.map(([k, l]) => ({ label: l, href: listHref("/hub", { view: k === "live" ? "" : k, type }), active: k === view }))} />
       <Segmented label="Content type" items={[{ label: "All types", href: listHref("/hub", { view: view === "live" ? "" : view }), active: !type }, ...CONTENT_TYPES.map((t) => ({ label: TYPE_LABEL_PLURAL[t], href: listHref("/hub", { view: view === "live" ? "" : view, type: t }), active: type === t }))]} />

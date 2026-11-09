@@ -1,10 +1,12 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canCreateRelease, canViewReleases, decideRelease, validateRelease } from "@/lib/releases";
+import { decideRelease, validateRelease } from "@/lib/releases";
+import { RELEASE_DEPLOYED_TITLE, TECH_SLUG, releaseRecipients } from "@/lib/new-item-notifications";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -14,7 +16,7 @@ const g = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 export async function createRelease(formData: FormData) {
   const user = await requireUser();
-  if (!canCreateRelease(user)) redirect("/");
+  if (!can(user, "tech.releases.create")) redirect("/");
   const raw = { version: g(formData, "version"), summary: g(formData, "summary"), assetId: g(formData, "assetId"), commitRef: g(formData, "commitRef"), changeUrl: g(formData, "changeUrl"), clientToken: g(formData, "clientToken") };
   // The summary is not echoed back: it may be long and may hold what the user should not have typed.
   const fail = (m: string): never => back("/releases/new", "error", m, { version: raw.version, assetId: raw.assetId, commitRef: raw.commitRef, clientToken: raw.clientToken });
@@ -60,7 +62,7 @@ export async function actOnRelease(formData: FormData) {
   const path = `/releases/${id}`;
   const x = await db.release.findUnique({ where: { id }, select: { id: true, status: true, creatorId: true } });
   // Same reply for missing and forbidden so IDs cannot be probed.
-  if (!x || !canViewReleases(user)) redirect("/releases");
+  if (!x || !can(user, "tech.releases.read")) redirect("/releases");
   const dec = decideRelease(user, x, action, g(formData, "text"));
   if (!dec.ok) back(path, "error", dec.message);
   const ok = dec as Extract<typeof dec, { ok: true }>;
@@ -76,6 +78,17 @@ export async function actOnRelease(formData: FormData) {
       }
       await tx.releaseEvent.create({ data: { releaseId: x.id, actorId: user.id, action, fromStatus: x.status, toStatus: ok.to, comment: ok.text } });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: `release.${action}`, resourceType: "release", resourceId: x.id, outcome: "success" } });
+      // Only a recorded deployment is announced (plans, failures, cancellations and notes are not). The status guard above means a
+      // stale or repeated click never reaches this line, so one deployment sends one round of notifications.
+      if (action === "deploy") {
+        const members = await tx.departmentMembership.findMany({
+          where: { department: { slug: TECH_SLUG }, user: { status: "ACTIVE" } },
+          select: { userId: true, user: { select: { status: true } }, department: { select: { slug: true } } },
+          take: 500,
+        });
+        const to = releaseRecipients(members.map((m) => ({ userId: m.userId, status: m.user.status, departmentSlug: m.department.slug })), user.id);
+        if (to.length) await tx.notification.createMany({ data: to.map((userId) => ({ userId, type: "release.deployed", title: RELEASE_DEPLOYED_TITLE, releaseId: x.id })) });
+      }
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This release changed since you opened it. Review it and try again.");

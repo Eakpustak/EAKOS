@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { Building2, Plus } from "lucide-react";
 import type { Prisma } from "@prisma/client";
@@ -7,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
-import { VENDOR_CATEGORIES, canManageVendors, canViewVendors, vendorStatusLabel } from "@/lib/vendors";
+import { VENDOR_CATEGORIES, vendorStatusLabel } from "@/lib/vendors";
 import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -17,7 +18,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Vendors({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewVendors(user)) redirect("/");
+  if (!can(user, "operations.vendors.read")) redirect("/");
   const q = param(searchParams.q, 80);
   const category = (VENDOR_CATEGORIES as readonly string[]).includes(param(searchParams.category)) ? param(searchParams.category) : "";
   const status = ["ACTIVE", "INACTIVE"].includes(param(searchParams.status)) ? param(searchParams.status) : "ACTIVE";
@@ -34,7 +35,7 @@ export default async function Vendors({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Vendors" description="Who the company buys from. Vendors are deactivated, never deleted, so old purchases and invoices keep their link."
-        actions={canManageVendors(user) && <Link className="btn" href="/vendors/new"><Plus className="ic" aria-hidden="true" />Add vendor</Link>} />
+        actions={can(user, "operations.vendors.manage") && <Link className="btn" href="/vendors/new"><Plus className="ic" aria-hidden="true" />Add vendor</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <form className="filters card" method="get" action="/vendors">
         <Field id="q" label="Search"><input id="q" name="q" defaultValue={q} maxLength={80} placeholder="Name, contact or email" /></Field>

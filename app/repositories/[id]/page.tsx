@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
@@ -7,7 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { visibleProjectWhere } from "@/lib/projects";
-import { canManageRepos, canViewRepos } from "@/lib/github";
+
 import { GithubActivityList, GithubReleaseList } from "@/lib/github-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { updateRepo } from "../actions";
@@ -17,10 +18,10 @@ export const metadata = { title: "Repository" };
 
 export default async function RepositoryDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewRepos(user)) redirect("/");
+  if (!can(user, "tech.repos.read")) redirect("/");
   const r = await db.githubRepo.findUnique({ where: { id: params.id } });
   if (!r) redirect("/repositories");
-  const manage = canManageRepos(user);
+  const manage = can(user, "tech.repos.manage");
   const scope = visibleProjectWhere(user);
   const [releases, activity, project, projects] = await Promise.all([
     db.githubRelease.findMany({ where: { repoId: r.id }, orderBy: { publishedAt: "desc" }, take: 30, select: { id: true, tag: true, name: true, htmlUrl: true, prerelease: true, publishedAt: true } }),

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
@@ -10,7 +11,7 @@ import { visibleProjectWhere } from "@/lib/projects";
 import { SEVERITIES, isUnresolved, severityLabel } from "@/lib/incidents";
 import { IncidentStatusBadge, SeverityBadge } from "@/lib/incident-ui";
 import { MonitorStatusBadge, pingLabel } from "@/lib/monitoring-ui";
-import { WINDOWS, canManageMonitoring, canViewMonitoring, monitorStatusLabel, uptimeLabel, uptimePercent } from "@/lib/monitoring";
+import { WINDOWS, monitorStatusLabel, uptimeLabel, uptimePercent } from "@/lib/monitoring";
 import { SubmitButton } from "@/lib/submit-button";
 import { updateMonitor } from "../actions";
 
@@ -19,13 +20,13 @@ export const metadata = { title: "Monitor" };
 
 export default async function MonitorDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewMonitoring(user)) redirect("/");
+  if (!can(user, "tech.monitoring.read")) redirect("/");
   const m = await db.monitor.findUnique({
     where: { id: params.id },
     include: { asset: { select: { id: true, name: true } }, department: { select: { id: true, name: true } } },
   });
   if (!m) redirect("/monitoring");
-  const manage = canManageMonitoring(user);
+  const manage = can(user, "tech.monitoring.manage");
   const now = new Date();
   const since = new Date(now.getTime() - 31 * 86_400_000);
   const projectScope = visibleProjectWhere(user);

@@ -1,3 +1,4 @@
+import { isHeadOf } from "./dept-rules";
 import { LEAD_STAGES, OPEN_STAGES, SALES_SLUG, STAGE_LABEL } from "./leads";
 import { MANAGEMENT_SLUG } from "./hub";
 
@@ -15,9 +16,7 @@ import { MANAGEMENT_SLUG } from "./hub";
 export type PipelineViewer = { memberships: { type: string; department?: { slug: string } | null }[] };
 
 export function canViewPipelineSummary(u: PipelineViewer): boolean {
-  return u.memberships.some(
-    (m) => m.type === "HEAD" && (m.department?.slug === SALES_SLUG || m.department?.slug === MANAGEMENT_SLUG),
-  );
+  return isHeadOf(u, SALES_SLUG) || isHeadOf(u, MANAGEMENT_SLUG);
 }
 
 export type StageRow = { stage: string; label: string; count: number; open: boolean };
