@@ -1,53 +1,57 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import type { Prisma } from "@prisma/client";
 import { Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { todayStr } from "@/lib/tasks";
 import { canManageSales, canViewSales } from "@/lib/sales-invoices";
 import { SalesTable } from "@/lib/sales-invoice-ui";
+import { outstandingLabel } from "@/lib/dashboard";
+import { parseDueDate, todayStr } from "@/lib/tasks";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
-const PAGE = 25;
-const VIEWS = [["all", "All"], ["draft", "Drafts"], ["open", "Awaiting payment"], ["overdue", "Overdue"], ["paid", "Paid"], ["cancelled", "Cancelled"]] as const;
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function SalesInvoices({ searchParams }: { searchParams: { view?: string; page?: string; error?: string; ok?: string } }) {
+export default async function SalesInvoices({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewSales(user)) redirect("/");
-  const view = VIEWS.some(([v]) => v === searchParams.view) ? searchParams.view! : "all";
-  const page = Math.max(1, Number.parseInt(searchParams.page ?? "1", 10) || 1);
+  const views: [string, string][] = [["open", "Open"], ["overdue", "Overdue"], ["draft", "Drafts"], ["paid", "Paid"], ["all", "All"]];
+  const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
+  const page = pageParam(searchParams.page);
   const today = todayStr();
-  const todayDate = new Date(`${today}T00:00:00.000Z`);
-  const where: Prisma.SalesInvoiceWhereInput =
-    view === "draft" ? { status: "DRAFT" } : view === "open" ? { status: { in: ["SENT", "PARTIALLY_PAID"] } }
-    : view === "overdue" ? { status: { in: ["SENT", "PARTIALLY_PAID"] }, dueDate: { lt: todayDate } }
-    : view === "paid" ? { status: "PAID" } : view === "cancelled" ? { status: "CANCELLED" } : {};
-  const [rows, total] = await Promise.all([
+  const todayDate = parseDueDate(today)!;
+  const unpaid: Prisma.SalesInvoiceWhereInput = { status: { in: ["SENT", "PARTIALLY_PAID"] } };
+  const whereFor = (v: string): Prisma.SalesInvoiceWhereInput =>
+    v === "open" ? unpaid : v === "overdue" ? { ...unpaid, dueDate: { lt: todayDate } } : v === "draft" ? { status: "DRAFT" } : v === "paid" ? { status: "PAID" } : {};
+  const where = whereFor(view);
+  const [total, rows, overdueN, owed] = await Promise.all([
+    db.salesInvoice.count({ where }),
     db.salesInvoice.findMany({
-      where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE, take: PAGE,
+      where, orderBy: view === "open" || view === "overdue" ? [{ dueDate: "asc" }] : [{ createdAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
       select: { id: true, number: true, totalMinor: true, paidMinor: true, currency: true, issueDate: true, dueDate: true, status: true, client: { select: { name: true } } },
     }),
-    db.salesInvoice.count({ where }),
+    db.salesInvoice.count({ where: whereFor("overdue") }),
+    db.salesInvoice.findMany({ where: unpaid, select: { currency: true, totalMinor: true, paidMinor: true }, take: 5000 }),
   ]);
-  const pages = Math.max(1, Math.ceil(total / PAGE));
-  const qs = (o: { view?: string; page?: number }) => `/sales-invoices?${new URLSearchParams({ view, ...(o.view ? { view: o.view } : {}), page: String(o.page ?? 1) }).toString()}`;
+  const byCur = new Map<string, { minor: number; count: number }>();
+  for (const o of owed) { const g = byCur.get(o.currency) ?? { minor: 0, count: 0 }; g.minor += Math.max(0, o.totalMinor - o.paidMinor); g.count += 1; byCur.set(o.currency, g); }
   return (
     <Shell>
-      <PageHeader title="Sales invoices" description="Invoices you send to clients." actions={canManageSales(user) && <Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link>} />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      <nav aria-label="View" className="btn-row" style={{ margin: "1rem 0" }}>
-        {VIEWS.map(([v, l]) => <Link key={v} className={view === v ? "btn" : "btn ghost"} href={qs({ view: v })} aria-current={view === v ? "page" : undefined}>{l}</Link>)}
-      </nav>
-      <SalesTable rows={rows} today={today} empty="No invoices in this view." />
-      {pages > 1 && (
-        <p className="hint" style={{ marginTop: "1rem" }}>
-          Page {page} of {pages} · {page > 1 && <Link href={qs({ page: page - 1 })}>Previous</Link>}{page > 1 && page < pages && " · "}{page < pages && <Link href={qs({ page: page + 1 })}>Next</Link>}
-        </p>
-      )}
+      <PageHeader title="Sales invoices" description="Invoices you send to clients. Amounts in different currencies are never added together."
+        actions={canManageSales(user) && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link></span>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <div className="stats">
+        <div className="stat"><span className="stat-top">Owed to us</span><span className="stat-num">{outstandingLabel([...byCur].map(([currency, g]) => ({ currency, ...g })))}</span></div>
+        <div className={`stat${overdueN > 0 ? " bad" : ""}`}><span className="stat-top">Overdue</span><span className="stat-num">{overdueN}</span></div>
+      </div>
+      <Segmented label="Invoice view" items={views.map(([k, l]) => ({ label: l, href: listHref("/sales-invoices", { view: k === "open" ? "" : k }), active: k === view }))} />
+      <SalesTable rows={rows} today={today} empty={view === "overdue" ? "Nothing is overdue." : "No invoices here."} />
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/sales-invoices", { view: view === "open" ? "" : view, page: p > 1 ? p : null })} />
     </Shell>
   );
 }

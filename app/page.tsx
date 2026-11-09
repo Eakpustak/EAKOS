@@ -1,184 +1,148 @@
 import Link from "next/link";
-import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Inbox, ListTodo, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Bell, CalendarClock, CheckCircle2, Clock, FolderKanban, HandHelping, ListTodo, Receipt, TrendingUp, Users } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { PageHeader, EmptyState, PriorityBadge } from "@/lib/ui";
-import { OPEN_STATUSES, fmtDate, fmtDateTime, isOverdue, todayStr, visibleTaskWhere } from "@/lib/tasks";
+import { fmtDate, todayStr, visibleTaskWhere, OPEN_STATUSES, parseDueDate } from "@/lib/tasks";
+import { EmptyState, PageHeader } from "@/lib/ui";
+import { TaskTable } from "@/lib/task-ui";
 import { OPEN_LEAD_STAGES, approvalQueues, leaveReviewWhere, outstandingLabel, severeNote, visibleWidgets } from "@/lib/dashboard";
+import { visibleProjectWhere, OPEN_PROJECT_STATUSES } from "@/lib/projects";
 import { visibleLeadWhere } from "@/lib/leads";
-import { visibleProjectWhere } from "@/lib/projects";
 import { expenseWhere } from "@/lib/expenses";
 import { purchaseWhere } from "@/lib/purchases";
+import { untilLabel } from "@/lib/holidays";
 import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
 import { notificationPath } from "@/lib/notification-link";
+import { isUnresolved } from "@/lib/incidents";
+import { fmtDateTime } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
 
+function Tile({ href, icon: Icon, label, value, note, tone }: { href: string; icon: typeof ListTodo; label: string; value: string | number; note?: string; tone?: "warn" | "bad" }) {
+  return (
+    <Link href={href} className={`stat${tone ? ` ${tone}` : ""}`}>
+      <span className="stat-top">{label}<Icon className="ic" aria-hidden="true" /></span>
+      <span className="stat-num">{value}</span>
+      {note && <span className="stat-note">{note}</span>}
+    </Link>
+  );
+}
+
 export default async function Home() {
   const user = await requireUser();
+  const today = todayStr();
+  const todayDate = parseDueDate(today)!;
+  const weekEnd = new Date(todayDate.getTime() + 7 * 86_400_000);
+  const mine = { AND: [visibleTaskWhere(user), { assigneeId: user.id }] };
+  const open = { ...mine, AND: [...mine.AND, { status: { in: [...OPEN_STATUSES] } }] };
   const widgets = visibleWidgets(user);
-  const has = (w: (typeof widgets)[number]) => widgets.includes(w);
   const queues = approvalQueues(user);
 
-  const today = todayStr();
-  const start = new Date(`${today}T00:00:00.000Z`);
-  const weekEnd = new Date(start.getTime() + 7 * 86_400_000);
-  const open = [...OPEN_STATUSES];
-  // Same filters as /tasks (scope "assigned"), so a tile and the list behind it agree.
-  const mine = { AND: [visibleTaskWhere(user), { assigneeId: user.id }] };
-
-  const [openN, overdueN, dueWeekN, blockedN, awaitingHandovers, unread, nextUp, recent, holidayRows, people, projectN] = await Promise.all([
-    db.task.count({ where: { AND: [mine, { status: { in: open } }] } }),
-    db.task.count({ where: { AND: [mine, { status: { in: open }, dueAt: { lt: start } }] } }),
-    db.task.count({ where: { AND: [mine, { status: { in: open }, dueAt: { gte: start, lt: weekEnd } }] } }),
-    db.task.count({ where: { AND: [mine, { status: "BLOCKED" }] } }),
-    db.handover.count({ where: { receiverId: user.id, status: "PENDING" } }),
+  const [openN, overdueN, weekN, blockedN, handoverN, unreadN, nextUp] = await Promise.all([
+    db.task.count({ where: open }),
+    db.task.count({ where: { AND: [...open.AND, { dueAt: { lt: todayDate } }] } }),
+    db.task.count({ where: { AND: [...open.AND, { dueAt: { gte: todayDate, lte: weekEnd } }] } }),
+    db.task.count({ where: { AND: [...mine.AND, { status: "BLOCKED" }] } }),
+    db.handover.count({ where: { receiverId: user.id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } } }),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
     db.task.findMany({
-      where: { AND: [mine, { status: { in: open } }] },
-      orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }], take: 5,
-      select: { id: true, title: true, status: true, priority: true, dueAt: true },
+      where: open, take: 5, orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
+      select: { id: true, title: true, status: true, priority: true, dueAt: true, assignee: { select: { displayName: true } } },
     }),
-    db.notification.findMany({
-      where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5,
-      select: { id: true, title: true, createdAt: true, readAt: true, taskId: true, handoverId: true, contentId: true, leadId: true, projectId: true, leaveId: true, caseId: true, expenseId: true, purchaseId: true, serviceId: true },
-    }),
-    db.holiday.findMany({ where: relevantHolidayWhere(start), select: { id: true, date: true, name: true, type: true, recurring: true } }),
-    db.user.count({ where: { status: "ACTIVE" } }),
-    db.project.count({ where: { AND: [visibleProjectWhere(user), { status: "ACTIVE" }] } }),
   ]);
 
-  // Company widgets. A widget the person may not see is neither rendered nor queried: each query below is behind has(...).
-  const leadN = has("leads") ? await db.lead.count({ where: { AND: [visibleLeadWhere(user), { stage: { in: OPEN_LEAD_STAGES } }] } }) : 0;
-  const owed = has("invoices") ? await db.financeRecord.groupBy({ by: ["currency"], where: { kind: "INVOICE", status: "OPEN" }, _sum: { amountMinor: true }, _count: { _all: true } }) : [];
-  const incidentN = has("incidents") ? await db.incident.count({ where: { status: { not: "RESOLVED" } } }) : 0;
-  const severeN = has("incidents") ? await db.incident.count({ where: { status: { not: "RESOLVED" }, severity: { in: ["HIGH", "CRITICAL"] } } }) : 0;
-
-  const counts = await Promise.all(queues.map(async (q) => {
+  const queueCounts = await Promise.all(queues.map(async (q) => {
     switch (q.key) {
       case "leave": return db.leaveRequest.count({ where: leaveReviewWhere(user) });
       case "expense-approve": return db.expense.count({ where: expenseWhere(user, "review") });
       case "expense-pay": return db.expense.count({ where: expenseWhere(user, "pay") });
       case "purchase-approve": return db.purchaseRequest.count({ where: purchaseWhere(user, "review") });
-      case "purchase-order": return db.purchaseRequest.count({ where: purchaseWhere(user, "order") });
+      default: return db.purchaseRequest.count({ where: purchaseWhere(user, "order") });
     }
   }));
 
-  const holidays = upcomingOccurrences(holidayRows, today, 3);
+  const has = (w: string) => (widgets as string[]).includes(w);
+  const [people, projects, leads, invoiceGroups, incidents, holidays, recent] = await Promise.all([
+    db.user.count({ where: { status: "ACTIVE" } }),
+    db.project.count({ where: { AND: [visibleProjectWhere(user), { status: { in: [...OPEN_PROJECT_STATUSES] } }] } }),
+    has("leads") ? db.lead.count({ where: { AND: [visibleLeadWhere(user), { stage: { in: [...OPEN_LEAD_STAGES] } }] } }) : Promise.resolve(0),
+    has("invoices") ? db.financeRecord.groupBy({ by: ["currency"], where: { kind: "INVOICE", status: "OPEN" }, _sum: { amountMinor: true }, _count: { _all: true } }) : Promise.resolve([]),
+    has("incidents") ? db.incident.findMany({ where: { status: { notIn: ["RESOLVED", "CLOSED"] } }, select: { status: true, severity: true }, take: 500 }) : Promise.resolve([]),
+    db.holiday.findMany({ where: relevantHolidayWhere(todayDate), orderBy: { date: "asc" }, select: { id: true, date: true, name: true, type: true, recurring: true } }),
+    db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5 }),
+  ]);
+
+  const unresolved = incidents.filter((i) => isUnresolved(i.status));
+  const severe = unresolved.filter((i) => i.severity === "HIGH" || i.severity === "CRITICAL").length;
+  const nextHolidays = upcomingOccurrences(holidays, today, 3);
+  const decisionsTotal = queueCounts.reduce((a, b) => a + b, 0);
 
   return (
     <Shell>
-      <PageHeader title="My work" description={`Hello, ${user.displayName}. Here is what needs you today.`} />
+      <PageHeader title="My work" description={`Hello ${user.displayName.split(" ")[0]}. Here is what needs you today.`} />
 
-      <section className="stats" aria-label="My work" style={{ marginBottom: "1.5rem" }}>
-        <Link className="stat" href="/tasks?scope=assigned&status=open">
-          <span className="stat-top">Open tasks<ListTodo className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{openN}</span>
-        </Link>
-        <Link className={`stat${overdueN > 0 ? " bad" : ""}`} href="/tasks?scope=assigned&overdue=1">
-          <span className="stat-top">Overdue<AlertTriangle className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{overdueN}</span>
-        </Link>
-        <Link className="stat" href="/tasks?scope=assigned&due=week">
-          <span className="stat-top">Due in 7 days<CalendarClock className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{dueWeekN}</span>
-        </Link>
-        <Link className={`stat${blockedN > 0 ? " warn" : ""}`} href="/tasks?scope=assigned&status=BLOCKED">
-          <span className="stat-top">Blocked<ShieldAlert className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{blockedN}</span>
-        </Link>
-        <Link className={`stat${awaitingHandovers > 0 ? " warn" : ""}`} href="/handovers?scope=incoming&status=PENDING">
-          <span className="stat-top">Handovers to answer<Inbox className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{awaitingHandovers}</span>
-        </Link>
-        <Link className="stat" href="/notifications">
-          <span className="stat-top">Unread notifications<Bell className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{unread}</span>
-        </Link>
+      <div className="stats dash-stats">
+        <Tile href="/tasks" icon={ListTodo} label="Open tasks" value={openN} note="Assigned to you" />
+        <Tile href="/tasks?due=overdue" icon={AlertTriangle} label="Overdue" value={overdueN} tone={overdueN > 0 ? "bad" : undefined} />
+        <Tile href="/tasks?due=week" icon={CalendarClock} label="Due in 7 days" value={weekN} />
+        <Tile href="/tasks?status=BLOCKED" icon={Clock} label="Blocked" value={blockedN} tone={blockedN > 0 ? "warn" : undefined} />
+        <Tile href="/handovers" icon={HandHelping} label="Handovers to answer" value={handoverN} tone={handoverN > 0 ? "warn" : undefined} />
+        <Tile href="/notifications" icon={Bell} label="Unread notifications" value={unreadN} />
+      </div>
+
+      <section className="section" aria-labelledby="next-up">
+        <div className="section-head"><h2 id="next-up">Next up</h2><Link href="/tasks">All tasks</Link></div>
+        <TaskTable rows={nextUp} empty="You have no open tasks. Nice." />
       </section>
 
       {queues.length > 0 && (
-        <section className="card" style={{ marginBottom: "1.5rem" }} aria-label="Waiting on your decision">
-          <div className="card-head"><h2>Waiting on your decision</h2></div>
-          <ul className="list">
-            {queues.map((q, i) => (
-              <li key={q.key}>
-                <Link href={q.href}>{q.label}</Link>
-                <span className="num" style={{ marginLeft: "auto" }}>{counts[i] ?? 0}</span>
-              </li>
-            ))}
-          </ul>
+        <section className="section" aria-labelledby="decide">
+          <div className="section-head"><h2 id="decide">Waiting on your decision</h2></div>
+          <div className="stats dash-stats">
+            {queues.map((q, i) => <Tile key={q.key} href={q.href} icon={CheckCircle2} label={q.label} value={queueCounts[i]} tone={queueCounts[i] > 0 ? "warn" : undefined} />)}
+          </div>
+          {decisionsTotal === 0 && <p className="muted">Nothing is waiting for you.</p>}
         </section>
       )}
 
-      <h2 style={{ fontSize: "1rem", margin: "0 0 .75rem" }}>Company</h2>
-      <section className="stats" aria-label="Company" style={{ marginBottom: "1.5rem" }}>
-        <Link className="stat" href="/directory"><span className="stat-top">People</span><span className="stat-num">{people}</span></Link>
-        <Link className="stat" href="/projects"><span className="stat-top">Active projects</span><span className="stat-num">{projectN}</span></Link>
-        {has("leads") && <Link className="stat" href="/leads"><span className="stat-top">Open leads</span><span className="stat-num">{leadN}</span></Link>}
-        {has("invoices") && (
-          <Link className="stat" href="/invoices"><span className="stat-top">Outstanding invoices</span><span className="stat-num" style={{ fontSize: "1.25rem" }}>{outstandingLabel(owed.map((o) => ({ currency: o.currency, minor: o._sum.amountMinor ?? 0, count: o._count._all })))}</span></Link>
-        )}
-        {has("incidents") && (
-          <Link className={`stat${severeN > 0 ? " bad" : ""}`} href="/incidents"><span className="stat-top">Active incidents</span><span className="stat-num">{incidentN}</span>{severeN > 0 && <span className="stat-note">{severeNote(severeN)}</span>}</Link>
-        )}
+      <section className="section" aria-labelledby="company">
+        <div className="section-head"><h2 id="company">Company</h2></div>
+        <div className="stats dash-stats">
+          <Tile href="/directory" icon={Users} label="People" value={people} note="Active employees" />
+          <Tile href="/projects" icon={FolderKanban} label="Active projects" value={projects} />
+          {has("leads") && <Tile href="/leads" icon={TrendingUp} label="Open leads" value={leads} />}
+          {has("invoices") && <Tile href="/invoices" icon={Receipt} label="Outstanding invoices" value={outstandingLabel(invoiceGroups.map((g) => ({ currency: g.currency, minor: g._sum.amountMinor ?? 0, count: g._count._all })))} />}
+          {has("incidents") && <Tile href="/incidents" icon={AlertTriangle} label="Active incidents" value={unresolved.length} note={severeNote(severe)} tone={severe > 0 ? "bad" : undefined} />}
+        </div>
       </section>
 
-      <div className="dash-cols">
-        <section className="card" aria-label="Next up">
-          <div className="card-head"><h2>Next up</h2></div>
-          {nextUp.length === 0 ? (
-            <EmptyState icon={CheckCircle2} title="Nothing open">You have no open tasks assigned to you.</EmptyState>
-          ) : (
-            <ul className="list">
-              {nextUp.map((t) => (
-                <li key={t.id}>
-                  <Link href={`/tasks/${t.id}`}>{t.title}</Link>
-                  <span style={{ marginLeft: "auto" }} className="btn-row">
-                    <PriorityBadge priority={t.priority} />
-                    <span className={`num${isOverdue(t) ? " overdue" : ""}`}>{fmtDate(t.dueAt)}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className="card-foot"><Link href="/tasks">All tasks</Link></div>
-        </section>
-
-        <div style={{ display: "grid", gap: "1.5rem", alignContent: "start" }}>
-          <section className="card" aria-label="Upcoming holidays">
-            <div className="card-head"><h2>Upcoming holidays</h2></div>
-            {holidays.length === 0 ? (
-              <div className="card-body muted">No upcoming holidays on the calendar.</div>
-            ) : (
+      <div className="dash-cols section">
+        <section aria-labelledby="hol">
+          <div className="section-head"><h2 id="hol">Upcoming holidays</h2><Link href="/holidays">Calendar</Link></div>
+          <div className="table-wrap">
+            {nextHolidays.length === 0 ? <EmptyState icon={CalendarClock} title="No upcoming holidays">None are scheduled.</EmptyState> : (
               <ul className="list">
-                {holidays.map((h) => <li key={`${h.id}-${h.date}`}><span>{h.name}</span><span className="num" style={{ marginLeft: "auto" }}>{fmtDate(new Date(`${h.date}T00:00:00.000Z`))}</span></li>)}
-              </ul>
-            )}
-            <div className="card-foot"><Link href="/holidays">Holiday calendar</Link></div>
-          </section>
-
-          <section className="card" aria-label="Recent activity">
-            <div className="card-head"><h2>Recent activity</h2></div>
-            {recent.length === 0 ? (
-              <div className="card-body muted">Nothing yet.</div>
-            ) : (
-              <ul className="list">
-                {recent.map((n) => {
-                  const href = notificationPath(n);
-                  return (
-                    <li key={n.id} className={n.readAt ? undefined : "unread"}>
-                      {href ? <Link href={href}>{n.title}</Link> : <span>{n.title}</span>}
-                      <span className="muted" style={{ marginLeft: "auto" }}>{fmtDateTime(n.createdAt)}</span>
-                    </li>
-                  );
+                {nextHolidays.map((h) => {
+                  return <li key={h.id + h.date}><div className="grow"><b>{h.name}</b><span className="sub-line muted">{fmtDate(new Date(`${h.date}T00:00:00Z`))} · {untilLabel(h.date, today)}</span></div></li>;
                 })}
               </ul>
             )}
-            <div className="card-foot"><Link href="/notifications">All notifications</Link></div>
-          </section>
-        </div>
+          </div>
+        </section>
+        <section aria-labelledby="act">
+          <div className="section-head"><h2 id="act">Recent activity</h2><Link href="/notifications">All notifications</Link></div>
+          <div className="table-wrap">
+            {recent.length === 0 ? <EmptyState icon={Bell} title="Nothing yet">Updates about your work appear here.</EmptyState> : (
+              <ul className="list">
+                {recent.map((n) => {
+                  const href = notificationPath(n);
+                  return <li key={n.id} className={n.readAt ? "" : "unread"}><div className="grow">{href ? <Link href={href}>{n.title}</Link> : <b>{n.title}</b>}<span className="sub-line muted">{fmtDateTime(n.createdAt)}</span></div></li>;
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
       </div>
     </Shell>
   );

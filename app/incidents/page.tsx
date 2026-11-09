@@ -1,41 +1,49 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { IncidentTable } from "@/lib/incident-ui";
-import { canReportIncident, canViewIncidents } from "@/lib/incidents";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import type { Prisma } from "@prisma/client";
+import { canReportIncident, canViewIncidents } from "@/lib/incidents";
+import { IncidentTable } from "@/lib/incident-ui";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
-const VIEWS = [["open", "Open"], ["mine", "Assigned to me"], ["resolved", "Resolved"], ["all", "All"]] as const;
-const PAGE = 25;
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
+const UNRESOLVED = ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING"] as const;
 
-export default async function Incidents({ searchParams }: { searchParams: { view?: string; page?: string; error?: string; ok?: string } }) {
+export default async function Incidents({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   if (!canViewIncidents(user)) redirect("/");
-  const view = VIEWS.some(([v]) => v === searchParams.view) ? searchParams.view! : "open";
-  const page = Math.max(1, Math.min(1000, Number(searchParams.page) || 1));
-  const where: Prisma.IncidentWhereInput = view === "open" ? { status: { not: "RESOLVED" } } : view === "mine" ? { assigneeId: user.id, status: { not: "RESOLVED" } } : view === "resolved" ? { status: "RESOLVED" } : {};
-  const [rows, total] = await Promise.all([
-    db.incident.findMany({ where, orderBy: [{ createdAt: "desc" }], skip: (page - 1) * PAGE, take: PAGE,
-      select: { id: true, title: true, severity: true, status: true, createdAt: true, assignee: { select: { displayName: true } }, asset: { select: { name: true } } } }),
+  const views: [string, string][] = [["open", "Open"], ["mine", "Assigned to me"], ["resolved", "Resolved"], ["all", "All"]];
+  const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
+  const page = pageParam(searchParams.page);
+  const whereFor = (v: string): Prisma.IncidentWhereInput =>
+    v === "mine" ? { assigneeId: user.id, status: { in: [...UNRESOLVED] } }
+    : v === "resolved" ? { status: { in: ["RESOLVED", "CLOSED"] } }
+    : v === "all" ? {} : { status: { in: [...UNRESOLVED] } };
+  const where = whereFor(view);
+  const [total, rows, openN, mineN] = await Promise.all([
     db.incident.count({ where }),
+    db.incident.findMany({
+      where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, title: true, severity: true, status: true, createdAt: true, assignee: { select: { displayName: true } }, asset: { select: { name: true } } },
+    }),
+    db.incident.count({ where: whereFor("open") }),
+    db.incident.count({ where: whereFor("mine") }),
   ]);
-  const pages = Math.max(1, Math.ceil(total / PAGE));
   return (
     <Shell>
-      <PageHeader title="Incidents" description="Technology incidents and their history. Never paste passwords, keys, logs with secrets or customer data."
+      <PageHeader title="Incidents" description="Technology incidents and automatic records from monitoring. Never put passwords or customer data in an incident."
         actions={canReportIncident(user) && <Link className="btn" href="/incidents/new"><Plus className="ic" aria-hidden="true" />Report incident</Link>} />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      <nav aria-label="View" className="btn-row" style={{ marginBottom: "1rem" }}>
-        {VIEWS.map(([v, l]) => <Link key={v} className={view === v ? "btn" : "btn ghost"} href={`/incidents?view=${v}`} aria-current={view === v ? "page" : undefined}>{l}</Link>)}
-      </nav>
-      <IncidentTable rows={rows} empty={view === "resolved" ? "No resolved incidents yet." : "Nothing here. That is good news."} />
-      {pages > 1 && <p className="hint" style={{ marginTop: "1rem" }}>Page {page} of {pages} · {page > 1 && <Link href={`/incidents?view=${view}&page=${page - 1}`}>Previous</Link>}{page > 1 && page < pages && " · "}{page < pages && <Link href={`/incidents?view=${view}&page=${page + 1}`}>Next</Link>}</p>}
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Incident view" items={views.map(([k, l]) => ({ label: l, href: listHref("/incidents", { view: k }), active: k === view, count: k === "open" ? openN : k === "mine" ? mineN : undefined }))} />
+      <IncidentTable rows={rows} empty={view === "resolved" ? "Nothing has been resolved yet." : "No incidents here."} />
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/incidents", { view, page: p > 1 ? p : null })} />
     </Shell>
   );
 }

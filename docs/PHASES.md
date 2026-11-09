@@ -644,6 +644,8 @@ Do not turn EAKOS into a GitHub replacement. GitHub remains the source of truth 
 
 **Priority:** Critical
 
+> Status 2026-11-09: slice 1 written (MEMORY 54): registry, access rules, employee dashboard, admin controls, access history, direct access. NOT done: SSO, seeding the initial applications, history retention. Nothing built against the Prisma client; migration not run.
+
 Build an administrator-controlled application launcher.
 
 The objective is to provide employees with one place to access the tools they need.

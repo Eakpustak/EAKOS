@@ -1,97 +1,69 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { ClipboardCheck, ListChecks, Plus } from "lucide-react";
+import { ClipboardCheck, Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDate, todayStr } from "@/lib/tasks";
+import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader, Person } from "@/lib/ui";
-import { canManageCases, caseProgress, caseStatusLabel, caseTypeLabel, itemOverdue } from "@/lib/checklists";
+import { Progress } from "@/lib/project-ui";
+import { caseProgress, canManageCases, caseDateLabel, caseStatusLabel, caseTypeLabel, itemOverdue, visibleCaseWhere } from "@/lib/checklists";
+import { fmtDate, todayStr } from "@/lib/tasks";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function Checklists({ searchParams }: { searchParams: { view?: string } }) {
+export default async function Checklists({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const hr = canManageCases(user);
+  const manage = canManageCases(user);
+  const view = param(searchParams.view) === "closed" ? "closed" : "open";
+  const page = pageParam(searchParams.page);
   const today = todayStr();
-  const mine = await db.caseItem.findMany({
-    where: { ownerId: user.id, status: "OPEN", case: { status: "OPEN", subjectId: { not: user.id } } },
-    orderBy: [{ dueAt: "asc" }, { createdAt: "asc" }], take: 100,
-    include: { case: { select: { id: true, type: true, subject: { select: { displayName: true } } } } },
-  });
-  if (!hr && mine.length === 0) redirect("/");
-
-  const closed = searchParams.view === "closed";
-  const cases = hr
-    ? await db.peopleCase.findMany({
-        where: { status: closed ? { in: ["COMPLETED", "CANCELLED"] } : "OPEN", subjectId: { not: user.id } },
-        orderBy: { createdAt: "desc" }, take: 100,
-        include: { subject: { select: { displayName: true } }, items: { select: { status: true, dueAt: true } } },
-      })
-    : [];
-
+  // The subject of a checklist never sees it; HR head sees all others; step owners see the cases they own steps in.
+  const where: Prisma.PeopleCaseWhereInput = { AND: [visibleCaseWhere(user), view === "open" ? { status: "OPEN" } : { status: { not: "OPEN" } }] };
+  const [total, rows] = await Promise.all([
+    db.peopleCase.count({ where }),
+    db.peopleCase.findMany({
+      where, orderBy: view === "open" ? [{ effectiveDate: "asc" }] : [{ closedAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, type: true, status: true, effectiveDate: true, subject: { select: { displayName: true } }, items: { select: { status: true, dueAt: true, ownerId: true } } },
+    }),
+  ]);
   return (
     <Shell>
-      <PageHeader
-        title="Checklists"
-        description="Onboarding and offboarding steps with a named owner for each. Nothing closes or switches off an account by itself."
-        actions={hr && <Link className="btn" href="/checklists/new"><Plus className="ic" aria-hidden="true" />New checklist</Link>}
-      />
-
-      <section className="section" aria-labelledby="mine-h">
-        <div className="section-head"><h2 id="mine-h">Assigned to you <span className="muted num">({mine.length})</span></h2></div>
-        {mine.length === 0 ? (
-          <div className="table-wrap"><EmptyState icon={ClipboardCheck} title="Nothing assigned to you">Checklist items you own will appear here.</EmptyState></div>
+      <PageHeader title="Checklists" description="Onboarding and offboarding steps, each with one responsible person. You never see a checklist about yourself."
+        actions={manage && <Link className="btn" href="/checklists/new"><Plus className="ic" aria-hidden="true" />New checklist</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Checklist state" items={[{ label: "Open", href: listHref("/checklists", {}), active: view === "open" }, { label: "Closed", href: listHref("/checklists", { view: "closed" }), active: view === "closed" }]} />
+      <div className="table-wrap" style={{ marginTop: ".9rem" }}>
+        {rows.length === 0 ? (
+          <EmptyState icon={ClipboardCheck} title={view === "open" ? "No open checklists" : "No closed checklists"}>{manage ? "Start one when someone joins or leaves." : "A checklist appears here when you are given a step in it."}</EmptyState>
         ) : (
-          <div className="table-wrap"><div className="table-scroll">
+          <div className="table-scroll">
             <table className="responsive">
-              <thead><tr><th>Item</th><th>Checklist</th><th>Due</th></tr></thead>
+              <thead><tr><th>Person</th><th>Type</th><th>Date</th><th>Progress</th><th>{view === "open" ? "Your open steps" : "Outcome"}</th></tr></thead>
               <tbody>
-                {mine.map((i) => (
-                  <tr key={i.id}>
-                    <td className="primary"><Link href={`/checklists/${i.case.id}`}>{i.title}</Link></td>
-                    <td data-label="Checklist">{caseTypeLabel(i.case.type)} · {i.case.subject.displayName}</td>
-                    <td data-label="Due" className="num">{fmtDate(i.dueAt)}{itemOverdue(i, today) && <> <span className="badge off">Overdue</span></>}</td>
-                  </tr>
-                ))}
+                {rows.map((c) => {
+                  const p = caseProgress(c.items);
+                  const mine = c.items.filter((i) => i.ownerId === user.id && i.status === "OPEN");
+                  const late = c.items.some((i) => itemOverdue(i, today));
+                  return (
+                    <tr key={c.id}>
+                      <td className="primary"><Link className="row-link" href={`/checklists/${c.id}`}><Person name={c.subject.displayName} /></Link></td>
+                      <td data-label="Type">{caseTypeLabel(c.type)}</td>
+                      <td data-label={caseDateLabel(c.type)} className="num">{fmtDate(c.effectiveDate)}</td>
+                      <td data-label="Progress"><Progress done={p.done} total={p.total} pct={p.pct} />{late && c.status === "OPEN" && <span className="sub-line overdue">A step is overdue</span>}</td>
+                      <td data-label="Steps" className="num">{view === "open" ? mine.length : caseStatusLabel(c.status)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
-          </div></div>
-        )}
-      </section>
-
-      {hr && (
-        <section className="section" aria-labelledby="all-h">
-          <div className="section-head">
-            <h2 id="all-h">{closed ? "Closed checklists" : "Checklists in progress"} <span className="muted num">({cases.length})</span></h2>
-            <Link href={closed ? "/checklists" : "/checklists?view=closed"}>{closed ? "Show in progress" : "Show closed"}</Link>
           </div>
-          {cases.length === 0 ? (
-            <div className="table-wrap"><EmptyState icon={ListChecks} title={closed ? "No closed checklists" : "No checklists in progress"}>{closed ? "Completed and cancelled checklists will appear here." : "Open one when someone joins or leaves."}</EmptyState></div>
-          ) : (
-            <div className="table-wrap"><div className="table-scroll">
-              <table className="responsive">
-                <thead><tr><th>Person</th><th>Type</th><th>Date</th><th>Progress</th><th>Status</th></tr></thead>
-                <tbody>
-                  {cases.map((c) => {
-                    const p = caseProgress(c.items);
-                    const late = c.items.filter((i) => itemOverdue(i, today)).length;
-                    return (
-                      <tr key={c.id}>
-                        <td className="primary"><Link href={`/checklists/${c.id}`}><Person name={c.subject.displayName} /></Link></td>
-                        <td data-label="Type">{caseTypeLabel(c.type)}</td>
-                        <td data-label="Date" className="num">{fmtDate(c.effectiveDate)}</td>
-                        <td data-label="Progress" className="num">{p.done} of {p.total}{late > 0 && <> <span className="badge off">{late} overdue</span></>}</td>
-                        <td data-label="Status">{caseStatusLabel(c.status)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div></div>
-          )}
-        </section>
-      )}
+        )}
+        <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/checklists", { view: view === "closed" ? "closed" : "", page: p > 1 ? p : null })} />
+      </div>
     </Shell>
   );
 }

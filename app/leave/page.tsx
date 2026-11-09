@@ -1,48 +1,48 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
+import type { Prisma } from "@prisma/client";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { LeaveTable } from "@/lib/leave-ui";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { isHrHead } from "@/lib/leave";
+import { isHrHead, visibleLeaveWhere } from "@/lib/leave";
+import { leaveReviewWhere } from "@/lib/dashboard";
+import { LeaveTable } from "@/lib/leave-ui";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function Leave({ searchParams }: { searchParams: { view?: string; error?: string; ok?: string } }) {
+export default async function Leave({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const heads = user.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
+  const isHead = user.memberships.some((m) => m.type === "HEAD");
   const hr = isHrHead(user);
-  const views = [["mine", "My requests"], ...(heads.length ? [["review", "To decide"]] : []), ...(hr ? [["all", "Everyone (read-only)"]] : [])] as [string, string][];
-  const view = views.some(([v]) => v === searchParams.view) ? searchParams.view! : "mine";
+  const views: [string, string][] = [["mine", "My leave"], ...(isHead ? [["review", "To decide"] as [string, string]] : []), ...(hr ? [["all", "Everyone"] as [string, string]] : [])];
+  const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "mine";
+  const page = pageParam(searchParams.page);
 
-  const where =
-    view === "review" ? { approverDepartmentId: { in: heads }, requesterId: { not: user.id }, status: "PENDING" as const }
-    : view === "all" ? {}
-    : { requesterId: user.id };
-  const rows = await db.leaveRequest.findMany({
-    where, orderBy: [{ status: "asc" }, { startDate: "desc" }], take: 100,
-    select: { id: true, leaveType: true, startDate: true, endDate: true, status: true, requester: { select: { displayName: true } } },
-  });
+  // Every view is intersected with what this person may read, so a hand-typed ?view= cannot widen access.
+  const viewWhere: Prisma.LeaveRequestWhereInput = view === "review" ? leaveReviewWhere(user) : view === "all" ? {} : { requesterId: user.id };
+  const where: Prisma.LeaveRequestWhereInput = { AND: [visibleLeaveWhere(user), viewWhere] };
+  const [total, rows, toDecide] = await Promise.all([
+    db.leaveRequest.count({ where }),
+    db.leaveRequest.findMany({
+      where, orderBy: [{ startDate: "desc" }, { createdAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, leaveType: true, startDate: true, endDate: true, status: true, requester: { select: { displayName: true } } },
+    }),
+    isHead ? db.leaveRequest.count({ where: leaveReviewWhere(user) }) : Promise.resolve(0),
+  ]);
 
   return (
     <Shell>
-      <PageHeader
-        title="Leave"
-        description="Ask for leave and see the decision here. Reasons are visible only to you, the approving department head and the HR head."
-        actions={<Link className="btn" href="/leave/new"><Plus className="ic" aria-hidden="true" />Request leave</Link>}
-      />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      {views.length > 1 && (
-        <nav aria-label="View" className="btn-row" style={{ marginBottom: "1rem" }}>
-          {views.map(([v, label]) => <Link key={v} className={view === v ? "btn" : "btn ghost"} href={`/leave?view=${v}`} aria-current={view === v ? "page" : undefined}>{label}</Link>)}
-        </nav>
-      )}
-      <LeaveTable
-        rows={rows} showPerson={view !== "mine"}
-        empty={view === "review" ? "No requests are waiting for your decision." : view === "all" ? "No leave requests yet." : "You have not asked for leave yet."}
-      />
+      <PageHeader title="Leave" description="Request leave and follow its decision. Your department head decides; the Management head decides for heads."
+        actions={<Link className="btn" href="/leave/new"><Plus className="ic" aria-hidden="true" />Request leave</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Leave view" items={views.map(([k, l]) => ({ label: l, href: listHref("/leave", { view: k }), active: k === view, count: k === "review" ? toDecide : undefined }))} />
+      <LeaveTable rows={rows} showPerson={view !== "mine"} empty={view === "review" ? "Nothing is waiting for your decision." : view === "all" ? "No leave has been requested." : "You have not requested any leave."} />
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/leave", { view, page: p > 1 ? p : null })} />
     </Shell>
   );
 }

@@ -12,7 +12,7 @@ import { actOnIncident, assignIncident } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
-const EVENT_LABEL: Record<string, string> = { report: "Reported", assign: "Assignment changed", start: "Investigation started", mitigate: "Mitigated", resolve: "Resolved", reopen: "Reopened", note: "Note" };
+const EVENT_LABEL: Record<string, string> = { report: "Reported", assign: "Assignment changed", start: "Investigation started", identify: "Root cause identified", monitor: "Fix applied, monitoring", mitigate: "Mitigated", close: "Closed", resolve: "Resolved", reopen: "Reopened", note: "Note", detected: "Detected by monitoring", recovered: "Service recovered" };
 
 function duration(a: Date, b: Date): string {
   const mins = Math.max(0, Math.round((b.getTime() - a.getTime()) / 60000));
@@ -47,24 +47,30 @@ export default async function IncidentDetail({ params, searchParams }: { params:
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {x.status === "OPEN" && !x.assignee && <Alert kind="info">Nobody is assigned yet. The Technology head assigns incidents.</Alert>}
-      {x.status === "RESOLVED" && x.resolvedAt && <Alert kind="ok">Resolved after {duration(x.createdAt, x.resolvedAt)}: “{x.resolutionNote}”</Alert>}
+      {x.status === "RESOLVED" && x.resolvedAt && <Alert kind="ok">Resolved after {duration(x.createdAt, x.resolvedAt)}: “{x.resolutionNote}”. Waiting for the Technology head to verify and close it.</Alert>}
+      {x.status === "CLOSED" && <Alert kind="ok">Closed{x.closedAt ? ` on ${fmtDateTime(x.closedAt)}` : ""}.{x.resolutionNote ? ` Resolution: “${x.resolutionNote}”` : ""}</Alert>}
       <div className="layout-2">
         <div className="stack">
-          <section className="card"><div className="card-head"><h2>What is happening</h2></div><div className="card-body"><p className="desc">{x.description}</p></div></section>
+          <section className="card"><div className="card-head"><h2>What is happening</h2></div><div className="card-body"><p className="desc" style={{ whiteSpace: "pre-line" }}>{x.description}</p></div></section>
+          <section className="card" aria-labelledby="rc-h"><div className="card-head"><h2 id="rc-h">Root cause and resolution</h2></div><div className="card-body"><dl className="props">
+            <div><dt>Root cause</dt><dd>{x.rootCause ?? <span className="muted">Not recorded yet</span>}</dd></div>
+            <div><dt>Resolution notes</dt><dd>{x.resolutionNote ?? <span className="muted">Not recorded yet</span>}</dd></div>
+          </dl></div></section>
           <section className="card" aria-labelledby="h-h">
             <div className="card-head"><h2 id="h-h">History</h2></div>
             <div className="card-body"><ol className="timeline">{x.events.map((ev) => (
-              <li key={ev.id}><b>{EVENT_LABEL[ev.action] ?? ev.action}</b> by {ev.actor.displayName} · <span className="num">{fmtDateTime(ev.createdAt)}</span>
+              <li key={ev.id}><b>{EVENT_LABEL[ev.action] ?? ev.action}</b> by {ev.actor?.displayName ?? "Monitoring (automatic)"} · <span className="num">{fmtDateTime(ev.createdAt)}</span>
                 {ev.comment && <div className="muted">“{ev.comment}”</div>}</li>
             ))}</ol></div>
           </section>
         </div>
         <aside className="stack" aria-label="Incident details and actions">
           <section className="card"><div className="card-head"><h2>Details</h2></div><div className="card-body"><dl className="props">
-            <div><dt>Reported by</dt><dd><Person name={x.reporter.displayName} /></dd></div>
+            <div><dt>Reported by</dt><dd>{x.reporter ? <Person name={x.reporter.displayName} /> : "Uptime Kuma (automatic)"}</dd></div>
             <div><dt>Reported</dt><dd className="num">{fmtDateTime(x.createdAt)}</dd></div>
             <div><dt>Assigned to</dt><dd>{x.assignee ? <Person name={x.assignee.displayName} /> : "Unassigned"}</dd></div>
             {x.resolvedAt && <div><dt>Resolved</dt><dd className="num">{fmtDateTime(x.resolvedAt)}</dd></div>}
+            {x.closedAt && <div><dt>Closed</dt><dd className="num">{fmtDateTime(x.closedAt)}</dd></div>}
           </dl></div></section>
           {canAssign && (
             <section className="card"><div className="card-head"><h2>Assign</h2></div><div className="card-body">
@@ -80,8 +86,10 @@ export default async function IncidentDetail({ params, searchParams }: { params:
           {actions.length > 0 && (
             <section className="card"><div className="card-head"><h2>Update</h2></div><div className="card-body">
               {actions.includes("start") && textForm("start", "Note", false, "Start investigating")}
-              {actions.includes("mitigate") && textForm("mitigate", "What reduced the impact?", true, "Mark as mitigated")}
+              {actions.includes("identify") && textForm("identify", "What is the root cause?", true, "Record root cause")}
+              {actions.includes("monitor") && textForm("monitor", "What was done to fix or reduce it?", true, "Fix applied, monitor")}
               {actions.includes("resolve") && textForm("resolve", "What fixed it? (kept with the incident)", true, "Resolve incident")}
+              {actions.includes("close") && textForm("close", "Verification note (optional)", false, "Verify and close")}
               {actions.includes("reopen") && textForm("reopen", "Why is it reopened?", true, "Reopen incident", true)}
               {actions.includes("note") && textForm("note", "Add a note", true, "Add note")}
             </div></section>

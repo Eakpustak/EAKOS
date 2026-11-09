@@ -1,5 +1,6 @@
 import { Building2 } from "lucide-react";
 import { requireUser } from "./auth";
+import { DONE_STATUSES } from "./incidents";
 import { db } from "./db";
 import SignOutButton from "./signout";
 import { NavItem, ShellFrame } from "./shell-client";
@@ -26,7 +27,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const renewalRows = canViewRenewals(user) ? await db.renewal.findMany({ where: { status: "ACTIVE" }, select: { status: true, renewalDate: true, reminderDays: true }, take: 500 }) : [];
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
   // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
-  const openIncidents = canViewAssets(user) ? await db.incident.count({ where: { status: { not: "RESOLVED" }, OR: [{ assigneeId: user.id }, ...(isTechHead(user) ? [{ assigneeId: null }] : [])] } }) : 0;
+  const openIncidents = canViewAssets(user) ? await db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(isTechHead(user) ? [{ assigneeId: null }] : [])] } }) : 0;
   const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
@@ -42,6 +43,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="tasks" href="/tasks" label="Tasks" icon="tasks" />,
         <NavItem key="handovers" href="/handovers" label="Handovers" icon="handovers" count={awaitingHandovers} countLabel="awaiting your response" />,
         <NavItem key="projects" href="/projects" label="Projects" icon="projects" />,
+        <NavItem key="apps" href="/apps" label="Applications" icon="apps" />,
         (canManageCases(user) || openCaseItems > 0) && <NavItem key="checklists" href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />,
         isSalesMember(user) && <NavItem key="leads" href="/leads" label="Leads" icon="leads" />,
         canViewPipelineSummary(user) && <NavItem key="pipeline" href="/pipeline" label="Pipeline summary" icon="pipeline" />,
@@ -77,6 +79,8 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       items: canViewAssets(user) ? [
         <NavItem key="assets" href="/assets" label="Technical assets" icon="assets" />,
         <NavItem key="incidents" href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />,
+        <NavItem key="monitoring" href="/monitoring" label="Monitoring" icon="monitoring" />,
+        <NavItem key="repos" href="/repositories" label="Repositories" icon="repos" />,
         <NavItem key="releases" href="/releases" label="Releases" icon="releases" />,
         <NavItem key="sops" href="/hub?type=POLICY&dept=technology" label="Technical SOPs" icon="hub" />,
       ] : [],
@@ -94,6 +98,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       items: user.systemRole === "ADMIN" ? [
         <NavItem key="people" href="/admin/users" label="Manage people" icon="admin" />,
         <NavItem key="roles" href="/admin/project-roles" label="Project roles" icon="projects" />,
+        <NavItem key="admin-apps" href="/admin/apps" label="Applications" icon="apps" />,
         <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
       ] : [],
     },

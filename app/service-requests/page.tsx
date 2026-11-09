@@ -3,37 +3,40 @@ import { Plus } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ServiceTable } from "@/lib/service-ui";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { serviceViews, serviceWhere } from "@/lib/service-requests";
+import { ServiceTable } from "@/lib/service-ui";
+import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+const PAGE_SIZE = 25;
+type SP = Record<string, string | string[] | undefined>;
 
-export default async function ServiceRequests({ searchParams }: { searchParams: { view?: string; error?: string; ok?: string } }) {
+export default async function ServiceRequests({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   const views = serviceViews(user);
-  const view = views.some(([v]) => v === searchParams.view) ? searchParams.view! : "mine";
-  // The scope comes from stored roles; an unauthorised ?view= falls back to the person's own requests.
-  const rows = await db.serviceRequest.findMany({
-    where: serviceWhere(user, view), orderBy: [{ createdAt: "desc" }], take: 100,
-    select: { id: true, title: true, category: true, priority: true, createdAt: true, status: true, requester: { select: { displayName: true } } },
-  });
+  const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "mine";
+  const page = pageParam(searchParams.page);
+  // The view comes from the URL but is only honoured when this person is offered it; serviceWhere falls back to "own records".
+  const where = serviceWhere(user, view);
+  const [total, rows, counts] = await Promise.all([
+    db.serviceRequest.count({ where }),
+    db.serviceRequest.findMany({
+      where, orderBy: { createdAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, title: true, category: true, priority: true, createdAt: true, status: true, requester: { select: { displayName: true } } },
+    }),
+    Promise.all(views.map(([k]) => (k === "mine" ? Promise.resolve(null) : db.serviceRequest.count({ where: serviceWhere(user, k) })))),
+  ]);
+  const personal = view === "mine";
   return (
     <Shell>
-      <PageHeader
-        title="Service requests"
-        description="Ask Technology or Operations for help and see who is handling it."
-        actions={<Link className="btn" href="/service-requests/new"><Plus className="ic" aria-hidden="true" />New request</Link>}
-      />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-      <nav aria-label="View" className="btn-row" style={{ marginBottom: "1rem" }}>
-        {views.map(([v, label]) => <Link key={v} className={view === v ? "btn" : "btn ghost"} href={`/service-requests?view=${v}`} aria-current={view === v ? "page" : undefined}>{label}</Link>)}
-      </nav>
-      <ServiceTable
-        rows={rows} showPerson={view !== "mine"}
-        empty={view === "queue" ? "No open requests for your team." : view === "assigned" ? "Nothing is assigned to you." : "You have not made a service request yet."}
-      />
+      <PageHeader title="Service requests" description="Ask another department for help, such as IT support or an office need."
+        actions={<Link className="btn" href="/service-requests/new"><Plus className="ic" aria-hidden="true" />New request</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <Segmented label="Service requests view" items={views.map(([k, l], i) => ({ label: l, href: listHref("/service-requests", { view: k }), active: k === view, count: k === "mine" ? undefined : counts[i] ?? undefined }))} />
+      <ServiceTable rows={rows} showPerson={!personal} empty={personal ? "You have not made any service requests." : "Nothing is waiting here."} />
+      <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/service-requests", { view, page: p > 1 ? p : null })} />
     </Shell>
   );
 }

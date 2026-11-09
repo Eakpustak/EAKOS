@@ -669,3 +669,17 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
   .invoice-sheet { margin: 0; padding: 0; border: 0; max-width: none; border-radius: 0; }
   @page { size: A4; margin: 15mm; }
 }
+
+/* ---- Application launcher (Phase 7) ---- */
+.app-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
+.app-card { display: flex; flex-direction: column; gap: .75rem; padding: 1.1rem 1.15rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.app-card-top { display: flex; align-items: center; gap: .75rem; min-width: 0; }
+.app-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: var(--radius); background: var(--primary-soft); color: var(--primary); }
+.app-title { min-width: 0; }
+.app-title h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.app-cat { font-size: .78rem; color: var(--text-3); }
+.app-desc { margin: 0; color: var(--text-2); font-size: .9rem; flex: 1; overflow-wrap: anywhere; }
+.app-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+.app-open { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
+.grant-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
+.grant-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); }

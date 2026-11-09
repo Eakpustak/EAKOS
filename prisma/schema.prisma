@@ -98,9 +98,13 @@ model User {
   releasesCreated   Release[]              @relation("ReleaseCreator")
   releasesDeployed  Release[]              @relation("ReleaseDeployer")
   releaseEvents     ReleaseEvent[]
+  githubReposRegistered GithubRepo[]       @relation("GithubRepoRegistrar")
   serviceRequested  ServiceRequest[]      @relation("ServiceRequester")
   serviceAssigned   ServiceRequest[]      @relation("ServiceAssignee")
   serviceEvents     ServiceEvent[]
+  launcherAppsCreated LauncherApp[]        @relation("LauncherAppCreator")
+  launcherGrants      LauncherGrant[]
+  launcherEvents      LauncherEvent[]
 }
 
 model Department {
@@ -118,6 +122,8 @@ model Department {
   expensesToReview Expense[]
   purchasesToReview PurchaseRequest[]
   serviceRequests   ServiceRequest[]
+  monitors           Monitor[]
+  launcherGrants     LauncherGrant[]
 }
 
 model DepartmentMembership {
@@ -236,6 +242,7 @@ model Notification {
   expenseId  String?
   purchaseId String?
   serviceId  String?
+  incidentId String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
   /// Email outbox: PENDING -> SENDING -> SENT | FAILED | SKIPPED. Rows are created PENDING by default, so no call site needs to change.
@@ -255,6 +262,7 @@ model Notification {
   expense    Expense?     @relation(fields: [expenseId], references: [id], onDelete: Cascade)
   purchase   PurchaseRequest? @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   service    ServiceRequest? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  incident   Incident?    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
@@ -506,6 +514,8 @@ model Project {
 
   @@index([departmentId, status])
   @@index([ownerId, status])
+  monitors           Monitor[]
+  githubRepos        GithubRepo[]
 }
 
 /// A member's role on ONE project, taken from the configurable ProjectRole list. The project owner is a separate,
@@ -1041,6 +1051,7 @@ model TechAsset {
   updatedAt   DateTime    @updatedAt
   owner       User?       @relation("AssetOwner", fields: [ownerId], references: [id])
   incidents   Incident[]
+  monitors    Monitor[]
   releases    Release[]
   createdBy   User        @relation("AssetCreator", fields: [createdById], references: [id])
 
@@ -1058,8 +1069,10 @@ enum IncidentSeverity {
 enum IncidentStatus {
   OPEN
   INVESTIGATING
-  MITIGATED
+  IDENTIFIED
+  MONITORING
   RESOLVED
+  CLOSED
 }
 
 /// Technology incident. Append-only history in IncidentEvent. Never put credentials or customer data in text fields (the app refuses obvious secrets).
@@ -1070,36 +1083,97 @@ model Incident {
   severity       IncidentSeverity
   status         IncidentStatus   @default(OPEN)
   assetId        String?
-  reporterId     String
+  /// Null when the incident was opened automatically from a monitoring event.
+  reporterId     String?
+  monitorId      String?
   assigneeId     String?
   resolvedAt     DateTime?
   resolutionNote String?
+  rootCause      String?
+  closedAt       DateTime?
   clientToken    String?          @unique
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
   asset          TechAsset?       @relation(fields: [assetId], references: [id])
-  reporter       User             @relation("IncidentReporter", fields: [reporterId], references: [id])
+  reporter       User?            @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  monitor        Monitor?         @relation(fields: [monitorId], references: [id])
   assignee       User?            @relation("IncidentAssignee", fields: [assigneeId], references: [id])
   events         IncidentEvent[]
+  notifications  Notification[]
 
   @@index([status, severity, createdAt])
   @@index([assigneeId, status])
   @@index([assetId])
+  @@index([monitorId, status])
 }
 
 model IncidentEvent {
   id         String         @id @default(cuid())
   incidentId String
-  actorId    String
+  /// Null for automatic events (detected / recovered) written by the monitoring webhook.
+  actorId    String?
   action     String
   fromStatus String?
   toStatus   String
   comment    String?
   createdAt  DateTime       @default(now())
   incident   Incident       @relation(fields: [incidentId], references: [id], onDelete: Cascade)
-  actor      User           @relation(fields: [actorId], references: [id])
+  actor      User?          @relation(fields: [actorId], references: [id], onDelete: Restrict)
 
   @@index([incidentId, createdAt])
+}
+
+enum MonitorStatus {
+  UNKNOWN
+  UP
+  DOWN
+  MAINTENANCE
+}
+
+/// A service watched by Uptime Kuma. Uptime Kuma stays the monitoring engine; EAKOS keeps the latest state, the state-change history and the incidents.
+/// Rows are created by the first webhook event for a Kuma monitor id. Never stores credentials: the URL is reduced to scheme, host and path.
+model Monitor {
+  id                 String         @id @default(cuid())
+  externalId         String         @unique
+  name               String
+  url                String?
+  kind               String?
+  status             MonitorStatus  @default(UNKNOWN)
+  lastStatusChangeAt DateTime?
+  lastEventAt        DateTime?
+  lastPingMs         Int?
+  severity           IncidentSeverity @default(HIGH)
+  autoIncidents      Boolean        @default(true)
+  assetId            String?
+  projectId          String?
+  departmentId       String?
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+  asset              TechAsset?     @relation(fields: [assetId], references: [id])
+  project            Project?       @relation(fields: [projectId], references: [id])
+  department         Department?    @relation(fields: [departmentId], references: [id])
+  events             MonitorEvent[]
+  incidents          Incident[]
+
+  @@index([status])
+  @@index([assetId])
+  launcherApps       LauncherApp[]
+}
+
+/// Append-only history of what Uptime Kuma told us. `previousStatus` is set only on events that changed the monitor's state (used for uptime figures).
+model MonitorEvent {
+  id             String   @id @default(cuid())
+  monitorId      String
+  status         String
+  previousStatus String?
+  occurredAt     DateTime
+  message        String?
+  pingMs         Int?
+  dedupeKey      String   @unique
+  receivedAt     DateTime @default(now())
+  monitor        Monitor  @relation(fields: [monitorId], references: [id], onDelete: Cascade)
+
+  @@index([monitorId, occurredAt])
 }
 
 enum ReleaseStatus {
@@ -1153,6 +1227,76 @@ model ReleaseEvent {
   @@index([releaseId, createdAt])
 }
 
+
+// ---- V2 Phase 6 slice 1: GitHub mirror (repositories, releases, activity). GitHub stays the source of truth; nothing here is written back. ----
+
+enum GithubActivityKind {
+  PUSH
+  DEPLOYMENT
+}
+
+/// A repository registered by the Technology head. Events from unregistered or inactive repositories are ignored.
+model GithubRepo {
+  id             String         @id @default(cuid())
+  fullName       String
+  /// Lower-cased fullName: unique, so "Acme/App" and "acme/app" cannot both be registered.
+  fullNameKey    String         @unique
+  htmlUrl        String
+  description    String?
+  defaultBranch  String?
+  isPrivate      Boolean        @default(false)
+  active         Boolean        @default(true)
+  projectId      String?
+  registeredById String
+  lastEventAt    DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  project        Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  registeredBy   User           @relation("GithubRepoRegistrar", fields: [registeredById], references: [id])
+  releases       GithubRelease[]
+  activity       GithubActivity[]
+
+  @@index([projectId])
+}
+
+/// A published (never draft) GitHub release, mirrored read-only. Only a notes excerpt is kept; the full notes stay on GitHub.
+model GithubRelease {
+  id          String     @id @default(cuid())
+  repoId      String
+  githubId    String
+  tag         String
+  name        String?
+  notes       String?
+  htmlUrl     String
+  prerelease  Boolean    @default(false)
+  publishedAt DateTime
+  authorLogin String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  repo        GithubRepo @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@unique([repoId, githubId])
+  @@index([repoId, publishedAt])
+}
+
+/// A branch push or a deployment status. Only the first line of a commit message is kept.
+model GithubActivity {
+  id          String             @id @default(cuid())
+  repoId      String
+  kind        GithubActivityKind
+  ref         String?
+  sha         String?
+  summary     String?
+  actorLogin  String?
+  environment String?
+  state       String?
+  occurredAt  DateTime
+  dedupeKey   String             @unique
+  receivedAt  DateTime           @default(now())
+  repo        GithubRepo         @relation(fields: [repoId], references: [id], onDelete: Cascade)
+
+  @@index([repoId, occurredAt])
+}
 
 // ---- Phase 4 slice 1: clients and sales invoices (invoices WE send; the vendor register above is invoices we RECEIVE) ----
 
@@ -1323,6 +1467,89 @@ model QuotationEvent {
   actor       User      @relation("QuotationActor", fields: [actorId], references: [id])
 
   @@index([quotationId, createdAt])
+}
+
+// ---- V2 Phase 7 slice 1: application launcher (registry, access grants, access history) ----
+
+enum LauncherAppStatus {
+  ENABLED
+  DISABLED
+}
+
+/// DEPARTMENT: every member of departmentId. HEAD: only the heads of departmentId. USER: one person.
+enum LauncherGrantKind {
+  DEPARTMENT
+  HEAD
+  USER
+}
+
+enum LauncherOutcome {
+  OPENED
+  DENIED
+}
+
+/// An internal or third-party application employees reach from the launcher. Holds an address and a label, never a credential.
+/// EAKOS does not sign anyone in to the application: the launcher only decides who is shown the link (PHASES 7.4).
+model LauncherApp {
+  id          String            @id @default(cuid())
+  name        String
+  /// Normalised name (NFKC, lower case, single spaces): unique, so "Vaultwarden" and "vaultwarden " cannot both be registered.
+  nameKey     String            @unique
+  url         String
+  description String?
+  /// A key from the fixed icon list in lib/launcher.ts, never markup.
+  icon        String            @default("globe")
+  category    String            @default("General")
+  status      LauncherAppStatus @default(ENABLED)
+  /// True: every signed-in employee may open it. False: only people matched by a LauncherGrant.
+  everyone    Boolean           @default(false)
+  /// Optional Uptime Kuma monitor whose latest state is shown as the availability indicator. EAKOS itself never calls the application.
+  monitorId   String?
+  createdById String
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  monitor     Monitor?          @relation(fields: [monitorId], references: [id], onDelete: SetNull)
+  createdBy   User              @relation("LauncherAppCreator", fields: [createdById], references: [id])
+  grants      LauncherGrant[]
+  events      LauncherEvent[]
+
+  @@index([status, category])
+  @@index([monitorId])
+}
+
+/// One access rule. Rows are matched by kind: see LauncherGrantKind. Partial unique indexes (migration) stop duplicates; Prisma cannot express them.
+model LauncherGrant {
+  id           String            @id @default(cuid())
+  appId        String
+  kind         LauncherGrantKind
+  departmentId String?
+  userId       String?
+  createdAt    DateTime          @default(now())
+  app          LauncherApp       @relation(fields: [appId], references: [id], onDelete: Cascade)
+  department   Department?       @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  user         User?             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([appId])
+  @@index([departmentId])
+  @@index([userId])
+}
+
+/// One attempt to open an application from the launcher. The application name is copied so history survives removing the application.
+model LauncherEvent {
+  id        String          @id @default(cuid())
+  appId     String?
+  appName   String
+  userId    String
+  outcome   LauncherOutcome
+  /// Set only when DENIED: no_access, disabled or bad_address.
+  reason    String?
+  createdAt DateTime        @default(now())
+  app       LauncherApp?    @relation(fields: [appId], references: [id], onDelete: SetNull)
+  user      User            @relation(fields: [userId], references: [id])
+
+  @@index([appId, createdAt])
+  @@index([userId, createdAt])
+  @@index([createdAt])
 }
 
 /// V2 Phase 4.3: the single company-wide template for printed invoices and quotations. One row, id "default"; a missing row means the built-in defaults.

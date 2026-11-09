@@ -6,10 +6,10 @@
 export type NotificationRefs = {
   handoverId?: string | null; contentId?: string | null; leadId?: string | null; projectId?: string | null;
   leaveId?: string | null; caseId?: string | null; expenseId?: string | null; purchaseId?: string | null;
-  serviceId?: string | null; taskId?: string | null;
+  serviceId?: string | null; taskId?: string | null; incidentId?: string | null;
 };
 
-export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "general";
+export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "general";
 
 const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string; label: string }[] = [
   { key: "handoverId", kind: "handover", base: "/handovers", label: "Handover" },
@@ -22,6 +22,7 @@ const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string
   { key: "purchaseId", kind: "purchase", base: "/purchases", label: "Purchase" },
   { key: "serviceId", kind: "service", base: "/service-requests", label: "Service request" },
   { key: "taskId", kind: "task", base: "/tasks", label: "Task" },
+  { key: "incidentId", kind: "incident", base: "/incidents", label: "Incident" },
 ];
 
 function hit(n: NotificationRefs) {

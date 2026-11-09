@@ -9,7 +9,7 @@ export function SeverityBadge({ severity }: { severity: string }) {
   return <span className={`badge ${cls}`}>{severityLabel(severity)}</span>;
 }
 export function IncidentStatusBadge({ status }: { status: string }) {
-  const cls = status === "RESOLVED" ? "lv-resolved" : status === "MITIGATED" ? "lv-ordered" : status === "INVESTIGATING" ? "lv-in_progress" : "lv-open";
+  const cls = status === "RESOLVED" ? "lv-resolved" : status === "CLOSED" ? "lv-closed" : status === "MONITORING" ? "lv-ordered" : status === "INVESTIGATING" || status === "IDENTIFIED" ? "lv-in_progress" : "lv-open";
   return <span className={`badge ${cls}`}>{incidentStatusLabel(status)}</span>;
 }
 type Row = { id: string; title: string; severity: string; status: string; createdAt: Date; assignee: { displayName: string } | null; asset: { name: string } | null };

@@ -1,149 +1,62 @@
 import Link from "next/link";
-import type { Prisma } from "@prisma/client";
-import { AlarmClock, Briefcase, CalendarX, ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import { redirect } from "next/navigation";
+import { Plus } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { LeadTable } from "@/lib/lead-ui";
 import { Flash } from "@/lib/task-ui";
-import { EmptyState, PageHeader } from "@/lib/ui";
-import { LEAD_SOURCES, LEAD_STAGES, OPEN_STAGES, SALES_SLUG, STAGE_LABEL, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
+import { Field, PageHeader } from "@/lib/ui";
+import { LEAD_SOURCES, LEAD_STAGES, STAGE_LABEL, SALES_SLUG, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
 import { PAGE_SIZE, isFiltered, leadFilterWhere, parseLeadFilters } from "@/lib/lead-search";
+import { LeadTable } from "@/lib/lead-ui";
+import { Pager, Segmented, listHref, param } from "@/lib/list-ui";
 import { todayStr } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
-
-type SP = { scope?: string; stage?: string; fu?: string; q?: string; owner?: string; source?: string; from?: string; to?: string; page?: string; error?: string; ok?: string };
+type SP = Record<string, string | string[] | undefined>;
+const TZ = process.env.APP_TZ || "Asia/Kolkata";
 
 export default async function Leads({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!isSalesMember(user)) {
-    return (
-      <Shell>
-        <PageHeader title="Leads" />
-        <div className="table-wrap">
-          <EmptyState icon={Briefcase} title="Leads are for Sales & Marketing">You are not a member of that department, so there are no leads for you to see.</EmptyState>
-        </div>
-      </Shell>
-    );
-  }
+  if (!isSalesMember(user)) redirect("/");
   const head = isSalesHead(user);
-  const f = parseLeadFilters(searchParams, head);
-  const { scope, stage, fu, q, page } = f;
+  const raw = Object.fromEntries(["scope", "stage", "fu", "q", "owner", "source", "from", "to", "page"].map((k) => [k, param(searchParams[k], 120)]));
+  const f = parseLeadFilters(raw, head);
   const today = new Date(`${todayStr()}T00:00:00.000Z`);
-
+  // Always intersected with what this person may read: a hand-typed owner id cannot widen access.
   const visible = visibleLeadWhere(user);
-  const open: Prisma.LeadWhereInput = { stage: { in: OPEN_STAGES } };
-  const overdue: Prisma.LeadWhereInput = { AND: [open, { nextFollowUpAt: { lt: today } }] };
-  const none: Prisma.LeadWhereInput = { AND: [open, { nextFollowUpAt: null }] };
-
-  const where: Prisma.LeadWhereInput = { AND: [visible, ...leadFilterWhere(f, user.id, today, process.env.APP_TZ || "Asia/Kolkata")] };
-  const scoped = scope === "mine" ? [visible, { ownerId: user.id }] : [visible];
-  const salesPeople = await db.user.findMany({
-    where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } },
-    orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
-  });
-
-  const [rows, total, nOpen, nOverdue, nNone] = await Promise.all([
-    db.lead.findMany({
-      where, include: { owner: { select: { displayName: true } } },
-      // Overdue follow-ups first, then the soonest; leads with no follow-up date come after.
-      orderBy: [{ nextFollowUpAt: { sort: "asc", nulls: "last" } }, { lastActivityAt: "desc" }],
-      skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
-    }),
+  const where = { AND: [visible, ...leadFilterWhere(f, user.id, today, TZ)] };
+  const [total, rows, owners] = await Promise.all([
     db.lead.count({ where }),
-    db.lead.count({ where: { AND: [...scoped, open] } }),
-    db.lead.count({ where: { AND: [...scoped, overdue] } }),
-    db.lead.count({ where: { AND: [...scoped, none] } }),
+    db.lead.findMany({
+      where, orderBy: [{ lastActivityAt: "desc" }], skip: (f.page - 1) * PAGE_SIZE, take: PAGE_SIZE,
+      select: { id: true, organizationName: true, contactName: true, stage: true, nextFollowUpAt: true, lastActivityAt: true, owner: { select: { displayName: true } } },
+    }),
+    head ? db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }) : Promise.resolve([]),
   ]);
-
-  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const qs = (over: Partial<SP>) => {
-    const p = new URLSearchParams();
-    const m = { scope, stage, fu, q, owner: f.owner, source: f.source, from: f.from, to: f.to, page: "1", ...over };
-    for (const [k, v] of Object.entries(m)) if (v) p.set(k, String(v));
-    return `/leads?${p.toString()}`;
-  };
-  const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
-  const to = Math.min(page * PAGE_SIZE, total);
-  const scopes = [["mine", "My leads"], ...(head ? [["all", "Everyone's leads"]] : [])] as const;
-
+  const keep = { scope: f.scope, stage: f.stage === "open" ? "" : f.stage, fu: f.fu, q: f.q, owner: f.owner, source: f.source, from: f.from, to: f.to };
   return (
     <Shell>
-      <PageHeader
-        title="Leads"
-        description="Every lead has one owner and a planned next step. You see leads you own or created; the Sales head sees them all."
-        actions={canCreateLead(user) && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>}
-      />
-      <Flash error={searchParams.error} ok={searchParams.ok} />
-
-      <div className="stats" style={{ marginBottom: "1.5rem" }}>
-        <Link className="stat" href={qs({ stage: "open", fu: "" })}>
-          <span className="stat-top">Open leads<Briefcase className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{nOpen}</span>
-          <span className="stat-note">New through proposal</span>
-        </Link>
-        <Link className={`stat${nOverdue > 0 ? " bad" : ""}`} href={qs({ stage: "open", fu: "overdue" })}>
-          <span className="stat-top">Follow-up overdue<AlarmClock className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{nOverdue}</span>
-          <span className="stat-note">Planned date has passed</span>
-        </Link>
-        <Link className={`stat${nNone > 0 ? " warn" : ""}`} href={qs({ stage: "open", fu: "none" })}>
-          <span className="stat-top">No follow-up planned<CalendarX className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{nNone}</span>
-          <span className="stat-note">Open, with no next step</span>
-        </Link>
-      </div>
-
-      <div style={{ marginBottom: "1rem", display: "flex", gap: ".75rem", flexWrap: "wrap", alignItems: "center" }}>
-        {scopes.length > 1 && (
-          <div className="segmented" role="navigation" aria-label="Scope">
-            {scopes.map(([v, label]) => <Link key={v} href={qs({ scope: v })} aria-current={scope === v ? "true" : undefined}>{label}</Link>)}
-          </div>
-        )}
-        <div className="segmented" role="navigation" aria-label="Stage">
-          {[["open", "Open"], ...LEAD_STAGES.filter((s) => s === "WON" || s === "LOST").map((s) => [s, STAGE_LABEL[s]]), ["all", "All"]].map(([v, label]) => (
-            <Link key={v} href={qs({ stage: v })} aria-current={stage === v ? "true" : undefined}>{label}</Link>
-          ))}
-        </div>
-      </div>
-
-      <form action="/leads" method="get" role="search" className="panel filters" aria-label="Search and filter leads">
-        <input type="hidden" name="scope" value={scope} />
-        <input type="hidden" name="stage" value={stage} />
-        {fu && <input type="hidden" name="fu" value={fu} />}
-        <div className="field" style={{ maxWidth: "22rem", flex: "2 1 14rem" }}>
-          <label htmlFor="q">Search</label>
-          <input id="q" name="q" type="search" defaultValue={q} maxLength={100} placeholder="Company, contact, email or phone" />
-        </div>
-        <div className="field"><label htmlFor="owner">Assigned to</label>
-          <select id="owner" name="owner" defaultValue={f.owner}>
-            <option value="">Anyone</option>
-            {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === user.id ? " (you)" : ""}</option>)}
-          </select></div>
-        <div className="field"><label htmlFor="source">Source</label>
-          <select id="source" name="source" defaultValue={f.source}>
-            <option value="">Any source</option>
-            {LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select></div>
-        <div className="field"><label htmlFor="from">Created from</label><input id="from" name="from" type="date" defaultValue={f.from} /></div>
-        <div className="field"><label htmlFor="to">Created to</label><input id="to" name="to" type="date" defaultValue={f.to} /></div>
-        <div className="btn-row">
-          <SubmitButton className="quiet"><Search className="ic" aria-hidden="true" />Search</SubmitButton>
-          {isFiltered(f) && <Link className="btn ghost" href={`/leads?scope=${scope}`}>Clear</Link>}
-        </div>
+      <PageHeader title="Leads" description="Sales leads, their stage and the next follow-up. Sales members see their own leads; the Sales head sees all."
+        actions={canCreateLead(user) && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      {head && <Segmented label="Lead scope" items={[{ label: "My leads", href: listHref("/leads", {}), active: f.scope === "mine" }, { label: "All leads", href: listHref("/leads", { scope: "all" }), active: f.scope === "all" }]} />}
+      <form className="filters card" method="get" action="/leads">
+        <input type="hidden" name="scope" value={f.scope} />
+        <Field id="q" label="Search"><input id="q" name="q" defaultValue={f.q} maxLength={100} placeholder="Company, contact, email, phone" /></Field>
+        <Field id="stage" label="Stage">
+          <select id="stage" name="stage" defaultValue={f.stage}><option value="open">Open</option><option value="all">All</option>{LEAD_STAGES.map((s) => <option key={s} value={s}>{STAGE_LABEL[s]}</option>)}</select>
+        </Field>
+        <Field id="fu" label="Follow-up"><select id="fu" name="fu" defaultValue={f.fu}><option value="">Any</option><option value="overdue">Overdue</option><option value="none">Not set</option></select></Field>
+        <Field id="source" label="Source"><select id="source" name="source" defaultValue={f.source}><option value="">Any</option>{LEAD_SOURCES.map((s) => <option key={s} value={s}>{s}</option>)}</select></Field>
+        {head && <Field id="owner" label="Owner"><select id="owner" name="owner" defaultValue={f.owner}><option value="">Anyone</option>{owners.map((o) => <option key={o.id} value={o.id}>{o.displayName}</option>)}</select></Field>}
+        <Field id="from" label="Created from"><input id="from" name="from" type="date" defaultValue={f.from} /></Field>
+        <Field id="to" label="Created to"><input id="to" name="to" type="date" defaultValue={f.to} /></Field>
+        <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton>{isFiltered(f) && <Link className="btn quiet" href={listHref("/leads", { scope: f.scope === "all" ? "all" : "" })}>Clear</Link>}</div>
       </form>
-
-      <LeadTable rows={rows} empty={isFiltered(f) ? "No leads match these filters." : scope === "mine" ? "You don't own any open leads. Create one to get started." : "No open leads."} />
-
-      {total > 0 && (
-        <nav aria-label="Pagination" style={{ display: "flex", alignItems: "center", gap: ".75rem", marginTop: "1rem" }}>
-          <span className="muted">Showing {from}–{to} of {total}</span>
-          {page > 1 && <Link className="btn quiet" href={qs({ page: String(page - 1) })}><ChevronLeft className="ic" aria-hidden="true" />Previous</Link>}
-          {page < pages && <Link className="btn quiet" href={qs({ page: String(page + 1) })}>Next<ChevronRight className="ic" aria-hidden="true" /></Link>}
-        </nav>
-      )}
+      <LeadTable rows={rows} empty={isFiltered(f) ? "No lead matches these filters." : "No leads yet. Add the first one."} />
+      <Pager page={f.page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/leads", { ...keep, page: p > 1 ? p : null })} />
     </Shell>
   );
 }

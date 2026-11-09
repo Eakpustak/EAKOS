@@ -15,6 +15,7 @@ import {
 } from "@/lib/projects";
 import { addMember, addMilestone, changeMemberRole, changeProjectStatus, createProjectTask, removeMember, setMilestone } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { GithubReleaseList } from "@/lib/github-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +42,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
   const prog = milestoneProgress(p.milestones);
   const nextStatuses = manage ? nextProjectStatuses(p.status) : [];
 
-  const [tasks, deptPeople] = await Promise.all([
+  const [tasks, deptPeople, repos] = await Promise.all([
     // Only tasks this user may already see (task access rules still apply).
     db.task.findMany({
       where: { AND: [{ projectId: p.id }, visibleTaskWhere(user)] },
@@ -51,6 +52,11 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
     manage && open
       ? db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { departmentId: p.departmentId } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } })
       : Promise.resolve([]),
+    // Anyone who may open this project sees its linked repositories and their latest releases (read-only mirror of GitHub).
+    db.githubRepo.findMany({
+      where: { projectId: p.id, active: true }, orderBy: { fullName: "asc" }, take: 10,
+      select: { id: true, fullName: true, htmlUrl: true, releases: { orderBy: { publishedAt: "desc" }, take: 5, select: { id: true, tag: true, name: true, htmlUrl: true, prerelease: true, publishedAt: true } } },
+    }),
   ]);
   const roles = await db.projectRole.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }], select: { id: true, name: true } });
   const rows = peopleRows(p.owner, p.members);
@@ -110,6 +116,21 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
               )}
             </div>
           </section>
+
+          {repos.length > 0 && (
+            <section className="card" aria-labelledby="gh-h">
+              <div className="card-head"><h2 id="gh-h">Code and releases</h2></div>
+              <div className="card-body">
+                {repos.map((r) => (
+                  <div key={r.id} style={{ marginBottom: "0.75rem" }}>
+                    <p><a href={r.htmlUrl} target="_blank" rel="noopener noreferrer"><b>{r.fullName}</b></a></p>
+                    <GithubReleaseList rows={r.releases} empty="No release received yet." />
+                  </div>
+                ))}
+                <p className="hint">Mirrored from GitHub, which stays the source of truth. Follow a release to read its notes there.</p>
+              </div>
+            </section>
+          )}
 
           <section className="card" aria-labelledby="tk-h">
             <div className="card-head"><h2 id="tk-h">Tasks</h2></div>
