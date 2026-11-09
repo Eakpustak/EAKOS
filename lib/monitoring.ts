@@ -27,6 +27,7 @@ export const MONITOR_STATUS_LABEL: Record<string, string> = { UNKNOWN: "No data 
 export const monitorStatusLabel = (s: string) => (Object.prototype.hasOwnProperty.call(MONITOR_STATUS_LABEL, s) ? MONITOR_STATUS_LABEL[s] : s);
 
 export const INCIDENT_OPENED_TITLE = "A monitored service went down";
+export const INCIDENT_RESOLVED_TITLE = "An incident was resolved and needs checking";
 export const INCIDENT_RECOVERED_TITLE = "A monitored service has recovered";
 
 // ---- Authentication -------------------------------------------------------------------------------------

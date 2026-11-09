@@ -7,7 +7,9 @@ import type { ExpenseViewer } from "./expenses";
  * UNCONFIRMED by stakeholders:
  *  - Read, report and add notes: any member of Technology. Assign and reopen: the Technology head. Start, mitigate and resolve: the head or the
  *    current assignee. Everyone else, including Management heads and the Administrator role, sees nothing (RULES 2.3, 2.7).
- *  - Flow: OPEN -> INVESTIGATING (needs an assignee) -> MITIGATED (note) -> RESOLVED (note); INVESTIGATING can resolve directly.
+ *  - Flow (PHASES 5.3): OPEN -> INVESTIGATING (needs an assignee) -> IDENTIFIED (root cause) -> MONITORING (what was done) -> RESOLVED (resolution notes)
+ *    -> CLOSED (Technology head, after verifying). INVESTIGATING and IDENTIFIED may skip ahead; any unresolved incident may be resolved directly.
+ *    Reopen (RESOLVED -> INVESTIGATING, head, reason) is possible until it is CLOSED; CLOSED is final. Start, identify, monitor, resolve: head or assignee.
  *    RESOLVED -> INVESTIGATING (reopen, head only, reason). Incidents are never deleted; every change is an append-only IncidentEvent.
  *  - Text fields are refused if they contain an obvious secret (same detector as the asset inventory). Do not paste logs or customer data.
  *  - No severity change after reporting yet (add a note), no SLA timers, no notifications (no scheduler); the sidebar shows your open incidents.
@@ -19,13 +21,17 @@ export const SEVERITY_LABEL: Record<Severity, string> = { LOW: "Low", MEDIUM: "M
 export const isSeverity = (v: string): v is Severity => (SEVERITIES as readonly string[]).includes(v);
 export const severityLabel = (s: string) => (Object.prototype.hasOwnProperty.call(SEVERITY_LABEL, s) ? SEVERITY_LABEL[s as Severity] : s);
 
-export const INCIDENT_STATUS_LABEL: Record<string, string> = { OPEN: "Open", INVESTIGATING: "Investigating", MITIGATED: "Mitigated", RESOLVED: "Resolved" };
+export const INCIDENT_STATUS_LABEL: Record<string, string> = { OPEN: "Open", INVESTIGATING: "Investigating", IDENTIFIED: "Identified", MONITORING: "Monitoring", RESOLVED: "Resolved", CLOSED: "Closed" };
 export const incidentStatusLabel = (s: string) => (Object.prototype.hasOwnProperty.call(INCIDENT_STATUS_LABEL, s) ? INCIDENT_STATUS_LABEL[s] : s);
+
+/** Statuses in which nothing more is expected of the team. Everything else is unresolved. */
+export const DONE_STATUSES = ["RESOLVED", "CLOSED"] as const;
+export const isUnresolved = (status: string) => !(DONE_STATUSES as readonly string[]).includes(status);
 
 export const MIN_TITLE = 3, MAX_TITLE = 120, MAX_DESC = 2000, MAX_TEXT = 1000;
 export const canViewIncidents = isTechMember;
 export const canReportIncident = isTechMember;
-export const canAssignIncident = (u: ExpenseViewer, i: { status: string }) => isTechHead(u) && i.status !== "RESOLVED";
+export const canAssignIncident = (u: ExpenseViewer, i: { status: string }) => isTechHead(u) && isUnresolved(i.status);
 
 // eslint-disable-next-line no-control-regex
 const BAD = /[\u0000-\u001f\u007f‪-‮⁦-⁩]/;
@@ -47,12 +53,14 @@ export function validateIncident(i: IncidentInput): IncidentOk | { ok: false; er
   return { ok: true, title, description, severity: i.severity, assetId: i.assetId.trim() || null };
 }
 
-export type IncidentAction = "start" | "mitigate" | "resolve" | "reopen" | "note";
+export type IncidentAction = "start" | "identify" | "monitor" | "resolve" | "close" | "reopen" | "note";
 type Rule = { from: readonly string[] | "any"; to: string | null; by: "handler" | "head" | "member"; text: "required" | "optional"; needsAssignee?: boolean };
 const RULES: Record<IncidentAction, Rule> = {
   start: { from: ["OPEN"], to: "INVESTIGATING", by: "handler", text: "optional", needsAssignee: true },
-  mitigate: { from: ["INVESTIGATING"], to: "MITIGATED", by: "handler", text: "required" },
-  resolve: { from: ["INVESTIGATING", "MITIGATED"], to: "RESOLVED", by: "handler", text: "required" },
+  identify: { from: ["INVESTIGATING"], to: "IDENTIFIED", by: "handler", text: "required" },
+  monitor: { from: ["INVESTIGATING", "IDENTIFIED"], to: "MONITORING", by: "handler", text: "required" },
+  resolve: { from: ["INVESTIGATING", "IDENTIFIED", "MONITORING"], to: "RESOLVED", by: "handler", text: "required" },
+  close: { from: ["RESOLVED"], to: "CLOSED", by: "head", text: "optional" },
   reopen: { from: ["RESOLVED"], to: "INVESTIGATING", by: "head", text: "required", needsAssignee: true },
   note: { from: "any", to: null, by: "member", text: "required" },
 };

@@ -1063,8 +1063,10 @@ enum IncidentSeverity {
 enum IncidentStatus {
   OPEN
   INVESTIGATING
-  MITIGATED
+  IDENTIFIED
+  MONITORING
   RESOLVED
+  CLOSED
 }
 
 /// Technology incident. Append-only history in IncidentEvent. Never put credentials or customer data in text fields (the app refuses obvious secrets).
@@ -1081,6 +1083,8 @@ model Incident {
   assigneeId     String?
   resolvedAt     DateTime?
   resolutionNote String?
+  rootCause      String?
+  closedAt       DateTime?
   clientToken    String?          @unique
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt

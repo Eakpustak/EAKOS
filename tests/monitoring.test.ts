@@ -126,10 +126,10 @@ test("source guards: secret checked before the body is read, route exempt from s
 
 test("source guards: one incident per monitor, history deduplicated, recovery never closes", () => {
   const i = read("lib/monitoring-ingest.ts");
-  assert.ok(i.includes("dedupeKey") && i.includes('status: { not: "RESOLVED" }'));
-  assert.ok(!/status:\s*"RESOLVED"/.test(i.replace('{ not: "RESOLVED" }', "")), "ingest never resolves an incident");
+  assert.ok(i.includes("dedupeKey") && i.includes('status: { notIn: [...DONE_STATUSES] }'));
+  assert.ok(!/status:\s*"(RESOLVED|CLOSED)"/.test(i), "ingest never resolves or closes an incident");
   const sql = read("prisma/migrations/20261210000000_monitoring/migration.sql");
-  assert.ok(sql.includes("Incident_one_open_per_monitor") && sql.includes(`"status" <> 'RESOLVED'`));
+  assert.ok(sql.includes("Incident_one_open_per_monitor") && read("prisma/migrations/20261211000001_incident_lifecycle_index/migration.sql").includes(`NOT IN ('RESOLVED', 'CLOSED')`));
   assert.ok(sql.includes("Incident_reporter_or_monitor") && sql.includes("IncidentEvent_actor_or_automatic"));
   const schema = read("prisma/schema.prisma");
   for (const t of ["model Monitor {", "model MonitorEvent {", "enum MonitorStatus {"]) assert.ok(schema.includes(t), t);
@@ -144,4 +144,17 @@ test("project names reach only people who may see the project; dashboard tile is
 
 test("incident notifications link to the incident", () => {
   assert.equal(notificationPath({ incidentId: "i1" }), "/incidents/i1");
+});
+
+test("lifecycle: statuses in schema and migration, root cause saved on identify, head notified on resolve, close needs resolved first", () => {
+  const schema = read("prisma/schema.prisma");
+  const en = schema.slice(schema.indexOf("enum IncidentStatus"), schema.indexOf("}", schema.indexOf("enum IncidentStatus")));
+  for (const v of ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING", "RESOLVED", "CLOSED"]) assert.ok(en.includes(v), v);
+  assert.ok(!en.includes("MITIGATED"));
+  assert.ok(schema.includes("rootCause") && schema.includes("closedAt"));
+  const a = read("app/incidents/actions.ts");
+  assert.ok(a.includes("data.rootCause = ok.text") && a.includes("data.closedAt = new Date()") && a.includes("INCIDENT_RESOLVED_TITLE"));
+  const sql = read("prisma/migrations/20261211000000_incident_lifecycle/migration.sql") + read("prisma/migrations/20261211000001_incident_lifecycle_index/migration.sql");
+  assert.ok(sql.includes("RENAME VALUE 'MITIGATED' TO 'MONITORING'") && sql.includes("Incident_closed_after_resolved"));
+  assert.ok(!read("prisma/migrations/20261211000000_incident_lifecycle/migration.sql").includes("'CLOSED'") || !/CHECK|INDEX/.test(read("prisma/migrations/20261211000000_incident_lifecycle/migration.sql").split("ADD VALUE 'CLOSED'")[1].replace(/ADD COLUMN[^;]*;/, "").replace(/--[^\n]*/g, "").replace(/ALTER TABLE "Incident" ADD CONSTRAINT "Incident_rootCause_len"[^;]*;/, "").replace(/UPDATE[^;]*;/g, "")), "the new value is not used in the migration that adds it");
 });

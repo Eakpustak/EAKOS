@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { availableIncidentActions, canAssignIncident, canViewIncidents, decideIncident, validateIncident } from "../lib/incidents";
+import { availableIncidentActions, canAssignIncident, isUnresolved, canViewIncidents, decideIncident, validateIncident } from "../lib/incidents";
 
 const m = (slug: string, type = "MEMBER") => ({ departmentId: `d-${slug}`, type, department: { slug } });
 const head = { id: "h", memberships: [m("technology", "HEAD")] };
@@ -34,10 +34,17 @@ test("flow: start needs an assignee; assignee or head may start; another member 
   assert.ok(!r.ok && r.code === "FORBIDDEN");
 });
 
-test("flow: mitigate and resolve need a note; resolve allowed from investigating or mitigated only", () => {
-  assert.equal(decideIncident(alice, inc("INVESTIGATING"), "mitigate", " ").ok, false);
-  assert.ok(decideIncident(alice, inc("INVESTIGATING"), "mitigate", "rolled back").ok);
-  assert.ok(decideIncident(alice, inc("MITIGATED"), "resolve", "fixed config").ok);
+test("flow: identify, monitor and resolve need a note; resolve allowed from any working status but not from open", () => {
+  assert.equal(decideIncident(alice, inc("INVESTIGATING"), "monitor", " ").ok, false);
+  assert.ok(decideIncident(alice, inc("INVESTIGATING"), "monitor", "rolled back").ok);
+  assert.equal(decideIncident(alice, inc("INVESTIGATING"), "identify", "").ok, false);
+  const id = decideIncident(alice, inc("INVESTIGATING"), "identify", "expired certificate");
+  assert.ok(id.ok && id.to === "IDENTIFIED");
+  assert.ok(decideIncident(alice, inc("IDENTIFIED"), "monitor", "renewed").ok);
+  assert.equal(decideIncident(alice, inc("OPEN"), "identify", "x").ok, false);
+  assert.equal(decideIncident(alice, inc("MONITORING"), "identify", "x").ok, false, "no going back to identified");
+  assert.ok(decideIncident(alice, inc("MONITORING"), "resolve", "fixed config").ok);
+  assert.ok(decideIncident(alice, inc("IDENTIFIED"), "resolve", "fixed config").ok);
   assert.ok(decideIncident(alice, inc("INVESTIGATING"), "resolve", "fixed config").ok);
   assert.equal(decideIncident(alice, inc("OPEN"), "resolve", "x").ok, false, "cannot skip investigating");
   assert.equal(decideIncident(alice, inc("RESOLVED"), "resolve", "x").ok, false);
@@ -50,11 +57,23 @@ test("reopen: head only, needs a reason; resolved incidents otherwise accept not
   const ok = decideIncident(head, inc("RESOLVED"), "reopen", "recurred");
   assert.ok(ok.ok && ok.to === "INVESTIGATING");
   assert.deepEqual(availableIncidentActions(bob, inc("RESOLVED")), ["note"]);
-  assert.deepEqual(availableIncidentActions(head, inc("RESOLVED")).sort(), ["note", "reopen"]);
+  assert.deepEqual(availableIncidentActions(head, inc("RESOLVED")).sort(), ["close", "note", "reopen"]);
+});
+
+test("close: head only, only from resolved, note optional; closed is final", () => {
+  const byAssignee = decideIncident(alice, inc("RESOLVED"), "close", "");
+  assert.ok(!byAssignee.ok && byAssignee.code === "FORBIDDEN", "the assignee cannot verify their own work");
+  const c = decideIncident(head, inc("RESOLVED"), "close", "");
+  assert.ok(c.ok && c.to === "CLOSED");
+  for (const st of ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING", "CLOSED"]) assert.equal(decideIncident(head, inc(st), "close", "").ok, false, st);
+  assert.equal(decideIncident(head, inc("CLOSED"), "reopen", "again").ok, false);
+  assert.deepEqual(availableIncidentActions(head, inc("CLOSED")), ["note"]);
+  assert.equal(canAssignIncident(head, inc("CLOSED")), false);
+  assert.ok(isUnresolved("MONITORING") && !isUnresolved("RESOLVED") && !isUnresolved("CLOSED"));
 });
 
 test("notes: any Technology member, any status, status unchanged, secrets refused", () => {
-  for (const s of ["OPEN", "INVESTIGATING", "MITIGATED", "RESOLVED"]) { const r = decideIncident(bob, inc(s), "note", "still seeing 502s"); assert.ok(r.ok && r.to === s); }
+  for (const s of ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING", "RESOLVED", "CLOSED"]) { const r = decideIncident(bob, inc(s), "note", "still seeing 502s"); assert.ok(r.ok && r.to === s); }
   assert.equal(decideIncident(bob, inc("OPEN"), "note", "").ok, false);
   assert.equal(decideIncident(bob, inc("OPEN"), "note", "token is abc123xyz").ok, false);
   for (const u of outsiders) { const r = decideIncident(u, inc("OPEN"), "note", "hi"); assert.ok(!r.ok && r.code === "FORBIDDEN"); }

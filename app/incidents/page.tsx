@@ -5,13 +5,13 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { IncidentTable } from "@/lib/incident-ui";
-import { canReportIncident, canViewIncidents } from "@/lib/incidents";
+import { DONE_STATUSES, canReportIncident, canViewIncidents } from "@/lib/incidents";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import type { Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
-const VIEWS = [["open", "Open"], ["mine", "Assigned to me"], ["resolved", "Resolved"], ["all", "All"]] as const;
+const VIEWS = [["open", "Open"], ["mine", "Assigned to me"], ["resolved", "Resolved and closed"], ["all", "All"]] as const;
 const PAGE = 25;
 
 export default async function Incidents({ searchParams }: { searchParams: { view?: string; page?: string; error?: string; ok?: string } }) {
@@ -19,7 +19,7 @@ export default async function Incidents({ searchParams }: { searchParams: { view
   if (!canViewIncidents(user)) redirect("/");
   const view = VIEWS.some(([v]) => v === searchParams.view) ? searchParams.view! : "open";
   const page = Math.max(1, Math.min(1000, Number(searchParams.page) || 1));
-  const where: Prisma.IncidentWhereInput = view === "open" ? { status: { not: "RESOLVED" } } : view === "mine" ? { assigneeId: user.id, status: { not: "RESOLVED" } } : view === "resolved" ? { status: "RESOLVED" } : {};
+  const where: Prisma.IncidentWhereInput = view === "open" ? { status: { notIn: [...DONE_STATUSES] } } : view === "mine" ? { assigneeId: user.id, status: { notIn: [...DONE_STATUSES] } } : view === "resolved" ? { status: { in: [...DONE_STATUSES] } } : {};
   const [rows, total] = await Promise.all([
     db.incident.findMany({ where, orderBy: [{ createdAt: "desc" }], skip: (page - 1) * PAGE, take: PAGE,
       select: { id: true, title: true, severity: true, status: true, createdAt: true, assignee: { select: { displayName: true } }, asset: { select: { name: true } } } }),

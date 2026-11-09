@@ -1,5 +1,6 @@
 import { Building2 } from "lucide-react";
 import { requireUser } from "./auth";
+import { DONE_STATUSES } from "./incidents";
 import { db } from "./db";
 import SignOutButton from "./signout";
 import { NavItem, ShellFrame } from "./shell-client";
@@ -26,7 +27,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const renewalRows = canViewRenewals(user) ? await db.renewal.findMany({ where: { status: "ACTIVE" }, select: { status: true, renewalDate: true, reminderDays: true }, take: 500 }) : [];
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
   // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
-  const openIncidents = canViewAssets(user) ? await db.incident.count({ where: { status: { not: "RESOLVED" }, OR: [{ assigneeId: user.id }, ...(isTechHead(user) ? [{ assigneeId: null }] : [])] } }) : 0;
+  const openIncidents = canViewAssets(user) ? await db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(isTechHead(user) ? [{ assigneeId: null }] : [])] } }) : 0;
   const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 

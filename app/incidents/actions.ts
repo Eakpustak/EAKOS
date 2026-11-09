@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { INCIDENT_RESOLVED_TITLE } from "@/lib/monitoring";
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { canAssignIncident, canReportIncident, canViewIncidents, decideIncident, validateIncident } from "@/lib/incidents";
 
@@ -51,9 +52,9 @@ export async function reportIncident(formData: FormData) {
   redirect(`/incidents/${id!}`);
 }
 
-const SUCCESS: Record<string, string> = { start: "Investigation started.", mitigate: "Marked as mitigated.", resolve: "Incident resolved.", reopen: "Incident reopened.", note: "Note added." };
+const SUCCESS: Record<string, string> = { start: "Investigation started.", identify: "Root cause recorded.", monitor: "Marked as fixed and being monitored.", resolve: "Incident resolved. The Technology head can now verify and close it.", close: "Incident closed.", reopen: "Incident reopened.", note: "Note added." };
 
-/** start, mitigate, resolve, reopen and note. Roles come from stored data; status changes are status-guarded. */
+/** start, identify, monitor, resolve, close, reopen and note. Roles come from stored data; status changes are status-guarded. */
 export async function actOnIncident(formData: FormData) {
   const user = await requireUser();
   const id = g(formData, "incidentId");
@@ -69,13 +70,20 @@ export async function actOnIncident(formData: FormData) {
   try {
     await db.$transaction(async (tx) => {
       if (action !== "note") {
-        const data: Prisma.IncidentUncheckedUpdateManyInput = { status: ok.to as "INVESTIGATING" | "MITIGATED" | "RESOLVED" };
+        const data: Prisma.IncidentUncheckedUpdateManyInput = { status: ok.to as "INVESTIGATING" | "IDENTIFIED" | "MONITORING" | "RESOLVED" | "CLOSED" };
+        if (action === "identify") data.rootCause = ok.text;
         if (action === "resolve") { data.resolvedAt = new Date(); data.resolutionNote = ok.text; }
+        if (action === "close") data.closedAt = new Date();
         if (action === "reopen") { data.resolvedAt = null; data.resolutionNote = null; }
         const res = await tx.incident.updateMany({ where: { id: x.id, status: x.status }, data });
         if (res.count !== 1) throw new Error("STALE");
       }
       await tx.incidentEvent.create({ data: { incidentId: x.id, actorId: user.id, action, fromStatus: x.status, toStatus: ok.to, comment: ok.text } });
+      // Resolved is not closed: tell the Technology head(s) there is something to verify.
+      if (action === "resolve") {
+        const heads = await tx.departmentMembership.findMany({ where: { type: "HEAD", department: { slug: TECHNOLOGY_SLUG }, userId: { not: user.id }, user: { status: "ACTIVE" } }, select: { userId: true } });
+        for (const h of heads) await tx.notification.create({ data: { userId: h.userId, type: "incident.resolved", title: INCIDENT_RESOLVED_TITLE, incidentId: x.id } });
+      }
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: `incident.${action}`, resourceType: "incident", resourceId: x.id, outcome: "success" } });
     });
   } catch (e) {

@@ -1106,3 +1106,20 @@ Scope: PHASES 5.1, 5.2 and the automatic part of 5.3. NOT in this slice: inciden
 **Risks to check first:** Prisma accepts `onDelete: Restrict` on the two now-optional relations and the new back-relations; `migrate dev` may report the partial index as drift (`migrate deploy` is unaffected); Uptime Kuma's payload on your version (`heartbeat.status` 0/1/2/3, time as UTC text); `db.$transaction((tx) => ...)` typing in `ingestEvent`.
 
 **Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`; set `KUMA_WEBHOOK_SECRET`, add the webhook in Uptime Kuma, press Test, stop a monitored service: one incident appears, the Technology head is notified, a second DOWN opens no second incident; restart it: a recovery note appears and the incident stays open. Then slice 2: the incident lifecycle (statuses, root cause, resolution notes).
+
+## 52. V2 Phase 5 slice 2 — incident lifecycle (2026-11-09, WRITTEN, NOT BUILT, NOT RUN AGAINST A DB)
+
+Scope: PHASES 5.3 statuses and fields. Flow: OPEN -> INVESTIGATING (assignee needed) -> IDENTIFIED (root cause) -> MONITORING (what was done) -> RESOLVED (resolution notes) -> CLOSED (Technology head, after verifying). INVESTIGATING may skip to MONITORING, any working status may resolve, OPEN may not. Reopen (RESOLVED -> INVESTIGATING, head, reason) until CLOSED; CLOSED is final (notes only).
+
+**Changed**
+- Migration `20261211000000_incident_lifecycle`: enum value MITIGATED renamed to MONITORING (existing incidents and history rows follow), IDENTIFIED and CLOSED added, `Incident.rootCause` (<= 1000) and `closedAt`. Migration `20261211000001_incident_lifecycle_index` (separate because a new enum value cannot be used in the transaction that adds it): the one-unresolved-incident-per-monitor index now excludes RESOLVED and CLOSED; CHECK `closedAt` is set exactly when CLOSED and a closed incident has `resolvedAt`.
+- `lib/incidents.ts`: actions `identify`, `monitor` (replaces `mitigate`), `close`; `DONE_STATUSES`, `isUnresolved`. Every "not resolved" filter (list, dashboard, nav count, monitoring ingest) now uses `notIn DONE_STATUSES`, so closed incidents never count as open.
+- Incident detail: root cause and resolution card, forms for the new actions, closed banner. Resolving notifies the other Technology head(s) to verify (generic title, links to the incident). The list's "Resolved" view shows resolved and closed.
+
+**Decisions (NOT confirmed):** only the head closes (the assignee cannot verify their own fix); a recovery event from Uptime Kuma still only adds a note; root cause is not forced before resolving (a transient fault can go straight to resolved with notes).
+
+**Verification (actual):** `npm test` 375/375. Mutation checks each made a test fail: assignee may close, close before resolved, closed counted as unresolved, root cause not saved. NOT run: `prisma generate`/`validate`, both migrations on PostgreSQL, `tsc`, `next build`, any page in a browser.
+
+**Risks to check first:** `ALTER TYPE ... RENAME VALUE` and `ADD VALUE` on the target Postgres version (12+ for use inside the migration transaction; the split avoids using the new values); the `Incident_closed_after_resolved` CHECK against any existing data (none can be CLOSED yet).
+
+**Next action:** run the section 51 commands, then click through as the Technology head and an assignee: start, identify, monitor, resolve (head gets a notification), assignee cannot close, head closes, closed incident drops from counts and a new DOWN event opens a fresh incident. After that: V2 Phase 6 (GitHub and release management).

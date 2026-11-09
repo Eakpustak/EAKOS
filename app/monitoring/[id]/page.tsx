@@ -7,7 +7,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { visibleProjectWhere } from "@/lib/projects";
-import { SEVERITIES, severityLabel } from "@/lib/incidents";
+import { SEVERITIES, isUnresolved, severityLabel } from "@/lib/incidents";
 import { IncidentStatusBadge, SeverityBadge } from "@/lib/incident-ui";
 import { MonitorStatusBadge, pingLabel } from "@/lib/monitoring-ui";
 import { WINDOWS, canManageMonitoring, canViewMonitoring, monitorStatusLabel, uptimeLabel, uptimePercent } from "@/lib/monitoring";
@@ -41,7 +41,7 @@ export default async function MonitorDetail({ params, searchParams }: { params: 
     manage ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : [],
   ]);
   const transitions = changes.map((c) => ({ at: c.occurredAt, from: c.previousStatus ?? "UNKNOWN", to: c.status }));
-  const open = incidents.find((i) => i.status !== "RESOLVED");
+  const open = incidents.find((i) => isUnresolved(i.status));
 
   return (
     <Shell>

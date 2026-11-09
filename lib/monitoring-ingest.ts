@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "./db";
+import { DONE_STATUSES } from "./incidents";
 import { TECHNOLOGY_SLUG } from "./checklists";
 import {
   INCIDENT_OPENED_TITLE, INCIDENT_RECOVERED_TITLE, incidentDescription, incidentTitle, planEvent, recoveryNote,
@@ -65,7 +66,7 @@ async function apply(tx: Prisma.TransactionClient, e: KumaEvent): Promise<Ingest
   }
 
   let incidentId: string | null = null, opened = false;
-  const open = await tx.incident.findFirst({ where: { monitorId: m.id, status: { not: "RESOLVED" } }, select: { id: true, status: true, assigneeId: true } });
+  const open = await tx.incident.findFirst({ where: { monitorId: m.id, status: { notIn: [...DONE_STATUSES] } }, select: { id: true, status: true, assigneeId: true } });
   incidentId = open?.id ?? null;
 
   const owner = m.assetId ? (await tx.techAsset.findUnique({ where: { id: m.assetId }, select: { ownerId: true } }))?.ownerId ?? null : null;
