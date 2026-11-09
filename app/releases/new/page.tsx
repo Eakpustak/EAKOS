@@ -1,10 +1,11 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { MAX_SUMMARY, MAX_VERSION, canCreateRelease } from "@/lib/releases";
+import { MAX_SUMMARY, MAX_VERSION } from "@/lib/releases";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { createRelease } from "../actions";
@@ -15,7 +16,7 @@ type P = { error?: string; version?: string; assetId?: string; commitRef?: strin
 
 export default async function NewRelease({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!canCreateRelease(user)) redirect("/");
+  if (!can(user, "tech.releases.create")) redirect("/");
   const v = searchParams;
   const assets = await db.techAsset.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true, environment: true } });
   return (

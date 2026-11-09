@@ -27,7 +27,7 @@ Database migrations run automatically on container start (`prisma migrate deploy
 | Restore | `./restore.sh backups/<db>.sql.gz [backups/documents-<stamp>.tar.gz]` |
 | Restart | `docker compose restart app` |
 
-Nightly backups land in `./backups` (newest 14 kept). Copy them off the VM (OCI Object Storage, rclone, etc.) — a backup on the same disk is not a disaster-recovery plan.
+Nightly backups land in `./backups` (newest 14 kept; `BACKUP_KEEP` in `.env` changes that). Each one is verified before it counts, and **Administration → Backups** shows whether last night's worked. Copy them off the VM (OCI Object Storage, rclone, etc.) — a backup on the same disk is not a disaster-recovery plan. Prove a dump loads with `./verify-restore.sh`. Full procedures, including losing the VM: `docs/RECOVERY.md`.
 
 ## Develop a new schema change
 ```bash

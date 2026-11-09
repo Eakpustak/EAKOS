@@ -1,9 +1,10 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageRepos, parseRepoInput, repoUrl, validateLink } from "@/lib/github";
+import { parseRepoInput, repoUrl, validateLink } from "@/lib/github";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "");
 const isUnique = (e: unknown) => typeof e === "object" && !!e && "code" in e && (e as { code: unknown }).code === "P2002";
@@ -15,7 +16,7 @@ function go(path: string, kind: "error" | "ok", msg: string): never {
 
 export async function registerRepo(formData: FormData) {
   const user = await requireUser();
-  if (!canManageRepos(user)) {
+  if (!can(user, "tech.repos.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "github-repo.write", resourceType: "github-repo", outcome: "denied" } });
     redirect("/");
   }
@@ -41,7 +42,7 @@ export async function registerRepo(formData: FormData) {
 export async function updateRepo(formData: FormData) {
   const user = await requireUser();
   const id = g(formData, "id");
-  if (!canManageRepos(user)) {
+  if (!can(user, "tech.repos.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "github-repo.write", resourceType: "github-repo", resourceId: id || null, outcome: "denied" } });
     redirect("/");
   }

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { FileText, Plus } from "lucide-react";
 import { Shell } from "@/lib/shell";
@@ -6,10 +7,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { fmtDate, todayStr } from "@/lib/tasks";
-import {
-  DOC_KINDS, DOC_PAGE_SIZE, DOC_STATUSES, DOC_STATUS_LABEL, DOC_VISIBILITIES, DOC_VISIBILITY_LABEL, docKindLabel, documentFilterWhere,
-  documentReadWhere, documentStatus, fmtSize, isDocHrHead, parseDocFilters, visibilityLabel,
-} from "@/lib/documents";
+import { DOC_KINDS, DOC_PAGE_SIZE, DOC_STATUSES, DOC_STATUS_LABEL, DOC_VISIBILITIES, DOC_VISIBILITY_LABEL, docKindLabel, documentFilterWhere, documentReadWhere, documentStatus, fmtSize, parseDocFilters, visibilityLabel } from "@/lib/documents";
 import { Pager, listHref, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -18,7 +16,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Documents({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const hr = isDocHrHead(user);
+  const hr = can(user, "hr.documents.read_all");
   const today = todayStr();
   const f = parseDocFilters(Object.fromEntries(["q", "kind", "visibility", "status", "person", "page"].map((k) => [k, param(searchParams[k], 80)])), hr);
   // Read access is ANDed first, so no filter can widen what this person may see.

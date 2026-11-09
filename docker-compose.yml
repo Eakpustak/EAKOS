@@ -46,8 +46,11 @@ services:
       KUMA_WEBHOOK_SECRET: ${KUMA_WEBHOOK_SECRET:-}
       GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       DOCUMENTS_DIR: /data/documents
+      # Read-only view of the backup folder, so Administration -> Backups can show status.json.
+      BACKUPS_DIR: /backups
     volumes:
       - docdata:/data/documents
+      - ./backups:/backups:ro
 
   backup:
     image: postgres:16-alpine
@@ -57,19 +60,18 @@ services:
         condition: service_healthy
     environment:
       PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
     volumes:
       - ./backups:/backups
+      - ./scripts/backup.sh:/scripts/backup.sh:ro
       - docdata:/documents:ro
     entrypoint: ["/bin/sh", "-c"]
+    # scripts/backup.sh verifies each file before it counts, prunes only after a verified new one exists,
+    # and writes backups/status.json for Administration -> Backups. See docs/RECOVERY.md.
     command:
       - |
         while true; do
-          f=/backups/nightly-$$(date +%Y%m%d-%H%M%S).sql.gz
-          pg_dump -h db -U eakos eakos | gzip > "$$f" && echo "backup ok: $$f"
-          d=/backups/documents-$$(date +%Y%m%d-%H%M%S).tar.gz
-          tar czf "$$d" -C /documents . && echo "documents backup ok: $$d"
-          ls -1t /backups/documents-*.tar.gz 2>/dev/null | tail -n +15 | xargs -r rm -f
-          ls -1t /backups/nightly-*.sql.gz 2>/dev/null | tail -n +15 | xargs -r rm -f
+          sh /scripts/backup.sh || echo "backup run reported a failure (see the lines above)"
           sleep 86400
         done
 

@@ -1,10 +1,11 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { Alert, Field, PageHeader, Person } from "@/lib/ui";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { IncidentStatusBadge, SeverityBadge } from "@/lib/incident-ui";
-import { MAX_TEXT, availableIncidentActions, canAssignIncident, canViewIncidents } from "@/lib/incidents";
+import { MAX_TEXT, availableIncidentActions, canAssignIncident } from "@/lib/incidents";
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { Flash } from "@/lib/task-ui";
 import { fmtDateTime } from "@/lib/tasks";
@@ -21,7 +22,7 @@ function duration(a: Date, b: Date): string {
 
 export default async function IncidentDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewIncidents(user)) redirect("/");
+  if (!can(user, "tech.incidents.read")) redirect("/");
   const x = await db.incident.findUnique({
     where: { id: params.id },
     include: {

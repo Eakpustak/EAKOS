@@ -1,3 +1,4 @@
+import { DEPT, isHeadOf } from "./dept-rules";
 import { isFinanceHead, type ExpenseViewer } from "./expenses";
 
 /**
@@ -12,13 +13,13 @@ import { isFinanceHead, type ExpenseViewer } from "./expenses";
  *  - Not a procurement system: no ratings, contracts, bank details, tax numbers or documents.
  */
 
-export const OPERATIONS_SLUG = "operations";
+export const OPERATIONS_SLUG = DEPT.OPERATIONS;
 export const VENDOR_CATEGORIES = ["Software", "Hosting and domains", "Hardware", "Services", "Facilities", "Other"] as const;
 export const MAX_NAME = 120, MIN_NAME = 2, MAX_CONTACT = 120, MAX_EMAIL = 200, MAX_PHONE = 30, MAX_NOTES = 1000;
 
 export type VendorViewer = ExpenseViewer;
 export function isOperationsHead(u: VendorViewer): boolean {
-  return u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === OPERATIONS_SLUG);
+  return isHeadOf(u, OPERATIONS_SLUG);
 }
 export const canManageVendors = (u: VendorViewer) => isOperationsHead(u);
 export const canViewVendors = (u: VendorViewer) => isOperationsHead(u) || isFinanceHead(u);

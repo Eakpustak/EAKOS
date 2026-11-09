@@ -1,3 +1,4 @@
+import { DEPT, isHeadOf, isMemberOf } from "./dept-rules";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -13,7 +14,7 @@ import type { Prisma } from "@prisma/client";
  *    is no longer the owner keeps read access to the history but cannot change it.
  */
 
-export const SALES_SLUG = "sales-and-marketing";
+export const SALES_SLUG = DEPT.SALES;
 
 export const LEAD_STAGES = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
@@ -43,10 +44,10 @@ export type LeadLike = { ownerId: string; createdById: string; stage: string };
 // ---- Roles & access --------------------------------------------------------------------------
 
 export function isSalesMember(u: LeadViewer): boolean {
-  return u.memberships.some((m) => m.department?.slug === SALES_SLUG);
+  return isMemberOf(u, SALES_SLUG);
 }
 export function isSalesHead(u: LeadViewer): boolean {
-  return u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === SALES_SLUG);
+  return isHeadOf(u, SALES_SLUG);
 }
 export function canCreateLead(u: LeadViewer): boolean {
   return isSalesMember(u);

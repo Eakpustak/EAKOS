@@ -1,4 +1,5 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -7,10 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { phoneDigits } from "@/lib/lead-search";
 import { parseDueDate, todayStr } from "@/lib/tasks";
-import {
-  LEAD_SOURCES, MANUAL_INTERACTIONS, MAX_SUMMARY, SALES_SLUG, canAccessLead, canCreateLead, canManageLead,
-  decideStage, isOpenStage, isSource, stageLabel, validEmail, validOccurredAt, validPhone,
-} from "@/lib/leads";
+import { LEAD_SOURCES, MANUAL_INTERACTIONS, MAX_SUMMARY, SALES_SLUG, canAccessLead, canManageLead, decideStage, isOpenStage, isSource, stageLabel, validEmail, validOccurredAt, validPhone } from "@/lib/leads";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -50,7 +48,7 @@ const createSchema = z.object({
 
 export async function createLead(formData: FormData) {
   const user = await requireUser();
-  if (!canCreateLead(user)) redirect("/");
+  if (!can(user, "sales.leads.create")) redirect("/");
   const raw = {
     organizationName: String(formData.get("organizationName") ?? ""),
     contactName: String(formData.get("contactName") ?? ""),

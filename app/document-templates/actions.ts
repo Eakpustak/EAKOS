@@ -1,9 +1,10 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageTemplate, changedFields, templateFrom, validateTemplate } from "@/lib/doc-template";
+import { changedFields, templateFrom, validateTemplate } from "@/lib/doc-template";
 import type { TemplateForm } from "@/lib/doc-template";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -15,7 +16,7 @@ const FIELDS = ["companyName", "tagline", "address", "email", "phone", "taxId", 
 
 export async function saveTemplate(formData: FormData) {
   const user = await requireUser();
-  if (!canManageTemplate(user)) {
+  if (!can(user, "finance.templates.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "doc-template.write", resourceType: "doc-template", outcome: "denied" } });
     redirect("/");
   }

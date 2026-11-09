@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { Alert, Field, PageHeader, Person } from "@/lib/ui";
 import { Shell } from "@/lib/shell";
@@ -5,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { safeHttpUrl } from "@/lib/hub";
 import { ReleaseStatusBadge } from "@/lib/release-ui";
-import { MAX_TEXT, availableReleaseActions, canViewReleases } from "@/lib/releases";
+import { MAX_TEXT, availableReleaseActions } from "@/lib/releases";
 import { Flash } from "@/lib/task-ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { actOnRelease } from "../actions";
@@ -16,7 +17,7 @@ const EVENT_LABEL: Record<string, string> = { plan: "Planned", deploy: "Deployed
 
 export default async function ReleaseDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewReleases(user)) redirect("/");
+  if (!can(user, "tech.releases.read")) redirect("/");
   const x = await db.release.findUnique({
     where: { id: params.id },
     include: {

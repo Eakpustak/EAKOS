@@ -1,10 +1,11 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageSales, decideInvoice, LINE_SLOTS, validateInvoice, type InvoiceAction } from "@/lib/sales-invoices";
+import { decideInvoice, LINE_SLOTS, validateInvoice, type InvoiceAction } from "@/lib/sales-invoices";
 import { docCounterKey, formatDocNumber } from "@/lib/doc-template";
 import { loadTemplate } from "@/lib/doc-template-store";
 import { validateClient } from "@/lib/clients";
@@ -18,7 +19,7 @@ const isUnique = (e: unknown, field: string) => e instanceof Prisma.PrismaClient
 
 async function requireManager() {
   const user = await requireUser();
-  if (!canManageSales(user)) {
+  if (!can(user, "finance.records.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales.write", resourceType: "sales-invoice", outcome: "denied" } });
     redirect("/");
   }

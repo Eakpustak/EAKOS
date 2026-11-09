@@ -1,4 +1,5 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { INCIDENT_RESOLVED_TITLE } from "@/lib/monitoring";
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
-import { canAssignIncident, canReportIncident, canViewIncidents, decideIncident, validateIncident } from "@/lib/incidents";
+import { canAssignIncident, decideIncident, validateIncident } from "@/lib/incidents";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -16,7 +17,7 @@ const g = (f: FormData, k: string) => String(f.get(k) ?? "");
 
 export async function reportIncident(formData: FormData) {
   const user = await requireUser();
-  if (!canReportIncident(user)) redirect("/");
+  if (!can(user, "tech.incidents.report")) redirect("/");
   const raw = { title: g(formData, "title"), description: g(formData, "description"), severity: g(formData, "severity"), assetId: g(formData, "assetId"), clientToken: g(formData, "clientToken") };
   // The description is not echoed back: it may be long and may hold what the user should not have typed.
   const fail = (m: string): never => back("/incidents/new", "error", m, { title: raw.title, severity: raw.severity, assetId: raw.assetId, clientToken: raw.clientToken });
@@ -62,7 +63,7 @@ export async function actOnIncident(formData: FormData) {
   const path = `/incidents/${id}`;
   const x = await db.incident.findUnique({ where: { id }, select: { id: true, status: true, assigneeId: true } });
   // Same reply for missing and forbidden so IDs cannot be probed.
-  if (!x || !canViewIncidents(user)) redirect("/incidents");
+  if (!x || !can(user, "tech.incidents.read")) redirect("/incidents");
   const dec = decideIncident(user, x, action, g(formData, "text"));
   if (!dec.ok) back(path, "error", dec.message);
   const ok = dec as Extract<typeof dec, { ok: true }>;
@@ -102,7 +103,7 @@ export async function assignIncident(formData: FormData) {
   const assigneeId = g(formData, "assigneeId");
   const path = `/incidents/${id}`;
   const x = await db.incident.findUnique({ where: { id }, select: { id: true, status: true, assigneeId: true } });
-  if (!x || !canViewIncidents(user)) redirect("/incidents");
+  if (!x || !can(user, "tech.incidents.read")) redirect("/incidents");
   if (!canAssignIncident(user, x)) back(path, "error", "Only the Technology head can assign an unresolved incident.");
   if (!assigneeId) back(path, "error", "Choose who to assign.");
   if (assigneeId === x.assigneeId) back(path, "ok", "That person is already assigned.");

@@ -155,8 +155,8 @@ test("source guards: writes are status-guarded and conversion is atomic and sing
   assert.ok(!/redirect\(|back\(/.test(src.slice(src.indexOf("await db.$transaction"), src.indexOf("} catch (e) {"))), "no redirect inside the first try block");
 });
 test("pages are gated and the print view hides internal notes", () => {
-  for (const f of ["app/quotations/page.tsx", "app/quotations/[id]/page.tsx", "app/quotations/[id]/print/page.tsx"]) assert.ok(readFileSync(f, "utf8").includes("canViewQuotes(user)"), f);
-  assert.ok(readFileSync("app/quotations/new/page.tsx", "utf8").includes("canManageQuotes(user)"));
+  for (const f of ["app/quotations/page.tsx", "app/quotations/[id]/page.tsx", "app/quotations/[id]/print/page.tsx"]) assert.ok(readFileSync(f, "utf8").includes("can(user, \"finance.records.read\")"), f);
+  assert.ok(readFileSync("app/quotations/new/page.tsx", "utf8").includes("can(user, \"finance.records.manage\")"));
   assert.ok(readFileSync("app/quotations/[id]/edit/page.tsx", "utf8").includes("canEditQuotation(user"));
   const print = readFileSync("app/quotations/[id]/print/page.tsx", "utf8");
   assert.ok(print.includes("quotation.print") && print.includes("computeTotals(x.lines, x.discountBps)"));
@@ -165,7 +165,7 @@ test("pages are gated and the print view hides internal notes", () => {
 });
 test("the nav item and the invoice back-link point at pages that exist", () => {
   const shell = readFileSync("lib/shell.tsx", "utf8");
-  assert.match(shell, /canViewRecords\(user\) && <NavItem key="quotations" href="\/quotations"/);
+  assert.match(shell, /can\(user, "finance.records.read"\) && <NavItem key="quotations" href="\/quotations"/);
   const inv = readFileSync("app/sales-invoices/[id]/page.tsx", "utf8");
   assert.ok(inv.includes("/quotations/${x.quotation.id}") && inv.includes("quotation: { select"));
   for (const f of ["page.tsx", "new/page.tsx", "[id]/page.tsx", "[id]/edit/page.tsx", "[id]/print/page.tsx", "actions.ts"]) assert.ok(readFileSync(`app/quotations/${f}`, "utf8").length > 100, f);

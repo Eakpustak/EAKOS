@@ -243,6 +243,9 @@ model Notification {
   purchaseId String?
   serviceId  String?
   incidentId String?
+  documentId String?
+  releaseId  String?
+  githubRepoId String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
   /// Email outbox: PENDING -> SENDING -> SENT | FAILED | SKIPPED. Rows are created PENDING by default, so no call site needs to change.
@@ -263,6 +266,9 @@ model Notification {
   purchase   PurchaseRequest? @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
   service    ServiceRequest? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
   incident   Incident?    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  document   EmployeeDocument? @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  release    Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  githubRepo GithubRepo?  @relation(fields: [githubRepoId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
@@ -714,6 +720,7 @@ model EmployeeDocument {
   createdAt    DateTime     @default(now())
   subject      User         @relation("DocumentSubject", fields: [subjectId], references: [id])
   uploadedBy   User         @relation("DocumentUploader", fields: [uploadedById], references: [id])
+  notifications Notification[]
 
   @@index([subjectId, createdAt])
   @@index([visibility])
@@ -1206,6 +1213,7 @@ model Release {
   creator     User          @relation("ReleaseCreator", fields: [creatorId], references: [id])
   deployer    User?         @relation("ReleaseDeployer", fields: [deployerId], references: [id])
   events      ReleaseEvent[]
+  notifications Notification[]
 
   @@index([status, createdAt])
   @@index([assetId, createdAt])
@@ -1255,6 +1263,7 @@ model GithubRepo {
   registeredBy   User           @relation("GithubRepoRegistrar", fields: [registeredById], references: [id])
   releases       GithubRelease[]
   activity       GithubActivity[]
+  notifications  Notification[]
 
   @@index([projectId])
 }

@@ -1,3 +1,4 @@
+import { isHeadOf, isMemberOf } from "./dept-rules";
 import { safeHttpUrl } from "./hub";
 import { TECHNOLOGY_SLUG } from "./checklists";
 import { vendorNameKey } from "./vendors";
@@ -19,8 +20,8 @@ export const ASSET_TYPES = ["Server", "Domain", "Repository", "Cloud account", "
 export const ENVIRONMENTS = ["Production", "Staging", "Development", "Not applicable"] as const;
 export const MIN_NAME = 2, MAX_NAME = 120, MAX_NOTES = 1000;
 
-export const isTechMember = (u: ExpenseViewer) => u.memberships.some((m) => m.department?.slug === TECHNOLOGY_SLUG);
-export const isTechHead = (u: ExpenseViewer) => u.memberships.some((m) => m.type === "HEAD" && m.department?.slug === TECHNOLOGY_SLUG);
+export const isTechMember = (u: ExpenseViewer) => isMemberOf(u, TECHNOLOGY_SLUG);
+export const isTechHead = (u: ExpenseViewer) => isHeadOf(u, TECHNOLOGY_SLUG);
 export const canViewAssets = isTechMember;
 export const canManageAssets = isTechHead;
 

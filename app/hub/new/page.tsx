@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import { Megaphone } from "lucide-react";
 import { Shell } from "@/lib/shell";
@@ -5,14 +6,14 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import HubForm from "@/lib/hub-form";
 import { EmptyState, PageHeader } from "@/lib/ui";
-import { allowedAudience, canAuthor } from "@/lib/hub";
+import { allowedAudience } from "@/lib/hub";
 
 export const dynamic = "force-dynamic";
 
 export default async function NewContent() {
   const user = await requireUser();
   const crumbs = [{ label: "Company hub", href: "/hub" }, { label: "New item" }];
-  if (!canAuthor(user)) {
+  if (!can(user, "content.author")) {
     return (
       <Shell>
         <PageHeader title="New item" crumbs={crumbs} />

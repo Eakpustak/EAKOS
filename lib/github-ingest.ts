@@ -1,5 +1,6 @@
 import { db } from "./db";
 import type { ParsedEvent } from "./github";
+import { GITHUB_RELEASE_TITLE, TECH_SLUG, isNewGithubRelease, releaseRecipients } from "./new-item-notifications";
 
 export type GithubIngestResult = { status: "ignored" | "stored" | "duplicate"; reason?: string };
 type Storable = Extract<ParsedEvent, { kind: "release" | "activity" }>;
@@ -23,7 +24,19 @@ export async function ingestGithub(p: Storable): Promise<GithubIngestResult> {
       } else {
         const r = p.release;
         const data = { tag: r.tag, name: r.name, notes: r.notes, htmlUrl: r.htmlUrl, prerelease: r.prerelease, publishedAt: r.publishedAt, authorLogin: r.authorLogin };
+        const before = await tx.githubRelease.findUnique({ where: { repoId_githubId: { repoId: repo.id, githubId: r.githubId } }, select: { id: true } });
         await tx.githubRelease.upsert({ where: { repoId_githubId: { repoId: repo.id, githubId: r.githubId } }, create: { repoId: repo.id, githubId: r.githubId, ...data }, update: data });
+        // Told once, when the release first appears. A re-delivery or an edit of the notes finds the row and stays silent. Two
+        // deliveries racing each other: the second hits the unique key, the transaction rolls back (nothing is sent twice).
+        if (isNewGithubRelease(before)) {
+          const members = await tx.departmentMembership.findMany({
+            where: { department: { slug: TECH_SLUG }, user: { status: "ACTIVE" } },
+            select: { userId: true, user: { select: { status: true } }, department: { select: { slug: true } } },
+            take: 500,
+          });
+          const to = releaseRecipients(members.map((m) => ({ userId: m.userId, status: m.user.status, departmentSlug: m.department.slug })), null);
+          if (to.length) await tx.notification.createMany({ data: to.map((userId) => ({ userId, type: "release.github", title: GITHUB_RELEASE_TITLE, githubRepoId: repo.id })) });
+        }
       }
       // Keep the mirror's description and branch fresh from what GitHub sent; the name and address stay as registered.
       await tx.githubRepo.update({ where: { id: repo.id }, data: { lastEventAt: new Date(), description: p.repo.description, defaultBranch: p.repo.defaultBranch, isPrivate: p.repo.isPrivate } });
@@ -31,7 +44,7 @@ export async function ingestGithub(p: Storable): Promise<GithubIngestResult> {
     });
   } catch (e) {
     // Two deliveries of the same push racing each other: the loser hits the unique key. That is a duplicate, not a failure.
-    if (isUnique(e) && p.kind === "activity") return { status: "duplicate" };
+    if (isUnique(e)) return { status: "duplicate" };
     throw e;
   }
 }

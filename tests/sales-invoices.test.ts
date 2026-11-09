@@ -111,8 +111,8 @@ test("source guards: every write goes through the manager check and never redire
   assert.ok(src.includes("paidMinor: i.paidMinor"), "payment write is guarded on the amount that was read");
 });
 test("pages are gated: list, detail, clients need canViewSales; new and edit need manage", () => {
-  for (const f of ["app/sales-invoices/page.tsx", "app/sales-invoices/[id]/page.tsx", "app/clients/page.tsx"]) assert.ok(readFileSync(f, "utf8").includes("canViewSales(user)"), f);
-  assert.ok(readFileSync("app/sales-invoices/new/page.tsx", "utf8").includes("canManageSales(user)"));
+  for (const f of ["app/sales-invoices/page.tsx", "app/sales-invoices/[id]/page.tsx", "app/clients/page.tsx"]) assert.ok(readFileSync(f, "utf8").includes("can(user, \"finance.records.read\")"), f);
+  assert.ok(readFileSync("app/sales-invoices/new/page.tsx", "utf8").includes("can(user, \"finance.records.manage\")"));
   assert.ok(readFileSync("app/sales-invoices/[id]/edit/page.tsx", "utf8").includes("canEditInvoice(user"));
 });
 test("migration matches the schema's tables and keeps the money checks", () => {
@@ -126,7 +126,7 @@ test("migration matches the schema's tables and keeps the money checks", () => {
 
 test("print view is gated, audited, and uses the same maths as the detail page", () => {
   const src = readFileSync("app/sales-invoices/[id]/print/page.tsx", "utf8");
-  assert.ok(src.includes("canViewSales(user)"));
+  assert.ok(src.includes("can(user, \"finance.records.read\")"));
   assert.ok(src.includes("sales-invoice.print"));
   assert.ok(src.includes("computeTotals(x.lines, x.discountBps)"));
   assert.ok(readFileSync("app/sales-invoices/[id]/page.tsx", "utf8").includes("/print"), "detail links to print");

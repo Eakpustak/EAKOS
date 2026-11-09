@@ -187,11 +187,11 @@ test("only registered, switched-on repositories are touched; repeats are harmles
 test("every repository page and action checks access first; project names respect project visibility", () => {
   for (const f of ["app/repositories/page.tsx", "app/repositories/[id]/page.tsx"]) {
     const t = read(f);
-    assert.ok(t.includes("canViewRepos(user)") && t.includes("redirect(\"/\")"), f);
+    assert.ok(t.includes("can(user, \"tech.repos.read\")") && t.includes("redirect(\"/\")"), f);
     assert.ok(t.includes("visibleProjectWhere(user)"), `${f} must scope project names`);
   }
   const act = read("app/repositories/actions.ts");
-  assert.equal((act.match(/canManageRepos\(user\)/g) ?? []).length, 2);
+  assert.equal((act.match(/can\(user, "tech.repos.manage"\)/g) ?? []).length, 2);
   assert.ok(act.includes("github-repo.write") && act.includes("\"denied\""));
   assert.ok(!/metadata: \{[^}]*(fullName|projectId: ok)/.test(act), "audit records field names only");
 });

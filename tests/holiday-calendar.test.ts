@@ -133,14 +133,14 @@ test("every holiday action checks canManageHolidays before touching data", () =>
   for (const name of ["addHoliday", "updateHoliday", "removeHoliday"]) {
     const body = src.slice(src.indexOf(`export async function ${name}`));
     const head = body.slice(0, body.indexOf("db.") === -1 ? body.length : body.indexOf("db."));
-    assert.ok(head.includes("canManageHolidays(user)"), `${name} must check permission first`);
+    assert.ok(head.includes("can(user, \"hr.holidays.manage\")"), `${name} must check permission first`);
   }
   assert.match(src, /holiday\.update/);
 });
 
 test("the edit page redirects non-managers and the redirect target is built, not echoed", () => {
   const page = readFileSync("app/holidays/[id]/page.tsx", "utf8");
-  assert.ok(page.indexOf("canManageHolidays(user)") < page.indexOf("db.holiday.findUnique"));
+  assert.ok(page.indexOf("can(user, \"hr.holidays.manage\")") < page.indexOf("db.holiday.findUnique"));
   const actions = readFileSync("app/holidays/actions.ts", "utf8");
   assert.ok(!/redirect\(String\(formData/.test(actions), "never redirect to a client-supplied URL");
 });

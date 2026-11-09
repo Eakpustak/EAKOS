@@ -1,10 +1,11 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ConfirmSubmit } from "@/lib/confirm";
-import { assetStatusLabel, canManageAssets, canViewAssets } from "@/lib/assets";
+import { assetStatusLabel } from "@/lib/assets";
 import { safeHttpUrl } from "@/lib/hub";
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { Flash } from "@/lib/task-ui";
@@ -18,10 +19,10 @@ export const dynamic = "force-dynamic";
 
 export default async function AssetDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
-  if (!canViewAssets(user)) redirect("/");
+  if (!can(user, "tech.assets.read")) redirect("/");
   const a = await db.techAsset.findUnique({ where: { id: params.id }, include: { owner: { select: { displayName: true } }, createdBy: { select: { displayName: true } } } });
   if (!a) redirect("/assets");
-  const manage = canManageAssets(user);
+  const manage = can(user, "tech.assets.manage");
   const owners = manage ? await db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { department: { slug: TECHNOLOGY_SLUG } } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }) : [];
   // After a failed save, the submitted name/type/env/owner come back in the query string; notes and link are re-read from storage.
   const shown = searchParams.name !== undefined ? { ...a, name: searchParams.name, assetType: searchParams.assetType, environment: searchParams.environment, ownerId: searchParams.ownerId } : a;

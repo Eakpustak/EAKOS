@@ -5,6 +5,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { auditMeta, canManageDocuments, isDocKind, MAX_DOC_BYTES, MAX_DOC_NOTE, newStorageKey, validateDocMeta, validateUpload } from "@/lib/documents";
 import { putFile, removeFile, sha256 } from "@/lib/document-storage";
+import { DOCUMENT_ADDED_TITLE, DOCUMENT_VISIBLE_TITLE, documentUploadRecipient, documentVisibleRecipient } from "@/lib/new-item-notifications";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -60,6 +61,9 @@ export async function uploadDocument(formData: FormData) {
         },
       });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "document.upload", resourceType: "document", resourceId: d.id, outcome: "success", metadata: { ...auditMeta({ kind: v.kind, sizeBytes: bytes.length }), subjectId: subject!.id, visibility: meta.ok ? meta.visibility : null, hasExpiry: meta.ok ? !!meta.expiresOn : false } } });
+      // Same transaction as the row, so there is never a notification for a document that did not commit. Generic title, no file name.
+      const to = documentUploadRecipient({ visibility: meta.ok ? meta.visibility : "EMPLOYEE", subjectId: subject!.id, actorId: user.id });
+      if (to) await tx.notification.create({ data: { userId: to, type: "document.added", title: DOCUMENT_ADDED_TITLE, documentId: d.id } });
     });
   } catch (e) {
     // The row did not commit, so the stored file would be an orphan with no owner.
@@ -132,6 +136,9 @@ export async function updateDocument(formData: FormData) {
     await db.$transaction(async (tx) => {
       await tx.employeeDocument.update({ where: { id: d.id }, data: { kind: kind as typeof d.kind, visibility: m.visibility, expiresOn: m.expiresOn, note: note || null } });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "document.update", resourceType: "document", resourceId: d.id, outcome: "success", metadata: { subjectId: d.subjectId, changed, ...(changed.includes("visibility") ? { visibility: { from: d.visibility, to: m.visibility } } : {}), ...(changed.includes("kind") ? { kind: { from: d.kind, to: kind } } : {}), ...(changed.includes("expiresOn") ? { expiresOn: { from: beforeExp, to: afterExp } } : {}) } } });
+      // Only when the edit newly lets the person in (PRIVATE -> EMPLOYEE/ORGANIZATION); any other edit is silent.
+      const to = documentVisibleRecipient({ from: d.visibility, to: m.visibility, subjectId: d.subjectId, actorId: user.id });
+      if (to) await tx.notification.create({ data: { userId: to, type: "document.visible", title: DOCUMENT_VISIBLE_TITLE, documentId: d.id } });
     });
   } catch (e) {
     console.error("updateDocument failed", e);

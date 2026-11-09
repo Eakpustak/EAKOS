@@ -1,9 +1,10 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { canManageMonitoring, validateManage } from "@/lib/monitoring";
+import { validateManage } from "@/lib/monitoring";
 
 const g = (f: FormData, k: string) => String(f.get(k) ?? "");
 
@@ -15,7 +16,7 @@ function back(id: string, kind: "error" | "ok", msg: string): never {
 export async function updateMonitor(formData: FormData) {
   const user = await requireUser();
   const id = g(formData, "id");
-  if (!canManageMonitoring(user)) {
+  if (!can(user, "tech.monitoring.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "monitor.write", resourceType: "monitor", resourceId: id || null, outcome: "denied" } });
     redirect("/");
   }

@@ -98,9 +98,9 @@ test("changedFields lists names only; templateFrom falls back to defaults and th
 const read = (f: string) => readFileSync(f, "utf8");
 
 test("pages and action are gated by canManageTemplate; a refused write is audited; the audit lists names, not values", () => {
-  for (const f of ["app/document-templates/page.tsx", "app/document-templates/preview/page.tsx"]) assert.ok(read(f).includes("canManageTemplate(user)"), f);
+  for (const f of ["app/document-templates/page.tsx", "app/document-templates/preview/page.tsx"]) assert.ok(read(f).includes("can(user, \"finance.templates.manage\")"), f);
   const a = read("app/document-templates/actions.ts");
-  assert.ok(a.includes("canManageTemplate(user)") && a.includes('"doc-template.write"') && a.includes('"denied"'));
+  assert.ok(a.includes("can(user, \"finance.templates.manage\")") && a.includes('"doc-template.write"') && a.includes('"denied"'));
   assert.ok(a.includes('"doc-template.update"') && a.includes("metadata: { changed }"), "success audit carries field names only");
   assert.ok(!/metadata:[^}]*paymentInfo/.test(a), "payment details never go into the audit log");
 });
@@ -134,7 +134,7 @@ test("all three numbering sites use the template inside the transaction", () => 
 
 test("new quotations are pre-filled with the default terms without overriding what was typed; nav item is for managers only", () => {
   assert.ok(read("app/quotations/new/page.tsx").includes('v={{ terms: tpl.quoteTerms ?? "", ...searchParams }}'));
-  assert.match(read("lib/shell.tsx"), /canManageRecords\(user\) && <NavItem key="doc-templates" href="\/document-templates"/);
+  assert.match(read("lib/shell.tsx"), /can\(user, "finance.records.manage"\) && <NavItem key="doc-templates" href="\/document-templates"/);
 });
 
 test("migration and schema agree on the columns, the single row and the checks", () => {

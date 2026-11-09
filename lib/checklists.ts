@@ -1,3 +1,4 @@
+import { DEPT, isMemberOf } from "./dept-rules";
 import type { Prisma } from "@prisma/client";
 import { HR_SLUG, isHrHead } from "./leave";
 
@@ -36,8 +37,8 @@ export function isCaseType(v: string): v is CaseType {
 export const MAX_ITEMS = 30;
 export const MAX_TITLE = 200;
 export const MAX_NOTE = 1000;
-export const TECHNOLOGY_SLUG = "technology";
-export const OPERATIONS_SLUG = "operations";
+export const TECHNOLOGY_SLUG = DEPT.TECHNOLOGY;
+export const OPERATIONS_SLUG = DEPT.OPERATIONS;
 
 // ---- Templates --------------------------------------------------------------------------------------------
 
@@ -90,7 +91,7 @@ export function buildItems(type: CaseType, c: OwnerCandidates): { title: string;
 export type CaseViewer = { id: string; memberships: { departmentId: string; type: string; department?: { slug: string } | null }[] };
 
 export function canManageCases(u: CaseViewer): boolean {
-  return isHrHead(u) && u.memberships.some((m) => m.department?.slug === HR_SLUG);
+  return isHrHead(u) && isMemberOf(u, HR_SLUG);
 }
 /** An owner may not be the person the case is about. */
 export function canOwnItem(ownerId: string, subjectId: string): boolean {

@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
@@ -5,10 +6,8 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { fmtDate, todayStr } from "@/lib/tasks";
-import { HOLIDAY_TYPES, HOLIDAY_TYPE_LABEL, MAX_HOLIDAY_NAME, canManageHolidays, untilLabel } from "@/lib/holidays";
-import {
-  MAX_YEAR, MIN_YEAR, calendarHref, filterOccurrences, monthGrid, monthName, occurrencesForYear, parseCalendarParams, shiftMonth, upcomingOccurrences, weekdayName,
-} from "@/lib/holiday-calendar";
+import { HOLIDAY_TYPES, HOLIDAY_TYPE_LABEL, MAX_HOLIDAY_NAME, untilLabel } from "@/lib/holidays";
+import { MAX_YEAR, MIN_YEAR, calendarHref, filterOccurrences, monthGrid, monthName, occurrencesForYear, parseCalendarParams, shiftMonth, upcomingOccurrences, weekdayName } from "@/lib/holiday-calendar";
 import { SubmitButton } from "@/lib/submit-button";
 import { param } from "@/lib/list-ui";
 import { addHoliday } from "./actions";
@@ -18,7 +17,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function Holidays({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  const manage = canManageHolidays(user);
+  const manage = can(user, "hr.holidays.manage");
   const today = todayStr();
   const p = parseCalendarParams({ view: param(searchParams.view), year: param(searchParams.year), month: param(searchParams.month), q: param(searchParams.q, 60), type: param(searchParams.type) }, today);
   const rows = await db.holiday.findMany({ orderBy: { date: "asc" }, select: { id: true, date: true, name: true, type: true, recurring: true } });

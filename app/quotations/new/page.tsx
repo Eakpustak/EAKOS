@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,7 +8,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
-import { addDaysISO, canManageQuotes } from "@/lib/quotations";
+import { addDaysISO } from "@/lib/quotations";
 import { QuoteFields } from "@/lib/quotation-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { loadTemplate } from "@/lib/doc-template-store";
@@ -17,7 +18,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewQuotation({ searchParams }: { searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
-  if (!canManageQuotes(user)) redirect("/");
+  if (!can(user, "finance.records.manage")) redirect("/");
   const clients = await db.client.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });
   const today = todayStr();
   const tpl = await loadTemplate();

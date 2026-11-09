@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
-import { LEAD_SOURCES, LEAD_STAGES, STAGE_LABEL, SALES_SLUG, canCreateLead, isSalesHead, isSalesMember, visibleLeadWhere } from "@/lib/leads";
+import { LEAD_SOURCES, LEAD_STAGES, STAGE_LABEL, SALES_SLUG, visibleLeadWhere } from "@/lib/leads";
 import { PAGE_SIZE, isFiltered, leadFilterWhere, parseLeadFilters } from "@/lib/lead-search";
 import { LeadTable } from "@/lib/lead-ui";
 import { Pager, Segmented, listHref, param } from "@/lib/list-ui";
@@ -19,8 +20,8 @@ const TZ = process.env.APP_TZ || "Asia/Kolkata";
 
 export default async function Leads({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!isSalesMember(user)) redirect("/");
-  const head = isSalesHead(user);
+  if (!can(user, "sales.leads.read")) redirect("/");
+  const head = can(user, "sales.leads.read_all");
   const raw = Object.fromEntries(["scope", "stage", "fu", "q", "owner", "source", "from", "to", "page"].map((k) => [k, param(searchParams[k], 120)]));
   const f = parseLeadFilters(raw, head);
   const today = new Date(`${todayStr()}T00:00:00.000Z`);
@@ -39,7 +40,7 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Leads" description="Sales leads, their stage and the next follow-up. Sales members see their own leads; the Sales head sees all."
-        actions={canCreateLead(user) && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>} />
+        actions={can(user, "sales.leads.create") && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       {head && <Segmented label="Lead scope" items={[{ label: "My leads", href: listHref("/leads", {}), active: f.scope === "mine" }, { label: "All leads", href: listHref("/leads", { scope: "all" }), active: f.scope === "all" }]} />}
       <form className="filters card" method="get" action="/leads">

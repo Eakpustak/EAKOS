@@ -1,14 +1,12 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import {
-  CONTENT_ACTION_DONE, CONTENT_TYPES, MAX_BODY, MAX_TITLE, canAuthor, canEditItem, canPublishTo,
-  decideContentAction, parseAudience, safeHttpUrl, type ContentAction,
-} from "@/lib/hub";
+import { CONTENT_ACTION_DONE, CONTENT_TYPES, MAX_BODY, MAX_TITLE, canEditItem, canPublishTo, decideContentAction, parseAudience, safeHttpUrl, type ContentAction } from "@/lib/hub";
 import { techContentSecretProblem } from "@/lib/assets";
 
 export type SaveResult = { error: string } | undefined;
@@ -29,7 +27,7 @@ const schema = z.object({
  */
 export async function saveContent(formData: FormData): Promise<SaveResult> {
   const user = await requireUser();
-  if (!canAuthor(user)) redirect("/hub");
+  if (!can(user, "content.author")) redirect("/hub");
 
   const contentId = String(formData.get("contentId") ?? "");
   const editing = contentId !== "";

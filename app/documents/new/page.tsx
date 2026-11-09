@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,7 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
-import { DOC_KINDS, DOC_VISIBILITIES, DOC_VISIBILITY_HELP, DOC_VISIBILITY_LABEL, MAX_DOC_NOTE, docKindLabel, isDocHrHead } from "@/lib/documents";
+import { DOC_KINDS, DOC_VISIBILITIES, DOC_VISIBILITY_HELP, DOC_VISIBILITY_LABEL, MAX_DOC_NOTE, docKindLabel } from "@/lib/documents";
 import { uploadDocument } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -16,7 +17,7 @@ type P = { error?: string; subjectId?: string; kind?: string; note?: string; cli
 
 export default async function NewDocument({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
-  if (!isDocHrHead(user)) redirect("/");
+  if (!can(user, "hr.documents.read_all")) redirect("/");
   const people = await db.user.findMany({ where: { status: "ACTIVE", id: { not: user.id } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, email: true } });
   const v = searchParams;
   return (

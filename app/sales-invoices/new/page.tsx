@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -7,7 +8,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
-import { canManageSales } from "@/lib/sales-invoices";
+
 import { InvoiceFields } from "@/lib/sales-invoice-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { saveInvoice } from "../actions";
@@ -16,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewSalesInvoice({ searchParams }: { searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
-  if (!canManageSales(user)) redirect("/");
+  if (!can(user, "finance.records.manage")) redirect("/");
   const clients = await db.client.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });
   return (
     <Shell>

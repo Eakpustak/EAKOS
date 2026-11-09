@@ -7,9 +7,10 @@ export type NotificationRefs = {
   handoverId?: string | null; contentId?: string | null; leadId?: string | null; projectId?: string | null;
   leaveId?: string | null; caseId?: string | null; expenseId?: string | null; purchaseId?: string | null;
   serviceId?: string | null; taskId?: string | null; incidentId?: string | null;
+  documentId?: string | null; releaseId?: string | null; githubRepoId?: string | null;
 };
 
-export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "general";
+export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "document" | "release" | "repository" | "general";
 
 const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string; label: string }[] = [
   { key: "handoverId", kind: "handover", base: "/handovers", label: "Handover" },
@@ -23,6 +24,9 @@ const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string
   { key: "serviceId", kind: "service", base: "/service-requests", label: "Service request" },
   { key: "taskId", kind: "task", base: "/tasks", label: "Task" },
   { key: "incidentId", kind: "incident", base: "/incidents", label: "Incident" },
+  { key: "documentId", kind: "document", base: "/documents", label: "Document" },
+  { key: "releaseId", kind: "release", base: "/releases", label: "Release" },
+  { key: "githubRepoId", kind: "repository", base: "/repositories", label: "Repository release" },
 ];
 
 function hit(n: NotificationRefs) {
@@ -39,3 +43,16 @@ export function notificationKind(n: NotificationRefs): { kind: NotificationKind;
   const t = hit(n);
   return t ? { kind: t.kind, label: t.label } : { kind: "general", label: "Notification" };
 }
+
+/** Kinds a person can filter by, in display order. "general" = a notification that points at nothing. */
+export const NOTIFICATION_KINDS: { kind: NotificationKind; label: string }[] = [
+  ...TABLE.map((t) => ({ kind: t.kind, label: t.label })),
+  { kind: "general", label: "Other" },
+];
+
+/** The reference column that marks a kind, or null for "general". */
+export function kindColumn(kind: string): keyof NotificationRefs | null {
+  return TABLE.find((t) => t.kind === kind)?.key ?? null;
+}
+
+export const REF_COLUMNS: (keyof NotificationRefs)[] = TABLE.map((t) => t.key);

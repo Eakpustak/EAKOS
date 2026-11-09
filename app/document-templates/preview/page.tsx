@@ -1,8 +1,9 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { PrintButton } from "@/lib/print-button";
-import { canManageTemplate, exampleNumbers } from "@/lib/doc-template";
+import { exampleNumbers } from "@/lib/doc-template";
 import { loadTemplate } from "@/lib/doc-template-store";
 import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
 import { formatMoney } from "@/lib/sales-invoices";
@@ -13,7 +14,7 @@ export const metadata = { title: "Template preview" };
 /** The saved template on made-up data, so it can be checked without creating an invoice. Reads only; nothing here is a real document. */
 export default async function TemplatePreview({ searchParams }: { searchParams: { kind?: string } }) {
   const user = await requireUser();
-  if (!canManageTemplate(user)) redirect("/");
+  if (!can(user, "finance.templates.manage")) redirect("/");
   const tpl = await loadTemplate();
   const quote = searchParams.kind === "quotation";
   const ex = exampleNumbers(tpl, new Date().getUTCFullYear());

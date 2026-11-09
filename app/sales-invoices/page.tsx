@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -7,7 +8,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
-import { canManageSales, canViewSales } from "@/lib/sales-invoices";
+
 import { SalesTable } from "@/lib/sales-invoice-ui";
 import { outstandingLabel } from "@/lib/dashboard";
 import { parseDueDate, todayStr } from "@/lib/tasks";
@@ -19,7 +20,7 @@ type SP = Record<string, string | string[] | undefined>;
 
 export default async function SalesInvoices({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
-  if (!canViewSales(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const views: [string, string][] = [["open", "Open"], ["overdue", "Overdue"], ["draft", "Drafts"], ["paid", "Paid"], ["all", "All"]];
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "open";
   const page = pageParam(searchParams.page);
@@ -43,7 +44,7 @@ export default async function SalesInvoices({ searchParams }: { searchParams: SP
   return (
     <Shell>
       <PageHeader title="Sales invoices" description="Invoices you send to clients. Amounts in different currencies are never added together."
-        actions={canManageSales(user) && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link></span>} />
+        actions={can(user, "finance.records.manage") && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link></span>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <div className="stats">
         <div className="stat"><span className="stat-top">Owed to us</span><span className="stat-num">{outstandingLabel([...byCur].map(([currency, g]) => ({ currency, ...g })))}</span></div>

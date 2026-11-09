@@ -1,3 +1,4 @@
+import { can } from "@/lib/permissions";
 import { redirect } from "next/navigation";
 import { Alert, Field, PageHeader, Person } from "@/lib/ui";
 import { Shell } from "@/lib/shell";
@@ -5,7 +6,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ConfirmSubmit } from "@/lib/confirm";
 import { RecordStatusBadge } from "@/lib/finance-record-ui";
-import { MAX_NOTE, MAX_PAYREF, availableRecordActions, canViewRecords, formatMoney, kindLabel } from "@/lib/finance-records";
+import { MAX_NOTE, MAX_PAYREF, availableRecordActions, formatMoney, kindLabel } from "@/lib/finance-records";
 import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { actOnRecord } from "../actions";
@@ -17,7 +18,7 @@ const EVENT_LABEL: Record<string, string> = { create: "Recorded", pay: "Marked a
 
 export default async function RecordDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!canViewRecords(user)) redirect("/");
+  if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.financeRecord.findUnique({
     where: { id: params.id },
     include: {

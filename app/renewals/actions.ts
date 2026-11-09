@@ -1,11 +1,12 @@
 "use server";
+import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { todayStr } from "@/lib/tasks";
-import { addCycle, canManageRenewals, validateRenewal } from "@/lib/renewals";
+import { addCycle, validateRenewal } from "@/lib/renewals";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -16,7 +17,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 async function requireManager() {
   const user = await requireUser();
-  if (!canManageRenewals(user)) {
+  if (!can(user, "operations.renewals.manage")) {
     await db.auditEvent.create({ data: { actorUserId: user.id, action: "renewal.write", resourceType: "renewal", outcome: "denied" } });
     redirect("/");
   }
