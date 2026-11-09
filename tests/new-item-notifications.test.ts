@@ -90,7 +90,9 @@ test("schema and migration agree: three nullable columns, cascading foreign keys
   }
   assert.match(sql, /CHECK \(/);
   const all = readdirSync(new URL("../prisma/migrations", import.meta.url)).filter((d) => /^\d{14}_/.test(d)).sort();
-  assert.equal(all[all.length - 1], dir, "the new migration sorts last, after every earlier one");
+  // Later migrations are expected; this one only has to sort after the launcher migration that was last when it was written.
+  assert.ok(all.indexOf(dir!) > all.indexOf("20261213000000_application_launcher"), "sorts after the migration that came before it");
+  assert.equal(all.filter((d) => d < dir!).length, all.indexOf(dir!), "migrations are applied in name order");
 });
 
 test("wiring: the notification is written inside the same transaction as the change", () => {

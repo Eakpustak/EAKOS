@@ -4,6 +4,7 @@ import { PDFDocument, rgb } from "pdf-lib";
 import type { PDFFont, PDFPage, RGB } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import type { PdfDoc } from "./pdf-model";
+import { PDF_BOX, fitLogo } from "./doc-logo";
 
 /**
  * Draws a `PdfDoc` as an A4 PDF. No network, no browser, no stored file: the bytes are built on request and returned.
@@ -80,8 +81,8 @@ export function wrapText(text: string, width: number, measure: (s: string) => nu
   return out;
 }
 
-export type RenderOptions = { now?: Date };
-export type RenderResult = { bytes: Uint8Array; pages: number; replaced: number };
+export type RenderOptions = { now?: Date; /** The template logo's file bytes. Used only when `doc.logo` says there is one; an image that cannot be embedded is skipped. */ logo?: Uint8Array | null };
+export type RenderResult = { bytes: Uint8Array; pages: number; replaced: number; /** Whether the logo was drawn. */ logoDrawn: boolean };
 
 export async function renderPdf(doc: PdfDoc, opts: RenderOptions = {}): Promise<RenderResult> {
   const fonts = await loadFontBytes();
@@ -156,6 +157,19 @@ export async function renderPdf(doc: PdfDoc, opts: RenderOptions = {}): Promise<
   addLeft(doc.company.contact, 9.5, regular, ink);
   addLeft(doc.company.taxId, 9.5, regular, ink);
   let ly = y;
+  let logoDrawn = false;
+  if (doc.logo && opts.logo) {
+    try {
+      const img = doc.logo.mime === "image/png" ? await pdf.embedPng(opts.logo) : await pdf.embedJpg(opts.logo);
+      // Size from the image itself, not from the record, so a stale record can never stretch it.
+      const size = fitLogo(img.width, img.height, PDF_BOX);
+      page.drawImage(img, { x: M, y: y - size.h, width: size.w, height: size.h });
+      ly = y - size.h - 6;
+      logoDrawn = true;
+    } catch (e) {
+      console.error("pdf: logo could not be embedded, printing without it", e);
+    }
+  }
   for (const l of leftLines) { ly -= lh(l.size); text(l.t, M, ly + l.size * 0.28, l.size, l.f, l.color); }
 
   let ry = y;
@@ -272,5 +286,5 @@ export async function renderPdf(doc: PdfDoc, opts: RenderOptions = {}): Promise<
   pdf.setCreationDate(now);
   pdf.setModificationDate(now);
   const bytes = await pdf.save({ useObjectStreams: false });
-  return { bytes, pages: pages.length, replaced };
+  return { bytes, pages: pages.length, replaced, logoDrawn };
 }

@@ -654,6 +654,7 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
 /* ---- Invoice print view (sales invoices) ---- */
 .invoice-sheet { max-width: 48rem; margin: 2rem auto; padding: 2rem; background: #fff; color: #111; border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .invoice-sheet .num { font-variant-numeric: tabular-nums; }
+.invoice-logo { display: block; margin: 0 0 .5rem; max-width: 100%; height: auto; }
 .invoice-head { display: flex; justify-content: space-between; gap: 1rem; border-bottom: 2px solid #111; padding-bottom: 1rem; margin-bottom: 1rem; }
 .invoice-head h1 { margin: 0; font-size: 1.5rem; } .invoice-head h2 { margin: 0; font-size: 1.1rem; text-transform: uppercase; letter-spacing: .08em; }
 .invoice-meta { display: flex; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; }

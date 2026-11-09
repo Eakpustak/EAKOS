@@ -1,14 +1,14 @@
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
-import { loadTemplate } from "@/lib/doc-template-store";
+import { loadLogoBytes, loadTemplate } from "@/lib/doc-template-store";
 import { invoicePdf } from "@/lib/pdf-model";
 import { renderPdf } from "@/lib/pdf-document";
 import { pdfFailed, pdfHeaders, pdfNotFound } from "@/lib/pdf-response";
 
 export const dynamic = "force-dynamic";
 
-const audit = (userId: string, id: string, outcome: string, metadata?: Record<string, number>) =>
+const audit = (userId: string, id: string, outcome: string, metadata?: Record<string, number | boolean>) =>
   db.auditEvent.create({ data: { actorUserId: userId, action: "sales-invoice.pdf", resourceType: "sales-invoice", resourceId: id, outcome, ...(metadata ? { metadata } : {}) } });
 
 /** PDF download of a sales invoice. Same readers as the invoice page; a missing invoice and a forbidden one look the same. */
@@ -24,8 +24,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   });
   if (!x) return pdfNotFound();
   try {
-    const out = await renderPdf(invoicePdf(x, await loadTemplate()));
-    await audit(user.id, x.id, "success", { pages: out.pages, unsupportedCharacters: out.replaced });
+    const tpl = await loadTemplate();
+    const out = await renderPdf(invoicePdf(x, tpl), { logo: await loadLogoBytes(tpl) });
+    await audit(user.id, x.id, "success", { pages: out.pages, unsupportedCharacters: out.replaced, logo: out.logoDrawn });
     return new Response(out.bytes, { headers: pdfHeaders(x.number, out.bytes.length) });
   } catch (e) {
     console.error("sales invoice pdf failed", x.id, e);

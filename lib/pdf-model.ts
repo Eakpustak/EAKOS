@@ -26,6 +26,8 @@ export type PdfDoc = {
   /** A large warning such as "DRAFT — not sent"; null when the document is in a normal state. */
   mark: string | null;
   company: { name: string; tagline: string | null; address: string | null; contact: string | null; taxId: string | null };
+  /** Shape of the template's logo, so the drawing code can reserve room; the bytes are passed to `renderPdf` separately. Null/absent = none. */
+  logo?: { mime: "image/png" | "image/jpeg"; width: number; height: number } | null;
   accent: string;
   partyLabel: string;
   party: string[];
@@ -84,7 +86,7 @@ export function invoicePdf(x: InvoiceRow, tpl: Template): PdfDoc {
   return {
     kind: "invoice", title: "Invoice", number: x.number, statusLine: `Status: ${statusLabel(x.status)}`,
     mark: x.status === "DRAFT" ? "DRAFT — not sent" : x.status === "CANCELLED" ? "CANCELLED" : null,
-    company: company(tpl), accent: tpl.accentColor,
+    company: company(tpl), logo: tpl.logo ? { mime: tpl.logo.mime, width: tpl.logo.width, height: tpl.logo.height } : null, accent: tpl.accentColor,
     partyLabel: "Bill to", party: party(x.client),
     dates: [{ label: "Issued", value: fmtDate(x.issueDate) }, { label: "Due", value: fmtDate(x.dueDate) }],
     lines: lineRows(x.lines, t, x.currency), totals, sections, footer: tpl.footerText,
@@ -104,7 +106,7 @@ export function quotationPdf(x: QuotationRow, tpl: Template, shown: string): Pdf
   return {
     kind: "quotation", title: "Quotation", number: x.number, statusLine: `Status: ${quoteStatusLabel(shown)}`,
     mark: x.status === "DRAFT" ? "DRAFT — not sent" : shown === "EXPIRED" ? "EXPIRED" : x.status === "REJECTED" ? "REJECTED" : null,
-    company: company(tpl), accent: tpl.accentColor,
+    company: company(tpl), logo: tpl.logo ? { mime: tpl.logo.mime, width: tpl.logo.width, height: tpl.logo.height } : null, accent: tpl.accentColor,
     partyLabel: "Prepared for", party: party(x.client),
     dates: [{ label: "Issued", value: fmtDate(x.issueDate) }, { label: "Valid until", value: fmtDate(x.validUntil) }],
     lines: lineRows(x.lines, t, x.currency), totals: totalsFor(x.currency, x), sections, footer: tpl.footerText,

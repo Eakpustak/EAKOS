@@ -1,7 +1,7 @@
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
-import { loadTemplate } from "@/lib/doc-template-store";
+import { loadLogoBytes, loadTemplate } from "@/lib/doc-template-store";
 import { displayQuoteStatus } from "@/lib/quotations";
 import { quotationPdf } from "@/lib/pdf-model";
 import { renderPdf } from "@/lib/pdf-document";
@@ -10,7 +10,7 @@ import { todayStr } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
 
-const audit = (userId: string, id: string, outcome: string, metadata?: Record<string, number>) =>
+const audit = (userId: string, id: string, outcome: string, metadata?: Record<string, number | boolean>) =>
   db.auditEvent.create({ data: { actorUserId: userId, action: "quotation.pdf", resourceType: "quotation", resourceId: id, outcome, ...(metadata ? { metadata } : {}) } });
 
 /** PDF download of a quotation. Same readers as the quotation page. What goes into the file is decided in lib/pdf-model.ts. */
@@ -27,8 +27,9 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   if (!x) return pdfNotFound();
   try {
     const shown = displayQuoteStatus(x.status, x.validUntil.toISOString().slice(0, 10), todayStr());
-    const out = await renderPdf(quotationPdf(x, await loadTemplate(), shown));
-    await audit(user.id, x.id, "success", { pages: out.pages, unsupportedCharacters: out.replaced });
+    const tpl = await loadTemplate();
+    const out = await renderPdf(quotationPdf(x, tpl, shown), { logo: await loadLogoBytes(tpl) });
+    await audit(user.id, x.id, "success", { pages: out.pages, unsupportedCharacters: out.replaced, logo: out.logoDrawn });
     return new Response(out.bytes, { headers: pdfHeaders(x.number, out.bytes.length) });
   } catch (e) {
     console.error("quotation pdf failed", x.id, e);

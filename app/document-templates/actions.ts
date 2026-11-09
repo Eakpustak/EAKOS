@@ -4,7 +4,10 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { changedFields, templateFrom, validateTemplate } from "@/lib/doc-template";
+import { randomUUID } from "node:crypto";
+import { DEFAULT_TEMPLATE, changedFields, templateFrom, validateTemplate } from "@/lib/doc-template";
+import { validateLogo } from "@/lib/doc-logo";
+import { putFile, removeFile, sha256 } from "@/lib/document-storage";
 import type { TemplateForm } from "@/lib/doc-template";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -53,4 +56,96 @@ export async function saveTemplate(formData: FormData) {
   }
   revalidatePath("/document-templates");
   back("ok", changed.length ? "Template saved. New documents and every printed view use it from now on." : "Nothing changed.");
+}
+
+// ---- Logo -----------------------------------------------------------------------------------------------
+// The logo has its own forms. They never touch the text fields, and saving the text fields never touches the logo.
+
+async function logoGuard() {
+  const user = await requireUser();
+  if (!can(user, "finance.templates.manage")) {
+    await db.auditEvent.create({ data: { actorUserId: user.id, action: "doc-template.write", resourceType: "doc-template", outcome: "denied" } });
+    redirect("/");
+  }
+  return user;
+}
+const STALE = "The template was changed by someone else since you opened it. Reload to see their version, then try again.";
+
+export async function uploadLogo(formData: FormData) {
+  const user = await logoGuard();
+  const seen = Number(g(formData, "version"));
+  if (!Number.isInteger(seen) || seen < 0) back("error", "Could not submit the form. Reload and try again.");
+  const file = formData.get("logo");
+  if (!(file instanceof File) || file.size === 0) back("error", "Choose an image file.");
+  const f = file as File;
+  // Refuse a huge file before reading it into memory (the check in validateLogo repeats on the real bytes).
+  if (f.size > 1024 * 1024) back("error", "The logo is larger than 512 KB. Reduce its size and try again.");
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const v = validateLogo(bytes);
+  if (!v.ok) back("error", v.error);
+  const ok = v as Extract<typeof v, { ok: true }>;
+
+  const key = `${randomUUID()}.${ok.ext}`;
+  const logo = { logoKey: key, logoMime: ok.mime, logoWidth: ok.width, logoHeight: ok.height, logoBytes: bytes.length, logoSha256: sha256(bytes) };
+  try { await putFile(key, bytes); } catch (e) {
+    console.error("uploadLogo: storage write failed", e);
+    back("error", "The logo could not be stored. Nothing was changed; please try again.");
+  }
+  let oldKey = null as string | null;
+  try {
+    await db.$transaction(async (tx) => {
+      const row = await tx.docTemplate.findUnique({ where: { id: "default" } });
+      if ((row?.version ?? 0) !== seen) throw new Error("STALE");
+      oldKey = row?.logoKey ?? null;
+      if (row) {
+        const res = await tx.docTemplate.updateMany({ where: { id: "default", version: seen }, data: { ...logo, version: seen + 1, updatedById: user.id } });
+        if (res.count !== 1) throw new Error("STALE");
+      } else {
+        // No template saved yet: the row is created with the built-in defaults plus the logo.
+        const base = templateFrom(null, process.env.COMPANY_NAME);
+        await tx.docTemplate.create({ data: { ...DEFAULT_TEMPLATE, companyName: base.companyName, ...logo, id: "default", version: 1, updatedById: user.id } });
+      }
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "doc-template.logo", resourceType: "doc-template", resourceId: "default", outcome: "success", metadata: { change: oldKey ? "replaced" : "added", mime: ok.mime, width: ok.width, height: ok.height, bytes: bytes.length } } });
+    });
+  } catch (e) {
+    // The row did not change, so the new file has no owner.
+    await removeFile(key).catch((x) => console.error("uploadLogo: could not remove orphan file", x));
+    const code = typeof e === "object" && e && "code" in e ? String((e as { code: unknown }).code) : "";
+    if ((e instanceof Error && e.message === "STALE") || code === "P2002") back("error", STALE);
+    console.error("uploadLogo failed", e);
+    back("error", "That could not be saved. Nothing was changed.");
+  }
+  // The replaced file is no longer referenced. A failure here only leaves a stray file; the template is already correct.
+  if (oldKey) await removeFile(oldKey).catch((x) => console.error("uploadLogo: row updated but the old file remains", x));
+  revalidatePath("/document-templates");
+  back("ok", "Logo saved. It appears on every invoice and quotation from now on.");
+}
+
+export async function removeLogo(formData: FormData) {
+  const user = await logoGuard();
+  const seen = Number(g(formData, "version"));
+  if (!Number.isInteger(seen) || seen < 1) back("error", "Could not submit the form. Reload and try again.");
+  let oldKey = null as string | null;
+  try {
+    await db.$transaction(async (tx) => {
+      const row = await tx.docTemplate.findUnique({ where: { id: "default" } });
+      if (!row || row.version !== seen) throw new Error("STALE");
+      oldKey = row.logoKey;
+      if (!oldKey) return;
+      const res = await tx.docTemplate.updateMany({
+        where: { id: "default", version: seen },
+        data: { logoKey: null, logoMime: null, logoWidth: null, logoHeight: null, logoBytes: null, logoSha256: null, version: seen + 1, updatedById: user.id },
+      });
+      if (res.count !== 1) throw new Error("STALE");
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "doc-template.logo", resourceType: "doc-template", resourceId: "default", outcome: "success", metadata: { change: "removed" } } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back("error", STALE);
+    console.error("removeLogo failed", e);
+    back("error", "That could not be saved. Nothing was changed.");
+  }
+  if (!oldKey) back("ok", "There was no logo to remove.");
+  await removeFile(oldKey).catch((x) => console.error("removeLogo: row updated but the file remains", x));
+  revalidatePath("/document-templates");
+  back("ok", "Logo removed. Documents print without one.");
 }

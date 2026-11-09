@@ -1578,6 +1578,12 @@ model DocTemplate {
   quotePrefix   String   @default("QUO")
   numberYear    Boolean  @default(true)
   numberDigits  Int      @default(4)
+  logoKey       String?
+  logoMime      String?
+  logoWidth     Int?
+  logoHeight    Int?
+  logoBytes     Int?
+  logoSha256    String?
   version       Int      @default(1)
   updatedById   String
   updatedAt     DateTime @updatedAt

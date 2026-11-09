@@ -215,7 +215,7 @@ for (const [name, file, action, table] of [
     for (const o of ['"denied"', '"success"', '"error"']) assert.ok(s.includes(o), o);
     assert.ok(s.includes("pdfNotFound()"), "a forbidden caller gets the same 404 as a missing record");
     assert.ok(!/fetch\(|searchParams|req\.url|request\.url/.test(s), "nothing from the query string or the network shapes the file");
-    assert.ok(/\{ pages: out\.pages, unsupportedCharacters: out\.replaced \}/.test(s), "audit metadata is counts only");
+    assert.ok(/\{ pages: out\.pages, unsupportedCharacters: out\.replaced, logo: out\.logoDrawn \}/.test(s), "audit metadata is counts and a yes/no for the logo, nothing else");
   });
 }
 
