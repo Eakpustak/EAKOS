@@ -13,7 +13,7 @@ const schema = parseSchema(readFileSync("prisma/schema.prisma", "utf8"));
 const relations = schema.fields.filter((f) => schema.models.has(f.type));
 
 test("schema parser sees the models this check depends on", () => {
-  for (const name of ["User", "Department", "Project", "GithubRepo", "LauncherApp", "LauncherGrant", "LauncherEvent"]) assert.ok(schema.models.has(name), name);
+  for (const name of ["User", "Department", "Project", "Task", "PulseUpdate"]) assert.ok(schema.models.has(name), name);
   assert.ok(relations.length > 100, "relation fields were found");
 });
 
@@ -50,13 +50,6 @@ test("relation fields and references name columns that exist", () => {
     if (f.list) problems.push(`${f.model}.${f.name}: a list cannot hold fields`);
   }
   assert.deepEqual(problems, []);
-});
-
-test("GithubRepo is linked to Project and Department has no GitHub field", () => {
-  const onProject = schema.fields.find((f) => f.model === "Project" && f.type === "GithubRepo");
-  assert.ok(onProject?.list, "Project.githubRepos exists and is a list");
-  assert.equal(schema.fields.find((f) => f.model === "GithubRepo" && f.name === "project")?.type, "Project");
-  assert.equal(schema.fields.find((f) => f.model === "Department" && f.type === "GithubRepo"), undefined);
 });
 
 test("every non-scalar field type is a model or an enum", () => {

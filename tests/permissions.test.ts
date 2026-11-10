@@ -45,7 +45,7 @@ test("a plain member of a department (not head) gets only what membership gives"
   const sales = grantedKeys(person("MEMBER", dept(SLUGS.sales, "MEMBER")));
   assert.deepEqual(sales.sort(), ["sales.leads.create", "sales.leads.read"].sort());
   const tech = grantedKeys(person("MEMBER", dept(SLUGS.tech, "MEMBER"))).sort();
-  assert.deepEqual(tech, ["tech.assets.read", "tech.incidents.read", "tech.incidents.report", "tech.monitoring.read", "tech.releases.create", "tech.releases.read", "tech.repos.read", "tech.team.member"].sort());
+  assert.deepEqual(tech, ["tech.assets.read", "tech.incidents.read", "tech.incidents.report", "tech.monitoring.read", "tech.releases.create", "tech.releases.read", "tech.team.member"].sort());
   for (const slug of [SLUGS.hr, SLUGS.fin, SLUGS.ops, SLUGS.mgmt]) assert.deepEqual(grantedKeys(person("MEMBER", dept(slug, "MEMBER"))), [], slug);
 });
 
@@ -141,7 +141,7 @@ test("every admin-only page and action file still calls requireAdmin first", () 
 
 test("catalogue and enforcement agree: each permission's predicate is imported from the module that enforces it", () => {
   const src = read("lib/permissions.ts");
-  for (const mod of ["leads", "documents", "leave", "holidays", "checklists", "hub", "expenses", "finance-records", "doc-template", "vendors", "renewals", "assets", "incidents", "releases", "monitoring", "github", "pipeline", "employees", "launcher"]) {
+  for (const mod of ["leads", "documents", "leave", "holidays", "checklists", "hub", "expenses", "finance-records", "doc-template", "vendors", "renewals", "assets", "incidents", "releases", "monitoring", "pipeline", "employees"]) {
     assert.ok(src.includes(`from "./${mod}"`), mod);
   }
   assert.doesNotMatch(src, /from "\.\/(db|auth)"|prisma/, "the catalogue stays pure");
@@ -151,6 +151,8 @@ test("catalogue and enforcement agree: each permission's predicate is imported f
 // ---- drift guard: a new role-level predicate must be added to the catalogue (or named here as record-level) -------
 
 const RECORD_LEVEL = new Set([
+  // Decided per record by the project lifecycle and by the assignment policy (department membership), not by role.
+  "canAddTask", "canChangeMembers", "canAssignInto", "canReassignTask", "canWritePulse", "canEditPulse",
   // decided on a loaded record (owner, assignee, member), so the catalogue lists them as `work.*` with no role-level answer
   "canAccessLead", "canManageLead", "canHandOverLead", "canAccessProject", "canManageProject", "canCreateFromHandover", "canAccessTask",
   "canAccessHandover", "canReadDocument", "canManageDocuments", "canViewProfile", "canViewLeave", "canViewExpense", "canViewPurchase",
@@ -219,7 +221,7 @@ test("every can(user, \"key\") in app/ and the sidebar names a real catalogue ke
   assert.ok(found >= 100, `expected the whole app to use can(); found ${found}`);
 });
 
-const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents", "canReportIncident", "canViewReleases", "canCreateRelease", "canViewMonitoring", "canManageMonitoring", "canViewRepos", "canManageRepos", "isTechHead", "isTechMember", "canViewRecords", "canManageRecords", "canManageTemplate", "canViewSales", "canManageSales", "canViewQuotes", "canManageQuotes", "isFinanceHead", "isDocHrHead", "isHrHead", "canManageHolidays", "canManageCases", "isSalesMember", "isSalesHead", "canCreateLead", "canViewPipelineSummary", "canAuthor", "canPublishCompanyWide", "canSeeInactive", "canManageLauncher", "canViewVendors", "canManageVendors", "canViewRenewals", "canManageRenewals"];
+const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents", "canReportIncident", "canViewReleases", "canCreateRelease", "canViewMonitoring", "canManageMonitoring", "isTechHead", "isTechMember", "canViewRecords", "canManageRecords", "canManageTemplate", "canViewSales", "canManageSales", "canViewQuotes", "canManageQuotes", "isFinanceHead", "isDocHrHead", "isHrHead", "canManageHolidays", "canManageCases", "isSalesMember", "isSalesHead", "canCreateLead", "canViewPipelineSummary", "canAuthor", "canPublishCompanyWide", "canSeeInactive", "canManageLauncher", "canViewVendors", "canManageVendors", "canViewRenewals", "canManageRenewals"];
 
 test("app/ and the sidebar no longer call a role-level predicate directly; they ask the catalogue", () => {
   const re = new RegExp(`\\b(${ROLE_PREDICATES.join("|")})\\b`);
@@ -230,6 +232,6 @@ test("every role-level permission is used at least once by a page, an action or 
   const all = [...walkFiles("app"), "lib/shell.tsx"].map(read).join("\n");
   const unused = PERMISSIONS.filter((p) => p.check !== null && !all.includes(`"${p.key}"`)).map((p) => p.key);
   // Enforced by requireAdmin() on admin pages, or inside lib modules that pages call (hub publish rules, expense queues, record-level checks), so no direct page gate exists for them.
-  const OK = new Set(["hr.documents.manage", "tech.incidents.assign", "admin.apps.manage", "content.publish_company", "finance.expenses.read_all", "tech.team.member", "admin.users.manage", "admin.audit.read", "admin.backups.read", "admin.email.manage", "admin.project_roles.manage", "admin.access.read", "finance.records.manage"]);
+  const OK = new Set(["hr.documents.manage", "tech.incidents.assign", "content.publish_company", "finance.expenses.read_all", "tech.team.member", "admin.users.manage", "admin.audit.read", "admin.backups.read", "admin.email.manage", "admin.project_roles.manage", "admin.access.read", "finance.records.manage"]);
   assert.deepEqual(unused.filter((k) => !OK.has(k)), []);
 });

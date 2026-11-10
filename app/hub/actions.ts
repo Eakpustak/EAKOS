@@ -66,7 +66,7 @@ export async function saveContent(formData: FormData): Promise<SaveResult> {
   if (audience.scope === "DEPARTMENTS") {
     const found = await db.department.findMany({ where: { id: { in: audience.departmentIds } }, select: { slug: true } });
     if (found.length !== audience.departmentIds.length) return { error: "One of the chosen departments does not exist." };
-    // Technical SOPs: refuse obvious secrets in content addressed to Technology (slugs come from the DB, not the form).
+    // Refuse obvious secrets in hub content addressed to Technology (slugs come from the DB, not the form).
     const secret = techContentSecretProblem({ scope: audience.scope, departmentSlugs: found.map((f) => f.slug) }, d.title, body);
     if (secret) return { error: secret };
   }

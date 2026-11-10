@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/tasks";
+import { loadAssignmentDirectory } from "@/lib/assignment-server";
+import { defaultAssigneeId, defaultDepartmentId } from "@/lib/assignment";
+import { AssigneePicker } from "@/lib/assignee-picker";
 import { createTask } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -18,10 +20,13 @@ type NewTaskParams = {
 
 export default async function NewTask({ searchParams }: { searchParams: NewTaskParams }) {
   const user = await requireUser();
-  const people = await db.user.findMany({
-    where: { status: "ACTIVE" }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
-  });
   const v = searchParams;
+  // Only the departments this person may assign into, each with its own people: nobody from an unrelated department is offered.
+  const directory = await loadAssignmentDirectory(user);
+  const primary = user.memberships.find((m) => m.isPrimary)?.departmentId;
+  const initialDept = v.departmentId !== undefined ? v.departmentId : defaultDepartmentId(user, directory, undefined, primary);
+  const defaults = Object.fromEntries(directory.map((d) => [d.id, defaultAssigneeId(user, d)]));
+  const initialAssignee = v.assigneeId || (initialDept ? defaults[initialDept] ?? user.id : user.id);
   // Reuse the same clientToken across a failed-and-retried submission so retry-safety still applies.
   const clientToken = v.clientToken || randomUUID();
   return (
@@ -29,7 +34,7 @@ export default async function NewTask({ searchParams }: { searchParams: NewTaskP
       <PageHeader
         title="New task"
         crumbs={[{ label: "Tasks", href: "/tasks" }, { label: "New task" }]}
-        description="Every task has one accountable owner. Assigning a task does not mean it has been accepted; the owner sees it in My work and is notified."
+        description="Choose the department first, then the person. Give work to a department head and they review it and assign it to their team."
       />
       <Flash error={v.error} />
       <form action={createTask} className="panel form-narrow">
@@ -41,17 +46,12 @@ export default async function NewTask({ searchParams }: { searchParams: NewTaskP
           <div className="full"><Field id="description" label="Description">
             <textarea id="description" name="description" defaultValue={v.description ?? ""} rows={5} maxLength={5000} placeholder="Context, links or acceptance notes (optional)" />
           </Field></div>
-          <Field id="assigneeId" label="Owner" required>
-            <select id="assigneeId" name="assigneeId" defaultValue={v.assigneeId || user.id} required>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}{p.id === user.id ? " (me)" : ""}</option>)}
-            </select>
-          </Field>
-          <Field id="departmentId" label="Department">
-            <select id="departmentId" name="departmentId" defaultValue={v.departmentId ?? ""}>
-              <option value="">None</option>
-              {user.memberships.map((m) => <option key={m.departmentId} value={m.departmentId}>{m.department.name}</option>)}
-            </select>
-          </Field>
+          <div className="full">
+            <AssigneePicker
+              departments={directory} defaults={defaults} currentUserId={user.id} currentUserName={user.displayName}
+              initialDepartmentId={initialDept} initialAssigneeId={initialAssignee} assigneeLabel="Owner"
+            />
+          </div>
           <Field id="priority" label="Priority">
             <select id="priority" name="priority" defaultValue={v.priority || "NORMAL"}>
               {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}

@@ -37,7 +37,7 @@ export async function flushNotificationEmails(now: Date = new Date(), cfgOverrid
     select: {
       id: true, userId: true, title: true, readAt: true, createdAt: true, emailAttempts: true, emailAttemptedAt: true,
       taskId: true, handoverId: true, contentId: true, leadId: true, projectId: true, leaveId: true,
-      caseId: true, expenseId: true, purchaseId: true, serviceId: true, incidentId: true, documentId: true, releaseId: true, githubRepoId: true,
+      caseId: true, expenseId: true, purchaseId: true, serviceId: true, incidentId: true, documentId: true, releaseId: true,
       user: { select: { id: true, email: true, displayName: true, status: true, emailNotifications: true } },
     },
   });

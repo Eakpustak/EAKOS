@@ -20,7 +20,7 @@ import { documentReadWhere } from "./documents";
  *    A query shorter than 2 characters is refused (it would match nearly everything).
  *  - Employees: active people only, name / designation / email, the same fields and audience as the Directory.
  *  - Employee documents: file name, note and the person's name, through the register's own read filter (private documents stay hidden).
- *  - Company hub: title and body of items the person may read, which includes Technical SOPs (a hub item of type POLICY).
+ *  - Company hub: title and body of items the person may read.
  *  - Sales invoices and quotations: number or client name. Vendor invoices and quotes: reference or vendor name.
  *    All three need the finance gate (`canViewRecords`).
  *  - Incidents: title and description, Technology members only.
@@ -58,7 +58,7 @@ export const GROUP_LABEL: Record<SearchGroup, string> = {
   projects: "Projects",
   leads: "Leads",
   documents: "Employee documents",
-  hub: "Company hub and SOPs",
+  hub: "Company hub",
   "sales-invoices": "Sales invoices",
   quotations: "Quotations",
   "vendor-records": "Vendor invoices and quotes",

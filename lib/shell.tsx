@@ -4,6 +4,7 @@ import { requireUser } from "./auth";
 import { DONE_STATUSES } from "./incidents";
 import { db } from "./db";
 import SignOutButton from "./signout";
+import { headDepartmentIdsOf } from "./assignment";
 import { NavItem, ShellFrame } from "./shell-client";
 
 
@@ -28,6 +29,8 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
   // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
   const openIncidents = can(user, "tech.assets.read") ? await db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(can(user, "tech.team.head") ? [{ assigneeId: null }] : [])] } }) : 0;
+  // Company Pulse: the Administrator is told how many updates wait for review.
+  const pulseReview = can(user, "admin.pulse.manage") ? await db.pulseUpdate.count({ where: { status: "IN_REVIEW" } }) : 0;
   const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
@@ -42,9 +45,9 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="home" href="/" label="My work" icon="work" />,
         <NavItem key="search" href="/search" label="Search" icon="search" />,
         <NavItem key="tasks" href="/tasks" label="Tasks" icon="tasks" />,
+        headDepartmentIdsOf(user).length > 0 && <NavItem key="department" href="/department" label="My department" icon="department" />,
         <NavItem key="handovers" href="/handovers" label="Handovers" icon="handovers" count={awaitingHandovers} countLabel="awaiting your response" />,
         <NavItem key="projects" href="/projects" label="Projects" icon="projects" />,
-        <NavItem key="apps" href="/apps" label="Applications" icon="apps" />,
         (can(user, "hr.checklists.manage") || openCaseItems > 0) && <NavItem key="checklists" href="/checklists" label="Checklists" icon="checklists" count={openCaseItems} countLabel="assigned to you" />,
         can(user, "sales.leads.read") && <NavItem key="leads" href="/leads" label="Leads" icon="leads" />,
         can(user, "sales.pipeline.read") && <NavItem key="pipeline" href="/pipeline" label="Pipeline summary" icon="pipeline" />,
@@ -81,14 +84,13 @@ export async function Shell({ children, allowPasswordChange }: { children: React
         <NavItem key="assets" href="/assets" label="Technical assets" icon="assets" />,
         <NavItem key="incidents" href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />,
         <NavItem key="monitoring" href="/monitoring" label="Monitoring" icon="monitoring" />,
-        <NavItem key="repos" href="/repositories" label="Repositories" icon="repos" />,
         <NavItem key="releases" href="/releases" label="Releases" icon="releases" />,
-        <NavItem key="sops" href="/hub?type=POLICY&dept=technology" label="Technical SOPs" icon="hub" />,
       ] : [],
     },
     {
       label: "Company",
       items: [
+        <NavItem key="pulse" href="/pulse" label="Company Pulse" icon="pulse" count={pulseReview} countLabel="waiting for review" />,
         <NavItem key="hub" href="/hub" label="Company hub" icon="hub" />,
         <NavItem key="notifications" href="/notifications" label="Notifications" icon="bell" count={unread} />,
         <NavItem key="settings" href="/settings" label="Account settings" icon="settings" />,
@@ -99,7 +101,6 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       items: user.systemRole === "ADMIN" ? [
         <NavItem key="people" href="/admin/users" label="Manage people" icon="admin" />,
         <NavItem key="roles" href="/admin/project-roles" label="Project roles" icon="projects" />,
-        <NavItem key="admin-apps" href="/admin/apps" label="Applications" icon="apps" />,
         <NavItem key="email" href="/admin/email" label="Email" icon="email" />,
         <NavItem key="access" href="/admin/access" label="Access" icon="access" />,
         <NavItem key="audit" href="/admin/audit" label="Audit log" icon="audit" />,

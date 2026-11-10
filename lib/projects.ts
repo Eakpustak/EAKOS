@@ -12,12 +12,36 @@ import type { Prisma } from "@prisma/client";
  *    and only once per handover. The sender (Sales) keeps customer ownership and sees the outcome on the lead.
  */
 
-export const PROJECT_STATUSES = ["ACTIVE", "ON_HOLD", "COMPLETED", "CANCELLED"] as const;
+/**
+ * Lifecycle: Planning -> Active -> (On hold) -> Completed -> Maintenance -> Completed -> ...
+ * Completed is NOT the end of a project: it stays open for maintenance work, keeps its full history, and may enter Maintenance
+ * (post-delivery support) and return to Completed any number of times. Only Cancelled is final.
+ */
+export const PROJECT_STATUSES = ["PLANNING", "ACTIVE", "ON_HOLD", "COMPLETED", "MAINTENANCE", "CANCELLED"] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
-export const OPEN_PROJECT_STATUSES: ProjectStatus[] = ["ACTIVE", "ON_HOLD"];
+/** Delivery is still happening: milestones, members and ordinary tasks may change. */
+export const OPEN_PROJECT_STATUSES: ProjectStatus[] = ["PLANNING", "ACTIVE", "ON_HOLD"];
+/** Delivered projects: post-delivery (maintenance) work is accepted here. */
+export const DELIVERED_PROJECT_STATUSES: ProjectStatus[] = ["COMPLETED", "MAINTENANCE"];
+/** Everything that is still "alive" for counts such as "projects in progress". */
+export const LIVE_PROJECT_STATUSES: ProjectStatus[] = [...OPEN_PROJECT_STATUSES, "MAINTENANCE"];
 export const PROJECT_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", CANCELLED: "Cancelled",
+  PLANNING: "Planning", ACTIVE: "Active", ON_HOLD: "On hold", COMPLETED: "Completed", MAINTENANCE: "Maintenance", CANCELLED: "Cancelled",
 };
+/** The main path shown as a stepper on the project page. On hold and Cancelled are shown as a state on that path. */
+export const LIFECYCLE_STEPS: ProjectStatus[] = ["PLANNING", "ACTIVE", "COMPLETED", "MAINTENANCE"];
+/** Views of the project list. */
+export const PROJECT_VIEWS = [
+  { key: "open", label: "In progress", statuses: [...OPEN_PROJECT_STATUSES] },
+  { key: "completed", label: "Completed", statuses: ["COMPLETED"] },
+  { key: "maintenance", label: "Maintenance", statuses: ["MAINTENANCE"] },
+  { key: "cancelled", label: "Cancelled", statuses: ["CANCELLED"] },
+  { key: "all", label: "All", statuses: [...PROJECT_STATUSES] },
+] as const;
+export type ProjectViewKey = (typeof PROJECT_VIEWS)[number]["key"];
+export function projectView(key: string | undefined): (typeof PROJECT_VIEWS)[number] {
+  return PROJECT_VIEWS.find((v) => v.key === key) ?? PROJECT_VIEWS[0];
+}
 export function projectStatusLabel(s: string): string {
   return Object.prototype.hasOwnProperty.call(PROJECT_STATUS_LABEL, s) ? PROJECT_STATUS_LABEL[s] : s;
 }
@@ -77,9 +101,11 @@ export function canCreateFromHandover(
 // ---- Status ------------------------------------------------------------------------------------------
 
 const NEXT: Record<ProjectStatus, ProjectStatus[]> = {
+  PLANNING: ["ACTIVE", "ON_HOLD", "CANCELLED"],
   ACTIVE: ["ON_HOLD", "COMPLETED", "CANCELLED"],
   ON_HOLD: ["ACTIVE", "CANCELLED"],
-  COMPLETED: [],
+  COMPLETED: ["MAINTENANCE"],
+  MAINTENANCE: ["COMPLETED"],
   CANCELLED: [],
 };
 
@@ -88,10 +114,10 @@ export function nextProjectStatuses(from: string): ProjectStatus[] {
 }
 
 export type StatusDecision =
-  | { ok: true; to: ProjectStatus; completes: boolean }
+  | { ok: true; to: ProjectStatus; completes: boolean; enteringMaintenance: boolean }
   | { ok: false; code: "FORBIDDEN" | "INVALID" | "ALREADY_DONE" | "OPEN_MILESTONES"; message: string };
 
-/** Completing needs every milestone done: otherwise "completed" would hide unfinished delivery. */
+/** Completing needs every milestone done (maintenance work is tasks, never milestones, so returning from Maintenance is not blocked): otherwise "completed" would hide unfinished delivery. */
 export function decideProjectStatus(u: ProjectViewer, p: ProjectLike, to: string, openMilestones: number): StatusDecision {
   if (!(PROJECT_STATUSES as readonly string[]).includes(to)) return { ok: false, code: "INVALID", message: "Choose a valid status." };
   if (!canManageProject(u, p)) return { ok: false, code: "FORBIDDEN", message: "Only the project owner or the department head can change the status." };
@@ -99,15 +125,52 @@ export function decideProjectStatus(u: ProjectViewer, p: ProjectLike, to: string
   if (!nextProjectStatuses(p.status).includes(to as ProjectStatus)) {
     return { ok: false, code: "INVALID", message: `A ${projectStatusLabel(p.status).toLowerCase()} project can't become ${projectStatusLabel(to).toLowerCase()}.` };
   }
-  if (to === "COMPLETED" && openMilestones > 0) {
+  if (to === "COMPLETED" && p.status !== "MAINTENANCE" && openMilestones > 0) {
     return { ok: false, code: "OPEN_MILESTONES", message: `Finish or remove the ${openMilestones} open milestone${openMilestones === 1 ? "" : "s"} before completing the project.` };
   }
-  return { ok: true, to: to as ProjectStatus, completes: to === "COMPLETED" };
+  return { ok: true, to: to as ProjectStatus, completes: to === "COMPLETED", enteringMaintenance: to === "MAINTENANCE" };
 }
 
-/** Milestones, members and tasks can only change while the project is open. */
+/** Milestones and ordinary delivery tasks can only change while delivery is open (Planning, Active, On hold). */
 export function isProjectOpen(status: string): boolean {
   return (OPEN_PROJECT_STATUSES as string[]).includes(status);
+}
+
+/** Completed and Maintenance projects accept maintenance work: support, follow-up, small changes, renewals. */
+export function acceptsMaintenanceWork(status: string): boolean {
+  return (DELIVERED_PROJECT_STATUSES as string[]).includes(status);
+}
+
+/** A task can be added in every state except Cancelled: delivery tasks while open, maintenance tasks once delivered. */
+export function canAddTask(status: string): boolean {
+  return isProjectOpen(status) || acceptsMaintenanceWork(status);
+}
+
+/** The people on a project can change until it is cancelled, so a delivered project can still get a support person. */
+export function canChangeMembers(status: string): boolean {
+  return status !== "CANCELLED";
+}
+
+/** Text of a history line, written once and shown on the timeline. */
+export function projectEventText(e: { type: string; fromStatus?: string | null; toStatus?: string | null }): string {
+  if (e.type === "created") return `Project created${e.toStatus ? ` as ${projectStatusLabel(e.toStatus).toLowerCase()}` : ""}`;
+  if (e.type === "status" && e.toStatus) {
+    if (e.toStatus === "MAINTENANCE") return "Entered maintenance";
+    if (e.toStatus === "COMPLETED" && e.fromStatus === "MAINTENANCE") return "Maintenance finished, back to completed";
+    if (e.toStatus === "COMPLETED") return "Marked completed";
+    if (e.toStatus === "ACTIVE" && e.fromStatus === "PLANNING") return "Started";
+    return `Status changed to ${projectStatusLabel(e.toStatus).toLowerCase()}`;
+  }
+  return e.type;
+}
+
+/** Progress points worth telling the company about. */
+export const PULSE_PROGRESS_POINTS = [25, 50, 75, 100] as const;
+/** The highest point that `pct` has reached, or null below 25. */
+export function progressPoint(pct: number): (typeof PULSE_PROGRESS_POINTS)[number] | null {
+  let hit: (typeof PULSE_PROGRESS_POINTS)[number] | null = null;
+  for (const p of PULSE_PROGRESS_POINTS) if (pct >= p) hit = p;
+  return hit;
 }
 
 // ---- Progress ----------------------------------------------------------------------------------------

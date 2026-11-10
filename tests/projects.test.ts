@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  canAccessProject, canCreateFromHandover, canManageProject, decideProjectStatus, isProjectOpen, milestoneOverdue,
-  milestoneProgress, nextProjectStatuses, projectStatusLabel, visibleProjectWhere,
+  acceptsMaintenanceWork, canAccessProject, canAddTask, canChangeMembers, canCreateFromHandover, canManageProject, decideProjectStatus,
+  isProjectOpen, milestoneOverdue, milestoneProgress, nextProjectStatuses, progressPoint, projectEventText, projectStatusLabel,
+  projectView, visibleProjectWhere,
 } from "../lib/projects";
 
 const mem = (dep: string, type = "MEMBER") => ({ departmentId: dep, type });
@@ -45,14 +46,17 @@ test("project from a handover: receiver only, ACCEPTED only, once", () => {
 
 test("status machine: legal moves, final states, and completion blocked by open milestones", () => {
   assert.deepEqual(nextProjectStatuses("ACTIVE"), ["ON_HOLD", "COMPLETED", "CANCELLED"]);
-  assert.deepEqual(nextProjectStatuses("COMPLETED"), []);
+  assert.deepEqual(nextProjectStatuses("PLANNING"), ["ACTIVE", "ON_HOLD", "CANCELLED"]);
+  assert.deepEqual(nextProjectStatuses("COMPLETED"), ["MAINTENANCE"]);
+  assert.deepEqual(nextProjectStatuses("MAINTENANCE"), ["COMPLETED"]);
+  assert.deepEqual(nextProjectStatuses("CANCELLED"), []);
   assert.deepEqual(nextProjectStatuses("toString"), []);
   assert.equal(decideProjectStatus(owner, p(), "COMPLETED", 0).ok, true);
   const blocked = decideProjectStatus(owner, p(), "COMPLETED", 2);
   assert.equal(blocked.ok, false);
   assert.equal(!blocked.ok && blocked.code, "OPEN_MILESTONES");
   assert.equal(decideProjectStatus(owner, p("ON_HOLD"), "COMPLETED", 0).ok, false, "on hold must resume first");
-  assert.equal(decideProjectStatus(owner, p("COMPLETED"), "ACTIVE", 0).ok, false, "completed is final");
+  assert.equal(decideProjectStatus(owner, p("COMPLETED"), "ACTIVE", 0).ok, false, "completed cannot silently go back to active");
   assert.equal(decideProjectStatus(owner, p("CANCELLED"), "ACTIVE", 0).ok, false);
   assert.equal(!decideProjectStatus(owner, p(), "ACTIVE", 0).ok && (decideProjectStatus(owner, p(), "ACTIVE", 0) as { code: string }).code, "ALREADY_DONE");
   assert.equal(decideProjectStatus(owner, p(), "ARCHIVED", 0).ok, false);
@@ -64,12 +68,55 @@ test("members cannot change status", () => {
   assert.equal(!r.ok && r.code, "FORBIDDEN");
 });
 
-test("only ACTIVE and ON_HOLD projects are open for changes", () => {
-  assert.equal(isProjectOpen("ACTIVE"), true);
-  assert.equal(isProjectOpen("ON_HOLD"), true);
-  assert.equal(isProjectOpen("COMPLETED"), false);
-  assert.equal(isProjectOpen("CANCELLED"), false);
-  assert.equal(isProjectOpen("constructor"), false);
+test("delivery is open in Planning, Active and On hold only", () => {
+  for (const s of ["PLANNING", "ACTIVE", "ON_HOLD"]) assert.equal(isProjectOpen(s), true, s);
+  for (const s of ["COMPLETED", "MAINTENANCE", "CANCELLED", "constructor"]) assert.equal(isProjectOpen(s), false, s);
+});
+
+test("Completed does not mean dead: delivered projects still accept maintenance work, tasks and people", () => {
+  for (const s of ["COMPLETED", "MAINTENANCE"]) {
+    assert.equal(acceptsMaintenanceWork(s), true, s);
+    assert.equal(canAddTask(s), true, s);
+    assert.equal(canChangeMembers(s), true, s);
+  }
+  for (const s of ["PLANNING", "ACTIVE", "ON_HOLD"]) assert.equal(acceptsMaintenanceWork(s), false, s);
+  assert.equal(canAddTask("CANCELLED"), false);
+  assert.equal(canChangeMembers("CANCELLED"), false);
+});
+
+test("Completed -> Maintenance -> Completed is allowed, repeatedly, and never blocked by milestones", () => {
+  const enter = decideProjectStatus(owner, p("COMPLETED"), "MAINTENANCE", 0);
+  assert.equal(enter.ok && enter.enteringMaintenance, true);
+  assert.equal(enter.ok && enter.completes, false, "entering maintenance keeps the delivery date as it is");
+  const back = decideProjectStatus(owner, p("MAINTENANCE"), "COMPLETED", 3);
+  assert.equal(back.ok, true, "maintenance work is tasks, so open milestones do not block returning to completed");
+  assert.equal(decideProjectStatus(owner, p("ACTIVE"), "MAINTENANCE", 0).ok, false, "only a delivered project can enter maintenance");
+  assert.equal(decideProjectStatus(owner, p("PLANNING"), "COMPLETED", 0).ok, false, "planning must start first");
+  assert.equal(decideProjectStatus(member, p("COMPLETED"), "MAINTENANCE", 0).ok, false, "members cannot move it");
+  assert.equal(decideProjectStatus(techHead, p("COMPLETED"), "MAINTENANCE", 0).ok, true, "the department head can");
+});
+
+test("history lines read as sentences", () => {
+  assert.equal(projectEventText({ type: "status", fromStatus: "COMPLETED", toStatus: "MAINTENANCE" }), "Entered maintenance");
+  assert.equal(projectEventText({ type: "status", fromStatus: "MAINTENANCE", toStatus: "COMPLETED" }), "Maintenance finished, back to completed");
+  assert.equal(projectEventText({ type: "status", fromStatus: "PLANNING", toStatus: "ACTIVE" }), "Started");
+  assert.equal(projectEventText({ type: "created", toStatus: "PLANNING" }), "Project created as planning");
+});
+
+test("the list has a tab for completed and for maintenance projects, and unknown tabs fall back to in-progress", () => {
+  assert.deepEqual([...projectView("completed").statuses], ["COMPLETED"]);
+  assert.deepEqual([...projectView("maintenance").statuses], ["MAINTENANCE"]);
+  assert.equal(projectView("nope").key, "open");
+  assert.ok(!(projectView("open").statuses as readonly string[]).includes("COMPLETED"));
+  assert.equal(projectView("all").statuses.length, 6);
+});
+
+test("progress points that are worth telling the company about", () => {
+  assert.equal(progressPoint(10), null);
+  assert.equal(progressPoint(25), 25);
+  assert.equal(progressPoint(49), 25);
+  assert.equal(progressPoint(75), 75);
+  assert.equal(progressPoint(100), 100);
 });
 
 test("milestone progress and overdue", () => {
