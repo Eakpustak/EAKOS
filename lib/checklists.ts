@@ -61,7 +61,7 @@ export const TEMPLATES: Record<CaseType, TemplateItem[]> = {
     { title: "Collect laptop and equipment", owner: "TECHNOLOGY" },
     { title: "Collect access card and keys", owner: "OPERATIONS" },
     { title: "Exit conversation and final paperwork", owner: "HR" },
-    { title: "Ask an administrator to deactivate the Workspace account on the last working day", owner: "HR" },
+    { title: "Ask an administrator to offboard the person in Manage people on the last working day (this removes all Workspace access)", owner: "HR" },
   ],
 };
 

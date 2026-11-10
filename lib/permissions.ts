@@ -12,7 +12,6 @@ import { canManageRenewals, canViewRenewals } from "./renewals";
 import { canManageAssets, canViewAssets, isTechHead, isTechMember } from "./assets";
 import { canReportIncident, canViewIncidents } from "./incidents";
 import { canCreateRelease, canViewReleases } from "./releases";
-import { canManageMonitoring, canViewMonitoring } from "./monitoring";
 import { canViewPipelineSummary } from "./pipeline";
 import { canSeeInactive } from "./employees";
 
@@ -87,6 +86,8 @@ export const PERMISSIONS: readonly Permission[] = [
   P("admin.email.manage", "admin", "Manage email notification settings", "company", "Administrator role", isAdmin),
   P("admin.project_roles.manage", "admin", "Manage project role names", "company", "Administrator role", isAdmin),
   P("admin.access.read", "admin", "See this access catalogue", "company", "Administrator role", isAdmin),
+  P("admin.apps.manage", "admin", "Add, edit and delete entries on the Applications page (everyone can see it)", "company", "Administrator role", isAdmin),
+  P("admin.status.manage", "admin", "Set the Uptime Kuma status page address (everyone can see the page)", "company", "Administrator role", isAdmin),
 
   // ---- People ----
   P("people.inactive.read", "people", "List and open deactivated people", "company", "Administrator role or the head of Human Resources", canSeeInactive),
@@ -125,11 +126,10 @@ export const PERMISSIONS: readonly Permission[] = [
   P("tech.assets.manage", "technology", "Add and change technical assets", "department", "The head of Technology", canManageAssets),
   P("tech.incidents.read", "technology", "Read incidents", "department", "Any member of Technology", canViewIncidents),
   P("tech.incidents.report", "technology", "Report an incident", "department", "Any member of Technology", canReportIncident),
+  P("tech.incidents.delete", "technology", "Delete an incident and its history (for false alarms and tests)", "department", "The head of Technology", isTechHead),
   P("tech.incidents.assign", "technology", "Assign and reopen incidents", "department", "The head of Technology", isTechHead),
   P("tech.releases.read", "technology", "Read release records", "department", "Any member of Technology", canViewReleases),
   P("tech.releases.create", "technology", "Create release records", "department", "Any member of Technology", canCreateRelease),
-  P("tech.monitoring.read", "technology", "See monitors", "department", "Any member of Technology", canViewMonitoring),
-  P("tech.monitoring.manage", "technology", "Add and change monitors", "department", "The head of Technology", canManageMonitoring),
   P("tech.team.head", "technology", "Leads Technology", "department", "The head of Technology", isTechHead),
   P("tech.team.member", "technology", "Belongs to Technology", "department", "Any member of Technology", isTechMember),
 

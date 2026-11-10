@@ -96,6 +96,34 @@ export async function actOnIncident(formData: FormData) {
   back(path, "ok", SUCCESS[action]);
 }
 
+/**
+ * Technology head only. Deletes the incident, its history and the notifications that point at it (they cascade). For false alarms,
+ * tests and duplicates; a real incident should be resolved and closed instead. The audit log keeps who deleted what.
+ */
+export async function deleteIncident(formData: FormData) {
+  const user = await requireUser();
+  const id = g(formData, "incidentId");
+  if (!can(user, "tech.incidents.read")) redirect("/");
+  if (!can(user, "tech.incidents.delete")) {
+    await db.auditEvent.create({ data: { actorUserId: user.id, action: "incident.delete", resourceType: "incident", resourceId: id || null, outcome: "denied" } });
+    back(`/incidents/${id}`, "error", "Only the Technology head can delete an incident.");
+  }
+  const x = await db.incident.findUnique({ where: { id }, select: { id: true, title: true, status: true, severity: true } });
+  if (!x) back("/incidents", "ok", "That incident was already deleted.");
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.incident.delete({ where: { id: x.id } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "incident.delete", resourceType: "incident", resourceId: x.id, outcome: "success", metadata: { title: x.title, status: x.status, severity: x.severity } } });
+    });
+  } catch (e) {
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2025") back("/incidents", "ok", "That incident was already deleted.");
+    console.error("deleteIncident failed", e);
+    back(`/incidents/${id}`, "error", "The incident could not be deleted. Nothing was changed.");
+  }
+  revalidatePath("/incidents");
+  back("/incidents", "ok", `Deleted “${x.title}”.`);
+}
+
 /** Head only. The assignee must be an ACTIVE Technology member (looked up here), and the write is guarded on the previous assignee. */
 export async function assignIncident(formData: FormData) {
   const user = await requireUser();

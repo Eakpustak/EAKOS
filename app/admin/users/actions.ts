@@ -10,6 +10,9 @@ import { validatePassword } from "@/lib/account";
 import { todayStr } from "@/lib/tasks";
 import { validateProfile } from "@/lib/employees";
 import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMemberships, type MembershipRow } from "@/lib/memberships";
+import { canTakeHandover, describeWork, validateOffboard, validateReactivation } from "@/lib/offboarding";
+import { loadOpenWork } from "@/lib/offboarding-server";
+import { DONE_STATUSES } from "@/lib/incidents";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -234,4 +237,142 @@ export async function resetUserPassword(formData: FormData) {
   }
   revalidatePath("/admin/users");
   back("ok", `A temporary password was set for ${target.displayName}. Share it privately; they must choose a new one when they sign in.`);
+}
+
+/**
+ * OFFBOARD: the person leaves and ALL access ends in one transaction (rules and reasons in lib/offboarding.ts).
+ * Admin only. The administrator must type the person's email to confirm. Nothing the person created is deleted.
+ * Open work moves to the chosen colleague; incidents, service requests and asset ownership become unassigned.
+ */
+export async function offboardPerson(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) back("error", "Choose a person first.");
+  const target = await db.user.findUnique({
+    where: { id },
+    select: { id: true, displayName: true, email: true, status: true, systemRole: true, memberships: { select: { departmentId: true, type: true, isPrimary: true } } },
+  });
+  if (!target) back("error", "That person no longer exists.");
+
+  const takeoverId = String(formData.get("takeoverId") ?? "");
+  const takeover = takeoverId
+    ? await db.user.findUnique({ where: { id: takeoverId }, select: { id: true, status: true, memberships: { select: { departmentId: true } } } })
+    : null;
+  const work = await loadOpenWork(id);
+  const otherActiveAdmins = await db.user.count({ where: { systemRole: "ADMIN", status: "ACTIVE", id: { not: id } } });
+  const plan = validateOffboard(
+    { reason: String(formData.get("reason") ?? ""), note: String(formData.get("note") ?? ""), confirmEmail: String(formData.get("confirmEmail") ?? ""), takeoverId },
+    { actorId: admin.id, target, otherActiveAdmins, work, takeover },
+  );
+  if (!plan.ok) backToPerson(id, "error", plan.error);
+
+  const now = new Date();
+  const to = plan.takeoverId;
+  const moved = { tasks: 0, leads: 0, projects: 0, checklistItems: 0, handovers: 0, incidents: 0, serviceRequests: 0, assets: 0 };
+  let handoversLeft = 0;
+  try {
+    await db.$transaction(async (tx) => {
+      // 1. Move or release open work FIRST, while the person is still ACTIVE (any rule that checks the new owner sees a valid account).
+      if (to) {
+        const tasks = await tx.task.findMany({ where: { assigneeId: id, status: { in: ["TODO", "IN_PROGRESS", "BLOCKED"] } }, select: { id: true } });
+        for (const t of tasks) {
+          await tx.task.update({ where: { id: t.id }, data: { assigneeId: to } });
+          await tx.taskEvent.create({ data: { taskId: t.id, actorId: admin.id, type: "reassigned", detail: { from: id, to, reason: "offboarding" } } });
+        }
+        moved.tasks = tasks.length;
+        moved.leads = (await tx.lead.updateMany({ where: { ownerId: id, stage: { notIn: ["WON", "LOST"] } }, data: { ownerId: to } })).count;
+        const projects = await tx.project.findMany({ where: { ownerId: id, status: { in: ["PLANNING", "ACTIVE", "ON_HOLD", "MAINTENANCE"] } }, select: { id: true } });
+        for (const p of projects) {
+          await tx.project.update({ where: { id: p.id }, data: { ownerId: to } });
+          await tx.projectEvent.create({ data: { projectId: p.id, actorId: admin.id, type: "owner_changed", note: "Owner changed because the previous owner left the company." } });
+        }
+        moved.projects = projects.length;
+        moved.checklistItems = (await tx.caseItem.updateMany({ where: { ownerId: id, status: "OPEN", case: { status: "OPEN" } }, data: { ownerId: to } })).count;
+        const handovers = await tx.handover.findMany({ where: { receiverId: id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } }, select: { id: true, senderId: true, toDepartmentId: true } });
+        const takeoverDepts = takeover?.memberships.map((m) => m.departmentId) ?? [];
+        for (const h of handovers) {
+          if (canTakeHandover(h, { id: to, departmentIds: takeoverDepts })) {
+            await tx.handover.update({ where: { id: h.id }, data: { receiverId: to } });
+            await tx.handoverEvent.create({ data: { handoverId: h.id, actorId: admin.id, type: "receiver_changed", detail: { text: "Receiver changed because the previous receiver left the company.", from: id, to } } });
+            moved.handovers++;
+          } else handoversLeft++;
+        }
+      }
+      moved.incidents = (await tx.incident.updateMany({ where: { assigneeId: id, status: { notIn: [...DONE_STATUSES] } }, data: { assigneeId: null } })).count;
+      moved.serviceRequests = (await tx.serviceRequest.updateMany({ where: { assigneeId: id, status: { in: ["OPEN", "IN_PROGRESS"] } }, data: { assigneeId: null } })).count;
+      moved.assets = (await tx.techAsset.updateMany({ where: { ownerId: id }, data: { ownerId: null } })).count;
+
+      // 2. Remove every kind of access.
+      await tx.departmentMembership.deleteMany({ where: { userId: id } });
+      await tx.pulseContributor.deleteMany({ where: { userId: id } });
+      // No more email to a former employee: switch it off and skip anything still queued for them.
+      await tx.notification.updateMany({ where: { userId: id, emailStatus: { in: ["PENDING", "SENDING"] } }, data: { emailStatus: "SKIPPED", emailError: "Person left the company" } });
+      await tx.user.update({
+        where: { id },
+        data: {
+          status: "DEACTIVATED", passwordHash: null, passwordChangedAt: now, mustChangePassword: false, systemRole: "MEMBER", emailNotifications: false,
+          offboardedAt: now, offboardReason: plan.reason, offboardNote: plan.note, offboardedById: admin.id,
+        },
+      });
+      await tx.auditEvent.create({
+        data: {
+          actorUserId: admin.id, action: "user.offboard", resourceType: "user", resourceId: id, outcome: "success",
+          metadata: { reason: plan.reason, hadAdminRole: target.systemRole === "ADMIN", departmentsRemoved: target.memberships, workMovedTo: to, moved, handoversLeft },
+        },
+      });
+    });
+  } catch (e) {
+    console.error("offboardPerson failed", e);
+    backToPerson(id, "error", "Access could NOT be removed. Nothing was changed; please try again.");
+  }
+
+  // Say so if a department now has nobody to approve its requests.
+  const headless: string[] = [];
+  for (const departmentId of droppedHeadships(target.memberships, [])) {
+    const others = await db.departmentMembership.count({ where: { departmentId, type: "HEAD", user: { status: "ACTIVE" } } });
+    if (others === 0) headless.push((await db.department.findUnique({ where: { id: departmentId }, select: { name: true } }))?.name ?? "a department");
+  }
+  revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${id}`);
+  revalidatePath("/directory");
+  const movedText = describeWork({ tasks: moved.tasks, leads: moved.leads, projects: moved.projects, checklistItems: moved.checklistItems, handovers: moved.handovers, incidents: moved.incidents, serviceRequests: moved.serviceRequests, assets: moved.assets });
+  const warn = [
+    handoversLeft ? ` ${handoversLeft} handover${handoversLeft === 1 ? " was" : "s were"} NOT moved (the chosen person is not in the receiving department, or sent it); the receiving department's head must deal with ${handoversLeft === 1 ? "it" : "them"}.` : "",
+    headless.length ? ` Warning: ${headless.join(", ")} now ${headless.length === 1 ? "has" : "have"} no active head, so requests that need that head's approval cannot be decided until one is assigned.` : "",
+  ].join("");
+  backToPerson(id, "ok", `${target.displayName} was offboarded: sign-in, departments and roles are gone and they can no longer open anything.${movedText ? ` Handled: ${movedText}.` : ""}${warn}`);
+}
+
+/**
+ * Bring an offboarded (or deactivated) person back. Offboarding erased the password and the departments, so the administrator
+ * sets a new temporary password here and then adds the departments again on the same page.
+ */
+export async function reactivatePerson(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  const password = String(formData.get("password") ?? "");
+  if (!id) back("error", "Choose a person first.");
+  const target = await db.user.findUnique({ where: { id }, select: { displayName: true, email: true, status: true } });
+  if (!target) back("error", "That person no longer exists.");
+  const notAllowed = validateReactivation(target);
+  if (notAllowed) backToPerson(id, "error", notAllowed);
+  const weak = validatePassword(password, { email: target.email, displayName: target.displayName });
+  if (weak) backToPerson(id, "error", weak.replace("Password", "Temporary password"));
+  const passwordHash = await bcrypt.hash(password, 12);
+  try {
+    await db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { status: "ACTIVE", passwordHash, passwordChangedAt: new Date(), mustChangePassword: true, emailNotifications: true, offboardedAt: null, offboardReason: null, offboardNote: null, offboardedById: null },
+      });
+      await tx.auditEvent.create({ data: { actorUserId: admin.id, action: "user.reactivate", resourceType: "user", resourceId: id, outcome: "success" } });
+    });
+  } catch (e) {
+    console.error("reactivatePerson failed", e);
+    backToPerson(id, "error", "The person could not be reactivated. Nothing was changed.");
+  }
+  revalidatePath("/admin/users");
+  revalidatePath(`/admin/users/${id}`);
+  revalidatePath("/directory");
+  backToPerson(id, "ok", `${target.displayName} is active again with a temporary password. They have no departments yet: add them below, then share the password privately.`);
 }

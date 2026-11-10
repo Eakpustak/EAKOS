@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
-  canManageMonitoring, canViewMonitoring, extractToken, incidentTitle, parseKumaPayload, planEvent, safeUrl, tokenMatches, uptimePercent, validateManage,
+  extractToken, incidentTitle, parseKumaPayload, planEvent, safeUrl, tokenMatches, uptimePercent, validateManage,
 } from "../lib/monitoring";
 import { notificationPath } from "../lib/notification-link";
 
@@ -12,13 +12,6 @@ const NOW = new Date("2026-11-09T12:00:00.000Z");
 const body = (over: Record<string, unknown> = {}, hb: Record<string, unknown> = {}) => ({
   msg: "x", monitor: { id: 7, name: "Website", type: "http", url: "https://example.com/health?token=abc", ...over },
   heartbeat: { status: 0, time: "2026-11-09 11:59:00.000", msg: "timeout", ping: null, ...hb },
-});
-
-test("access: Technology reads, only its head manages, nobody else sees anything", () => {
-  assert.ok(canViewMonitoring(user(m("technology"))));
-  assert.ok(!canManageMonitoring(user(m("technology"))));
-  assert.ok(canManageMonitoring(user(m("technology", "HEAD"))));
-  assert.ok(!canViewMonitoring(user(m("finance", "HEAD"))));
 });
 
 test("token: constant-time match, short or missing secrets never match", () => {
@@ -118,10 +111,8 @@ test("source guards: secret checked before the body is read, route exempt from s
   assert.ok(r.indexOf("tokenMatches(") > -1 && r.indexOf("tokenMatches(") < r.indexOf("req.text()"), "secret before body");
   assert.ok(r.includes("KUMA_WEBHOOK_SECRET") && r.includes("404"), "disabled without a secret");
   assert.match(read("middleware.ts"), /api\/monitoring\/kuma/);
-  for (const f of ["app/monitoring/page.tsx", "app/monitoring/[id]/page.tsx"]) assert.ok(read(f).includes("can(user, \"tech.monitoring.read\")"), f);
-  const a = read("app/monitoring/actions.ts");
-  assert.ok(a.includes("can(user, \"tech.monitoring.manage\")") && a.includes('"monitor.write"') && a.includes('"denied"'));
-  assert.ok(!/metadata:[^}]*(url|message)/.test(a), "audit lists field names only");
+  // The Monitoring pages were removed on purpose: the status page is /status and outages are worked on /incidents.
+  for (const gone of ["app/monitoring/page.tsx", "app/monitoring/[id]/page.tsx", "app/monitoring/actions.ts"]) assert.ok(!existsSync(gone), `${gone} should be gone`);
 });
 
 test("source guards: one incident per monitor, history deduplicated, recovery never closes", () => {
@@ -135,9 +126,7 @@ test("source guards: one incident per monitor, history deduplicated, recovery ne
   for (const t of ["model Monitor {", "model MonitorEvent {", "enum MonitorStatus {"]) assert.ok(schema.includes(t), t);
 });
 
-test("project names reach only people who may see the project; dashboard tile is behind the Technology guard", () => {
-  assert.ok(read("app/monitoring/page.tsx").includes("visibleProjectWhere(user)"));
-  assert.ok(read("app/monitoring/[id]/page.tsx").includes("visibleProjectWhere(user)"));
+test("dashboard tile is behind the Technology guard", () => {
   const home = read("app/page.tsx");
   for (const l of home.split("\n").filter((x) => x.includes("db.monitor"))) assert.ok(l.includes('has("incidents")'), l);
 });

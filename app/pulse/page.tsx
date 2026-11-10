@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { PageHeader } from "@/lib/ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
-import { PULSE_CATEGORIES, categoryEmoji, categoryLabel, canWritePulse, groupFeed, livePulseWhere } from "@/lib/pulse";
+import { PULSE_CATEGORIES, categoryLabel, canWritePulse, groupFeed, livePulseWhere } from "@/lib/pulse";
 import { isPulseContributor } from "@/lib/pulse-server";
 import { PulseFeed } from "@/lib/pulse-ui";
 import { todayStr } from "@/lib/tasks";
@@ -46,7 +46,7 @@ export default async function Pulse({ searchParams }: { searchParams: SP }) {
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Category" items={[
         { label: "All", href: "/pulse", active: !cat },
-        ...PULSE_CATEGORIES.map((c) => ({ label: `${categoryEmoji(c)} ${categoryLabel(c)}`, href: listHref("/pulse", { category: c }), active: cat === c })),
+        ...PULSE_CATEGORIES.map((c) => ({ label: categoryLabel(c), href: listHref("/pulse", { category: c }), active: cat === c })),
       ]} />
       <div style={{ marginTop: "1.1rem" }}>
         <PulseFeed groups={groupFeed(items, today)} today={today} empty={cat ? "No updates in this category yet." : undefined} />

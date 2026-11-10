@@ -1,12 +1,21 @@
 import Link from "next/link";
-import { ExternalLink, Radio } from "lucide-react";
-import { categoryEmoji, categoryLabel, PULSE_CATEGORIES, MAX_SUMMARY, MAX_TITLE, pulseStatusLabel, relativeDay, type DayGroup } from "./pulse";
+import { Bell, Building2, CalendarDays, ExternalLink, Handshake, Megaphone, Radio, Rocket, Target, Users, type LucideIcon } from "lucide-react";
+import { categoryLabel, PULSE_CATEGORIES, MAX_SUMMARY, MAX_TITLE, pulseStatusLabel, relativeDay, type DayGroup } from "./pulse";
 import { fmtDate } from "./tasks";
 import { EmptyState, Field } from "./ui";
 import { SubmitButton } from "./submit-button";
 
 export function PulseStatusBadge({ status, live }: { status: string; live?: boolean }) {
   return <span className={`badge pulse-${status.toLowerCase()}`}>{status === "SCHEDULED" && live ? "Live (scheduled)" : pulseStatusLabel(status)}</span>;
+}
+
+const CATEGORY_ICON: Record<string, LucideIcon> = {
+  COMPANY: Building2, PROJECT: Rocket, CLIENT: Handshake, MEETING: CalendarDays, MILESTONE: Target, PEOPLE: Users, ANNOUNCEMENT: Megaphone, IMPORTANT: Bell,
+};
+/** One consistent icon family instead of OS-dependent emoji. The text label always sits beside it. */
+export function CategoryIcon({ category }: { category: string }) {
+  const Icon = Object.prototype.hasOwnProperty.call(CATEGORY_ICON, category) ? CATEGORY_ICON[category] : Megaphone;
+  return <Icon className="ic" aria-hidden="true" />;
 }
 
 export type FeedItem = {
@@ -28,7 +37,7 @@ export function PulseFeed({ groups, today, empty }: { groups: { group: DayGroup;
           <ol className="pulse-list">
             {g.rows.map((r) => (
               <li key={r.id} className={`pulse-item cat-${r.category.toLowerCase()}`}>
-                <span className="pulse-ico" aria-hidden="true">{categoryEmoji(r.category)}</span>
+                <span className="pulse-ico" aria-hidden="true"><CategoryIcon category={r.category} /></span>
                 <article>
                   <h3>{r.title}</h3>
                   <p className="pulse-meta">
@@ -83,7 +92,7 @@ export function PulseForm({
         </Field></div>
         <Field id="category" label="Category" required>
           <select id="category" name="category" defaultValue={v.category || "ANNOUNCEMENT"} required>
-            {PULSE_CATEGORIES.map((c) => <option key={c} value={c}>{categoryEmoji(c)} {categoryLabel(c)}</option>)}
+            {PULSE_CATEGORIES.map((c) => <option key={c} value={c}>{categoryLabel(c)}</option>)}
           </select>
         </Field>
         <Field id="eventAt" label="Date" required hint="The day it happens or happened."><input id="eventAt" name="eventAt" type="date" defaultValue={v.eventAt || today} required /></Field>

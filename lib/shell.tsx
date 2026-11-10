@@ -54,6 +54,13 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       ],
     },
     {
+      label: "Tools",
+      items: [
+        <NavItem key="apps" href="/apps" label="Applications" icon="apps" />,
+        <NavItem key="status" href="/status" label="Service status" icon="monitoring" />,
+      ],
+    },
+    {
       label: "People & time",
       items: [
         <NavItem key="leave" href="/leave" label="Leave" icon="leave" />,
@@ -83,7 +90,6 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       items: can(user, "tech.assets.read") ? [
         <NavItem key="assets" href="/assets" label="Technical assets" icon="assets" />,
         <NavItem key="incidents" href="/incidents" label="Incidents" icon="incidents" count={openIncidents} countLabel="need your attention" />,
-        <NavItem key="monitoring" href="/monitoring" label="Monitoring" icon="monitoring" />,
         <NavItem key="releases" href="/releases" label="Releases" icon="releases" />,
       ] : [],
     },

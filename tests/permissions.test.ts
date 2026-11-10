@@ -45,7 +45,7 @@ test("a plain member of a department (not head) gets only what membership gives"
   const sales = grantedKeys(person("MEMBER", dept(SLUGS.sales, "MEMBER")));
   assert.deepEqual(sales.sort(), ["sales.leads.create", "sales.leads.read"].sort());
   const tech = grantedKeys(person("MEMBER", dept(SLUGS.tech, "MEMBER"))).sort();
-  assert.deepEqual(tech, ["tech.assets.read", "tech.incidents.read", "tech.incidents.report", "tech.monitoring.read", "tech.releases.create", "tech.releases.read", "tech.team.member"].sort());
+  assert.deepEqual(tech, ["tech.assets.read", "tech.incidents.read", "tech.incidents.report", "tech.releases.create", "tech.releases.read", "tech.team.member"].sort());
   for (const slug of [SLUGS.hr, SLUGS.fin, SLUGS.ops, SLUGS.mgmt]) assert.deepEqual(grantedKeys(person("MEMBER", dept(slug, "MEMBER"))), [], slug);
 });
 
@@ -141,7 +141,7 @@ test("every admin-only page and action file still calls requireAdmin first", () 
 
 test("catalogue and enforcement agree: each permission's predicate is imported from the module that enforces it", () => {
   const src = read("lib/permissions.ts");
-  for (const mod of ["leads", "documents", "leave", "holidays", "checklists", "hub", "expenses", "finance-records", "doc-template", "vendors", "renewals", "assets", "incidents", "releases", "monitoring", "pipeline", "employees"]) {
+  for (const mod of ["leads", "documents", "leave", "holidays", "checklists", "hub", "expenses", "finance-records", "doc-template", "vendors", "renewals", "assets", "incidents", "releases", "pipeline", "employees"]) {
     assert.ok(src.includes(`from "./${mod}"`), mod);
   }
   assert.doesNotMatch(src, /from "\.\/(db|auth)"|prisma/, "the catalogue stays pure");
@@ -159,7 +159,7 @@ const RECORD_LEVEL = new Set([
   "canViewService", "canViewCase", "canOwnItem", "canAssign", "canAssignRole", "canConvert", "canAssignIncident", "canReadItem",
   "canEditItem", "canManageItem", "canPublishItem", "canPublishTo", "canEditInvoice", "canEditQuotation",
   // helpers that are not permissions
-  "canOpen", "canonicalCategory",
+  "canOpen", "canonicalCategory", "canTakeHandover",
 ]);
 // Same predicate under a second name (aliases the catalogue already covers through the original).
 const ALIASES = new Set(["canManageSales", "canViewSales", "canManageQuotes", "canViewQuotes", "isDocHrHead", "isHrHead", "isFinanceHead", "isTechHead", "isTechMember", "isSalesHead", "isSalesMember", "isOperationsHead", "isManagementHead", "isHandlingHead", "isHandler"]);
@@ -221,7 +221,7 @@ test("every can(user, \"key\") in app/ and the sidebar names a real catalogue ke
   assert.ok(found >= 100, `expected the whole app to use can(); found ${found}`);
 });
 
-const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents", "canReportIncident", "canViewReleases", "canCreateRelease", "canViewMonitoring", "canManageMonitoring", "isTechHead", "isTechMember", "canViewRecords", "canManageRecords", "canManageTemplate", "canViewSales", "canManageSales", "canViewQuotes", "canManageQuotes", "isFinanceHead", "isDocHrHead", "isHrHead", "canManageHolidays", "canManageCases", "isSalesMember", "isSalesHead", "canCreateLead", "canViewPipelineSummary", "canAuthor", "canPublishCompanyWide", "canSeeInactive", "canManageLauncher", "canViewVendors", "canManageVendors", "canViewRenewals", "canManageRenewals"];
+const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents", "canReportIncident", "canViewReleases", "canCreateRelease", "isTechHead", "isTechMember", "canViewRecords", "canManageRecords", "canManageTemplate", "canViewSales", "canManageSales", "canViewQuotes", "canManageQuotes", "isFinanceHead", "isDocHrHead", "isHrHead", "canManageHolidays", "canManageCases", "isSalesMember", "isSalesHead", "canCreateLead", "canViewPipelineSummary", "canAuthor", "canPublishCompanyWide", "canSeeInactive", "canManageLauncher", "canViewVendors", "canManageVendors", "canViewRenewals", "canManageRenewals"];
 
 test("app/ and the sidebar no longer call a role-level predicate directly; they ask the catalogue", () => {
   const re = new RegExp(`\\b(${ROLE_PREDICATES.join("|")})\\b`);

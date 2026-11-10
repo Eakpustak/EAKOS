@@ -44,6 +44,8 @@ services:
       COMPANY_NAME: ${COMPANY_NAME:-EAK PUSTAK}
       # Shared secret for the Uptime Kuma webhook (/api/monitoring/kuma). Empty switches the endpoint off.
       KUMA_WEBHOOK_SECRET: ${KUMA_WEBHOOK_SECRET:-}
+      # Optional fallback for the Service status page address (the setting saved in the app wins).
+      KUMA_STATUS_PAGE_URL: ${KUMA_STATUS_PAGE_URL:-}
       DOCUMENTS_DIR: /data/documents
       # Read-only view of the backup folder, so Administration -> Backups can show status.json.
       BACKUPS_DIR: /backups
