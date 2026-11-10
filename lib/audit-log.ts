@@ -10,7 +10,7 @@ import { dayStartUtc } from "./lead-search";
  *  - Metadata is shown as FIELD NAMES ONLY, never values. Some rows carry an email address (failed sign-in), a before/after pair or an
  *    error text; the viewer never prints them. Names nest one level (`before.designation`).
  *  - Read-only: no edit, delete or export. Opening the viewer is not itself audited. Rows are kept forever (no retention job).
- *  - Only what the code already records is shown. Application events outside the launcher, project-membership changes and several
+ *  - Only what the code already records is shown. Project-membership changes and several
  *    invoice edits depend on the call sites that exist today; a gap here means a missing audit write, not a filter bug.
  */
 
@@ -20,11 +20,11 @@ export const OUTCOMES = ["success", "denied", "failed", "missing"] as const;
 /** Action prefixes written today (the text before the first dot), with a plain label. */
 export const CATEGORY_LABEL: Record<string, string> = {
   auth: "Sign-in", user: "People and access", task: "Tasks", handover: "Handovers", content: "Company hub", lead: "Leads", project: "Projects",
-  project_role: "Project roles", leave: "Leave", holiday: "Holidays", case: "Checklists", document: "Employee documents", expense: "Expenses",
+  project_role: "Project roles", leave: "Leave", pulse: "Company Pulse", holiday: "Holidays", case: "Checklists", document: "Employee documents", expense: "Expenses",
   purchase: "Purchases", service: "Service requests", vendor: "Vendors", record: "Vendor invoices and quotes", renewal: "Renewals",
   "sales-invoice": "Sales invoices", quotation: "Quotations", client: "Clients", sales: "Sales records", "doc-template": "Document templates",
   asset: "Technical assets", incident: "Incidents", monitor: "Monitors", monitoring: "Monitoring events", release: "Releases",
-  "github-repo": "Repositories", launcher_app: "Applications", launcher_grant: "Application access rules", account: "Own account", email: "Email",
+  account: "Own account", email: "Email",
 };
 
 export type AuditFilters = { category: string; outcome: string; actor: string; from: string; to: string; page: number };
@@ -100,7 +100,7 @@ const ROUTES: Record<string, string> = {
   user: "/admin/users", task: "/tasks", handover: "/handovers", content: "/hub", lead: "/leads", project: "/projects", leave: "/leave",
   case: "/checklists", document: "/documents", expense: "/expenses", purchase: "/purchases", service: "/service-requests", vendor: "/vendors",
   "finance-record": "/invoices", renewal: "/renewals", "sales-invoice": "/sales-invoices", quotation: "/quotations", "tech-asset": "/assets",
-  incident: "/incidents", release: "/releases", "github-repo": "/repositories", launcher_app: "/admin/apps",
+  incident: "/incidents", release: "/releases",
 };
 export function resourceHref(type: string, id: string | null): string | null {
   if (!id || !Object.prototype.hasOwnProperty.call(ROUTES, type)) return null;

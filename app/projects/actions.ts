@@ -8,9 +8,11 @@ import { db } from "@/lib/db";
 import { canAssignRole } from "@/lib/project-roles";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import {
-  MAX_DESCRIPTION, MAX_NAME, canAccessProject, canCreateFromHandover, canManageProject, decideProjectStatus,
-  isProjectOpen, projectStartedNote,
+  MAX_DESCRIPTION, MAX_NAME, acceptsMaintenanceWork, canAccessProject, canAddTask, canChangeMembers, canCreateFromHandover,
+  canManageProject, decideProjectStatus, isProjectOpen, milestoneProgress, projectStartedNote,
 } from "@/lib/projects";
+import { canAssignInto } from "@/lib/assignment";
+import { suggestForProject } from "@/lib/pulse-server";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -28,12 +30,18 @@ async function activeDeptMember(userId: string, departmentId: string) {
 }
 
 /** Load a project the user may read AND manage. Same reply for missing and forbidden-to-read. */
-async function loadManageable(id: string, opts: { needOpen?: boolean } = {}) {
+async function loadManageable(id: string, opts: { needOpen?: boolean; needMembers?: boolean; needTasks?: boolean } = {}) {
   const user = await requireUser();
   const project = await db.project.findUnique({ where: { id }, include: { members: { select: { userId: true } } } });
   if (!project || !canAccessProject(user, project)) redirect("/projects");
   if (!canManageProject(user, project)) back(`/projects/${id}`, "error", "Only the project owner or the department head can change this project.");
-  if (opts.needOpen && !isProjectOpen(project.status)) back(`/projects/${id}`, "error", "This project is closed. Reopen is not possible; start a new project if work continues.");
+  if (opts.needOpen && !isProjectOpen(project.status)) {
+    back(`/projects/${id}`, "error", acceptsMaintenanceWork(project.status)
+      ? "Milestones are part of delivery. This project is delivered: move it to Maintenance and add maintenance tasks for follow-up work."
+      : "This project is cancelled and can no longer change.");
+  }
+  if (opts.needMembers && !canChangeMembers(project.status)) back(`/projects/${id}`, "error", "This project is cancelled and can no longer change.");
+  if (opts.needTasks && !canAddTask(project.status)) back(`/projects/${id}`, "error", "This project is cancelled and can no longer receive tasks.");
   return { user, project: project! };
 }
 
@@ -54,6 +62,7 @@ const createSchema = z.object({
   handoverId: z.string().optional(),
   ownerId: z.string().min(1, "Choose the delivery owner"),
   dueAt: z.string().optional(),
+  status: z.enum(["PLANNING", "ACTIVE"]).default("PLANNING"),
   clientToken: z.string().min(8).max(80),
 });
 
@@ -62,11 +71,12 @@ export async function createProject(formData: FormData) {
   const g = (k: string) => String(formData.get(k) ?? "");
   const raw = {
     name: g("name"), description: g("description") || undefined, departmentId: g("departmentId") || undefined,
-    handoverId: g("handoverId") || undefined, ownerId: g("ownerId"), dueAt: g("dueAt") || undefined, clientToken: g("clientToken"),
+    handoverId: g("handoverId") || undefined, ownerId: g("ownerId"), dueAt: g("dueAt") || undefined, status: g("status") || "PLANNING",
+    clientToken: g("clientToken"),
   };
   const keep = {
     name: raw.name, description: raw.description ?? "", departmentId: raw.departmentId ?? "", handoverId: raw.handoverId ?? "",
-    ownerId: raw.ownerId, dueAt: raw.dueAt ?? "", clientToken: raw.clientToken,
+    ownerId: raw.ownerId, dueAt: raw.dueAt ?? "", status: String(raw.status), clientToken: raw.clientToken,
   };
   const fail = (msg: string): never => back("/projects/new", "error", msg, keep);
   const parsed = createSchema.safeParse(raw);
@@ -91,7 +101,8 @@ export async function createProject(formData: FormData) {
     if (!ok.ok) fail(ok.message);
     departmentId = handover!.toDepartmentId;
   }
-  if (!departmentId || !user.memberships.some((m) => m.departmentId === departmentId)) {
+  // An administrator may start a project for any department; everyone else only for their own. The owner must belong to it either way.
+  if (!departmentId || !canAssignInto(user, departmentId) || !(await db.department.findUnique({ where: { id: departmentId }, select: { id: true } }))) {
     fail("You can only create a project for a department you belong to.");
   }
   const owner = await activeDeptMember(d.ownerId, departmentId);
@@ -104,9 +115,11 @@ export async function createProject(formData: FormData) {
       const created = await tx.project.create({
         data: {
           name: d.name, description: d.description || null, departmentId, ownerId: owner!.id, createdById: user.id,
-          handoverId: handover?.id ?? null, dueAt: due, clientToken: d.clientToken,
+          handoverId: handover?.id ?? null, dueAt: due, clientToken: d.clientToken, status: d.status,
         },
       });
+      await tx.projectEvent.create({ data: { projectId: created.id, actorId: user.id, type: "created", toStatus: d.status } });
+      if (d.status === "ACTIVE") await suggestForProject(tx, { kind: "started" }, created, user.id);
       if (handover) {
         await tx.handoverEvent.create({ data: { handoverId: handover.id, actorId: user.id, type: "project_created", detail: { projectId: created.id } } });
         await tx.notification.create({ data: { userId: handover.senderId, type: "project.started", title: "Delivery has started on your handover", projectId: created.id } });
@@ -186,6 +199,10 @@ export async function setMilestone(formData: FormData) {
         });
         if (res.count !== 1) throw new Error("STALE");
       }
+      if (to === "DONE") {
+        const all = await tx.milestone.findMany({ where: { projectId: project.id }, select: { status: true } });
+        await suggestForProject(tx, { kind: "progress", pct: milestoneProgress(all).pct }, project, user.id);
+      }
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: `project.milestone_${to.toLowerCase()}`, resourceType: "project", resourceId: project.id, outcome: "success", metadata: { milestoneId: m!.id } } });
     });
   } catch (e) {
@@ -211,9 +228,14 @@ export async function changeProjectStatus(formData: FormData) {
     await db.$transaction(async (tx) => {
       const res = await tx.project.updateMany({
         where: { id: project.id, status: project.status },
-        data: { status: ok.to, completedAt: ok.completes ? new Date() : null },
+        // completedAt is the delivery date: it is set on completion and kept through Maintenance (never cleared).
+        data: ok.completes ? { status: ok.to, completedAt: new Date() } : { status: ok.to },
       });
       if (res.count !== 1) throw new Error("STALE");
+      const note = String(formData.get("note") ?? "").trim().slice(0, 1000) || null;
+      await tx.projectEvent.create({ data: { projectId: project.id, actorId: user.id, type: "status", fromStatus: project.status, toStatus: ok.to, note } });
+      if (ok.to === "ACTIVE" && project.status === "PLANNING") await suggestForProject(tx, { kind: "started" }, project, user.id);
+      if (ok.to === "COMPLETED" && project.status !== "MAINTENANCE") await suggestForProject(tx, { kind: "completed" }, project, user.id);
       if (project.ownerId !== user.id) {
         await tx.notification.create({ data: { userId: project.ownerId, type: "project.status", title: "A project you own changed status", projectId: project.id } });
       }
@@ -234,7 +256,7 @@ export async function changeProjectStatus(formData: FormData) {
 export async function addMember(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const path = `/projects/${id}`;
-  const { user, project } = await loadManageable(id, { needOpen: true });
+  const { user, project } = await loadManageable(id, { needMembers: true });
   const person = await activeDeptMember(String(formData.get("userId") ?? ""), project.departmentId);
   if (!person) back(path, "error", "Only active members of the delivering department can be added.");
   // The role comes from the configured list and must be active; a posted id is never trusted.
@@ -260,7 +282,7 @@ export async function addMember(formData: FormData) {
 export async function changeMemberRole(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const path = `/projects/${id}`;
-  const { user, project } = await loadManageable(id, { needOpen: true });
+  const { user, project } = await loadManageable(id, { needMembers: true });
   const uid = String(formData.get("userId") ?? "");
   const role = await db.projectRole.findUnique({ where: { id: String(formData.get("roleId") ?? "") }, select: { id: true, name: true, active: true } });
   if (!canAssignRole(role)) back(path, "error", "Choose a project role from the list.");
@@ -283,7 +305,7 @@ export async function changeMemberRole(formData: FormData) {
 export async function removeMember(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const path = `/projects/${id}`;
-  const { user, project } = await loadManageable(id, { needOpen: true });
+  const { user, project } = await loadManageable(id, { needMembers: true });
   const uid = String(formData.get("userId") ?? "");
   try {
     await db.$transaction(async (tx) => {
@@ -305,7 +327,9 @@ export async function removeMember(formData: FormData) {
 export async function createProjectTask(formData: FormData) {
   const id = String(formData.get("projectId") ?? "");
   const path = `/projects/${id}`;
-  const { user, project } = await loadManageable(id, { needOpen: true });
+  const { user, project } = await loadManageable(id, { needTasks: true });
+  // On a delivered project (Completed or Maintenance) every new task is maintenance work and stays on this project.
+  const maintenance = acceptsMaintenanceWork(project.status);
   const parsed = z.object({
     title: z.string().trim().min(1, "Describe the task").max(200, "Title is too long (max 200)"),
     assigneeId: z.string().min(1, "Choose who will do it"),
@@ -330,7 +354,7 @@ export async function createProjectTask(formData: FormData) {
   try {
     await db.$transaction(async (tx) => {
       const t = await tx.task.create({
-        data: { title: d.title, priority: "NORMAL", dueAt: due, creatorId: user.id, assigneeId: assignee!.id, departmentId: project.departmentId, projectId: project.id, clientToken: d.clientToken },
+        data: { title: d.title, priority: "NORMAL", dueAt: due, creatorId: user.id, assigneeId: assignee!.id, departmentId: project.departmentId, projectId: project.id, maintenance, clientToken: d.clientToken },
       });
       await tx.taskEvent.create({ data: { taskId: t.id, actorId: user.id, type: "created", detail: { assigneeId: t.assigneeId, projectId: project.id } } });
       if (t.assigneeId !== user.id) {

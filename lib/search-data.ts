@@ -49,7 +49,7 @@ export async function searchGroup(group: SearchGroup, u: SearchViewer, q: string
         db.contentItem.count({ where }),
         db.contentItem.findMany({ where, orderBy: { updatedAt: "desc" }, skip, take, select: { id: true, title: true, type: true, status: true } }),
       ]);
-      return { total, hits: rows.map((r) => hit(r.id, r.title, joinDetail(r.type === "POLICY" ? "Policy / SOP" : humanize(r.type), r.status === "PUBLISHED" ? null : humanize(r.status)))) };
+      return { total, hits: rows.map((r) => hit(r.id, r.title, joinDetail(humanize(r.type), r.status === "PUBLISHED" ? null : humanize(r.status)))) };
     }
     case "sales-invoices": {
       const where = salesInvoicesWhere(q);

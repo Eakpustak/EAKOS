@@ -671,19 +671,42 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
   @page { size: A4; margin: 15mm; }
 }
 
-/* ---- Application launcher (Phase 7) ---- */
-.app-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); }
-.app-card { display: flex; flex-direction: column; gap: .75rem; padding: 1.1rem 1.15rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
-.app-card-top { display: flex; align-items: center; gap: .75rem; min-width: 0; }
-.app-ico { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 2.4rem; height: 2.4rem; border-radius: var(--radius); background: var(--primary-soft); color: var(--primary); }
-.app-title { min-width: 0; }
-.app-title h2 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
-.app-cat { font-size: .78rem; color: var(--text-3); }
-.app-desc { margin: 0; color: var(--text-2); font-size: .9rem; flex: 1; overflow-wrap: anywhere; }
-.app-foot { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.app-open { margin-left: auto; display: inline-flex; align-items: center; gap: .4rem; text-decoration: none; }
-.grant-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: .5rem; }
-.grant-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .5rem .75rem; border: 1px solid var(--border); border-radius: var(--radius); }
 
 /* Reasons list under an error alert (Administration -> Backups). */
 .alert-list { margin: -.75rem 0 1.25rem 1.6rem; padding: 0; font-size: .9rem; }
+
+/* ---- Assignment picker (Department -> head -> employees) ---- */
+.assign-head { display: flex; align-items: flex-start; gap: .4rem; }
+.assign-head .ic { flex: none; width: 1rem; height: 1rem; margin-top: .1rem; color: var(--primary); }
+.form-grid .full > .field + .field { margin-top: 1rem; }
+
+/* ---- Project lifecycle stepper and history timeline ---- */
+.lifecycle { list-style: none; display: flex; flex-wrap: wrap; gap: .35rem; margin: .75rem 0 0; padding: 0; font-size: .8rem; }
+.lifecycle li { padding: .2rem .65rem; border-radius: 999px; border: 1px solid var(--border); color: var(--text-3); background: var(--surface); }
+.lifecycle li.done { color: var(--text-2); background: var(--surface-2, var(--surface)); }
+.lifecycle li.current { color: var(--primary); border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+.timeline .note { display: block; margin-top: .2rem; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ---- Company Pulse ---- */
+.pulse-feed { display: grid; gap: 1.75rem; max-width: 46rem; }
+.pulse-day { margin: 0 0 .6rem; font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); padding-bottom: .4rem; border-bottom: 1px solid var(--border); }
+.pulse-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .75rem; }
+.pulse-item { display: flex; gap: .9rem; padding: 1rem 1.1rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.pulse-item.cat-important { border-left: 3px solid var(--warning); }
+.pulse-ico { flex: none; display: grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: var(--radius); background: var(--surface-muted); font-size: 1.1rem; }
+.pulse-item article { min-width: 0; flex: 1; display: grid; gap: .35rem; }
+.pulse-item h3 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.pulse-meta { margin: 0; font-size: .82rem; color: var(--text-3); }
+.pulse-cat { font-weight: 600; color: var(--text-2); }
+.pulse-body { margin: 0; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pulse-link { display: inline-flex; align-items: center; gap: .3rem; font-size: .88rem; width: fit-content; }
+.pulse-link .ic { width: .9rem; height: .9rem; }
+.badge.pulse-draft, .badge.pulse-archived { color: var(--text-3); }
+.badge.pulse-in_review { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
+.badge.pulse-scheduled { color: var(--info); background: var(--info-soft); border-color: transparent; }
+.badge.pulse-published { color: var(--success); background: var(--success-soft); border-color: transparent; }
+.row-actions { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.row-actions form { display: inline-flex; }
+.badge.pj-planning { color: var(--text-2); }
+.badge.pj-maintenance { color: var(--info); background: var(--info-soft); border-color: transparent; }
+.badge.pj-maintenance::before { border-radius: 1px; }

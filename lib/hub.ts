@@ -22,12 +22,12 @@ export type AudienceScope = "ALL" | "DEPARTMENTS";
 
 export const TYPE_LABEL: Record<string, string> = {
   ANNOUNCEMENT: "Announcement",
-  POLICY: "Policy / SOP",
+  POLICY: "Policy",
   RESOURCE: "Resource",
 };
 export const TYPE_LABEL_PLURAL: Record<string, string> = {
   ANNOUNCEMENT: "Announcements",
-  POLICY: "Policies & SOPs",
+  POLICY: "Policies",
   RESOURCE: "Resources",
 };
 export const STATUS_LABEL: Record<string, string> = {

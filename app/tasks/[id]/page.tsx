@@ -9,6 +9,7 @@ import { Avatar, Field, PageHeader, Person, PriorityBadge, StatusBadge } from "@
 import {
   STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue,
 } from "@/lib/tasks";
+import { canReassignTask, sortPeople } from "@/lib/assignment";
 import { addComment, editTask, reassignTask, updateStatus } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -31,10 +32,19 @@ export default async function TaskDetail({
   if (!task || !canAccessTask(user, task)) redirect("/tasks");
 
   await db.notification.updateMany({ where: { userId: user.id, taskId: task.id, readAt: null }, data: { readAt: new Date() } });
-  const people = await db.user.findMany({
-    where: { status: "ACTIVE" }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
-  });
+  // Names for the history only. Who the task may be reassigned to is a separate, department-limited list below.
+  const involved = [...new Set(task.events.flatMap((e) => { const d = (e.detail ?? {}) as Record<string, unknown>; return [d.assigneeId, d.from, d.to].filter((x): x is string => typeof x === "string"); }))];
+  const people = involved.length ? await db.user.findMany({ where: { id: { in: involved } }, select: { id: true, displayName: true } }) : [];
   const names = new Map(people.map((p) => [p.id, p.displayName]));
+  const mayReassign = canReassignTask(user, task);
+  const isHeadHere = !!task.departmentId && user.memberships.some((m) => m.departmentId === task.departmentId && m.type === "HEAD");
+  const reassignTo = !mayReassign ? [] : task.departmentId
+    ? sortPeople((await db.departmentMembership.findMany({
+        where: { departmentId: task.departmentId, user: { status: "ACTIVE" } },
+        select: { type: true, user: { select: { id: true, displayName: true } } },
+      })).map((m) => ({ id: m.user.id, name: m.user.displayName, isHead: m.type === "HEAD" })))
+    : [{ id: task.creatorId, name: task.creator.displayName, isHead: false }, { id: task.assigneeId, name: task.assignee.displayName, isHead: false }]
+        .filter((p, i, a) => a.findIndex((x) => x.id === p.id) === i);
   const nm = (id: unknown) => (typeof id === "string" ? names.get(id) ?? "a former user" : "?");
 
   function describe(e: NonNullable<typeof task>["events"][number]): string {
@@ -153,15 +163,18 @@ export default async function TaskDetail({
                 </Field>
                 <SubmitButton  className="quiet sm">Save status</SubmitButton>
               </form>
-              <form action={reassignTask}>
-                <input type="hidden" name="taskId" value={task.id} />
-                <Field id="assigneeId" label="Owner" hint="Reassigning notifies the new owner.">
-                  <select id="assigneeId" name="assigneeId" defaultValue={task.assigneeId}>
-                    {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                  </select>
-                </Field>
-                <SubmitButton  className="quiet sm">Reassign</SubmitButton>
-              </form>
+              {mayReassign && reassignTo.length > 0 && (
+                <form action={reassignTask}>
+                  <input type="hidden" name="taskId" value={task.id} />
+                  <Field id="assigneeId" label={isHeadHere ? "Assign to a team member" : "Owner"}
+                    hint={task.departmentId ? `Only people in ${task.department?.name ?? "this department"} are listed. The new owner is notified.` : "This task has no department, so it can only go back to its creator."}>
+                    <select id="assigneeId" name="assigneeId" defaultValue={task.assigneeId}>
+                      {reassignTo.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isHead ? " (Department head)" : ""}{p.id === task.assigneeId ? " (current)" : ""}</option>)}
+                    </select>
+                  </Field>
+                  <SubmitButton className="quiet sm">{isHeadHere ? "Assign" : "Reassign"}</SubmitButton>
+                </form>
+              )}
             </div>
           </section>
         </aside>

@@ -54,7 +54,7 @@ test("metadata: field names only, never values, bounded", () => {
 
 test("labels", () => {
   assert.equal(actionLabel("lead.stage"), "Leads · stage");
-  assert.equal(actionLabel("launcher_app.update"), "Applications · update");
+  assert.equal(actionLabel("lead.create"), "Leads · create");
   assert.equal(actionLabel("mystery.thing_done"), "mystery · thing done");
   assert.equal(actionLabel("toString.x"), "toString · x");
   assert.equal(categoryOf("auth.login"), "auth");

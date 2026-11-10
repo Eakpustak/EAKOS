@@ -7,17 +7,20 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { MAX_DESCRIPTION, canCreateFromHandover } from "@/lib/projects";
+import { loadAssignmentDirectory } from "@/lib/assignment-server";
+import { defaultAssigneeId, defaultDepartmentId } from "@/lib/assignment";
+import { AssigneePicker } from "@/lib/assignee-picker";
 import { createProject } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-type P = { error?: string; name?: string; description?: string; departmentId?: string; handoverId?: string; ownerId?: string; dueAt?: string; clientToken?: string };
+type P = { error?: string; status?: string; name?: string; description?: string; departmentId?: string; handoverId?: string; ownerId?: string; dueAt?: string; clientToken?: string };
 
 export default async function NewProject({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
   const v = searchParams;
-  if (user.memberships.length === 0) redirect("/projects");
+  if (user.memberships.length === 0 && user.systemRole !== "ADMIN") redirect("/projects");
 
   let handover = null as Awaited<ReturnType<typeof db.handover.findUnique>>;
   if (v.handoverId) {
@@ -27,13 +30,13 @@ export default async function NewProject({ searchParams }: { searchParams: P }) 
     const ok = canCreateFromHandover(user, handover, !!existing);
     if (!ok.ok) redirect(existing ? `/projects/${existing.id}` : `/handovers/${handover.id}?error=${encodeURIComponent(ok.message)}`);
   }
-  const departmentId = handover?.toDepartmentId
-    ?? (user.memberships.some((m) => m.departmentId === v.departmentId) ? v.departmentId! : (user.memberships.find((m) => m.isPrimary) ?? user.memberships[0]).departmentId);
-
-  const people = await db.user.findMany({
-    where: { status: "ACTIVE", memberships: { some: { departmentId } } },
-    orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
-  });
+  // With a handover the department is fixed by it. Otherwise: department first (an administrator may pick any), then that department's people.
+  const directory = handover ? [] : await loadAssignmentDirectory(user);
+  const departmentId = handover?.toDepartmentId ?? defaultDepartmentId(user, directory, v.departmentId, user.memberships.find((m) => m.isPrimary)?.departmentId);
+  const people = handover
+    ? await db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { departmentId } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } })
+    : [];
+  const defaults = Object.fromEntries(directory.map((d) => [d.id, defaultAssigneeId(user, d)]));
   const clientToken = v.clientToken || randomUUID();
 
   return (
@@ -41,32 +44,35 @@ export default async function NewProject({ searchParams }: { searchParams: P }) 
       <PageHeader
         title="New project"
         crumbs={[{ label: "Projects", href: "/projects" }, { label: "New project" }]}
-        description={handover ? "Start delivery for the handover you accepted. The sender is notified." : "Start a project for your department."}
+        description={handover ? "Start delivery for the handover you accepted. The sender is notified." : "Choose the delivering department, then its delivery owner."}
       />
       <Flash error={v.error} />
       <form action={createProject} className="panel form-narrow">
         <input type="hidden" name="clientToken" value={clientToken} />
         {handover && <input type="hidden" name="handoverId" value={handover.id} />}
         <div className="form-grid">
-          {!handover && (
-            <div className="full">
-              <input type="hidden" name="departmentId" value={departmentId} />
-              <p className="hint">
-                Department: <b>{user.memberships.find((m) => m.departmentId === departmentId)?.department.name}</b>
-                {user.memberships.length > 1 && (
-                  <> · switch to {user.memberships.filter((m) => m.departmentId !== departmentId).map((m, i) => (
-                    <span key={m.departmentId}>{i > 0 && ", "}<Link href={`/projects/new?departmentId=${m.departmentId}`}>{m.department.name}</Link></span>
-                  ))}</>
-                )}
-              </p>
-            </div>
-          )}
           <div className="full"><Field id="name" label="Project name" required>
             <input id="name" name="name" maxLength={200} required defaultValue={v.name ?? handover?.title ?? ""} />
           </Field></div>
-          <Field id="ownerId" label="Delivery owner" required hint="The one accountable person.">
-            <select id="ownerId" name="ownerId" required defaultValue={v.ownerId && people.some((p) => p.id === v.ownerId) ? v.ownerId : user.id}>
-              {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+          <div className="full">
+            {handover ? (
+              <Field id="ownerId" label="Delivery owner" required hint="The one accountable person.">
+                <select id="ownerId" name="ownerId" required defaultValue={v.ownerId && people.some((p) => p.id === v.ownerId) ? v.ownerId : user.id}>
+                  {people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                </select>
+              </Field>
+            ) : (
+              <AssigneePicker
+                departments={directory} defaults={defaults} currentUserId={user.id} currentUserName={user.displayName}
+                initialDepartmentId={departmentId} initialAssigneeId={v.ownerId || defaults[departmentId] || user.id}
+                departmentLabel="Delivering department" assigneeLabel="Delivery owner" assigneeName="ownerId" allowPersonal={false} departmentRequired
+                hint="The one accountable person. Choose the department head to let them pick the owner later."
+              />
+            )}
+          </div>
+          <Field id="status" label="Starts as" hint="Planning until delivery begins; you can start it later.">
+            <select id="status" name="status" defaultValue={v.status === "ACTIVE" ? "ACTIVE" : "PLANNING"}>
+              <option value="PLANNING">Planning</option><option value="ACTIVE">Active (start now)</option>
             </select>
           </Field>
           <Field id="dueAt" label="Target date"><input id="dueAt" name="dueAt" type="date" defaultValue={v.dueAt ?? (handover?.dueAt ? handover.dueAt.toISOString().slice(0, 10) : "")} /></Field>

@@ -13,10 +13,8 @@ import { canManageAssets, canViewAssets, isTechHead, isTechMember } from "./asse
 import { canReportIncident, canViewIncidents } from "./incidents";
 import { canCreateRelease, canViewReleases } from "./releases";
 import { canManageMonitoring, canViewMonitoring } from "./monitoring";
-import { canManageRepos, canViewRepos } from "./github";
 import { canViewPipelineSummary } from "./pipeline";
 import { canSeeInactive } from "./employees";
-import { canManageLauncher } from "./launcher";
 
 /**
  * V2 3.4 Role-Based Access Control, slice 1: ONE READABLE CATALOGUE of who may do what. Pure: no DB, no session.
@@ -89,7 +87,6 @@ export const PERMISSIONS: readonly Permission[] = [
   P("admin.email.manage", "admin", "Manage email notification settings", "company", "Administrator role", isAdmin),
   P("admin.project_roles.manage", "admin", "Manage project role names", "company", "Administrator role", isAdmin),
   P("admin.access.read", "admin", "See this access catalogue", "company", "Administrator role", isAdmin),
-  P("admin.apps.manage", "admin", "Manage the application launcher and its access rules", "company", "Administrator role", canManageLauncher),
 
   // ---- People ----
   P("people.inactive.read", "people", "List and open deactivated people", "company", "Administrator role or the head of Human Resources", canSeeInactive),
@@ -133,8 +130,6 @@ export const PERMISSIONS: readonly Permission[] = [
   P("tech.releases.create", "technology", "Create release records", "department", "Any member of Technology", canCreateRelease),
   P("tech.monitoring.read", "technology", "See monitors", "department", "Any member of Technology", canViewMonitoring),
   P("tech.monitoring.manage", "technology", "Add and change monitors", "department", "The head of Technology", canManageMonitoring),
-  P("tech.repos.read", "technology", "See linked GitHub repositories", "department", "Any member of Technology", canViewRepos),
-  P("tech.repos.manage", "technology", "Link and change GitHub repositories", "department", "The head of Technology", canManageRepos),
   P("tech.team.head", "technology", "Leads Technology", "department", "The head of Technology", isTechHead),
   P("tech.team.member", "technology", "Belongs to Technology", "department", "Any member of Technology", isTechMember),
 
@@ -143,10 +138,12 @@ export const PERMISSIONS: readonly Permission[] = [
   P("work.handovers.read", "work", "Open a handover", "record", "The sender, the named receiver, or the head of either department", null),
   P("work.projects.read", "work", "Open a project", "record", "The owner, the creator, a project member, or the head of its department", null),
   P("work.projects.manage", "work", "Change a project", "record", "The project owner or the head of its department", null),
+  P("work.tasks.assign", "work", "Assign work to a person", "record", "Inside a department you belong to, to people of that department (an administrator: any department). A department head sub-assigns to their team", null),
+  P("admin.pulse.manage", "admin", "Publish, schedule and archive Company Pulse updates and choose its contributors", "company", "Administrator role", isAdmin),
+  P("work.pulse.contribute", "work", "Draft Company Pulse updates", "record", "The Administrator, or a person the Administrator named as contributor (drafts only; they cannot publish)", null),
   P("work.leave.review", "work", "Approve a leave request", "record", "The head of the requester's approving department (never the requester)", null),
   P("work.expenses.approve", "work", "Approve an expense", "record", "The head of the approving department (never the submitter)", null),
   P("work.service.handle", "work", "Handle a service request", "record", "The handling department's head, or the person it is assigned to", null),
-  P("work.apps.open", "work", "Open an application from the launcher", "record", "Whoever the application's access rules name", null),
 ] as const;
 
 const byKey = new Map(PERMISSIONS.map((p) => [p.key, p]));

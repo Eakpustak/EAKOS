@@ -7,7 +7,7 @@ export type NotificationRefs = {
   handoverId?: string | null; contentId?: string | null; leadId?: string | null; projectId?: string | null;
   leaveId?: string | null; caseId?: string | null; expenseId?: string | null; purchaseId?: string | null;
   serviceId?: string | null; taskId?: string | null; incidentId?: string | null;
-  documentId?: string | null; releaseId?: string | null; githubRepoId?: string | null;
+  documentId?: string | null; releaseId?: string | null;
 };
 
 export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "document" | "release" | "repository" | "general";
@@ -26,7 +26,6 @@ const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string
   { key: "incidentId", kind: "incident", base: "/incidents", label: "Incident" },
   { key: "documentId", kind: "document", base: "/documents", label: "Document" },
   { key: "releaseId", kind: "release", base: "/releases", label: "Release" },
-  { key: "githubRepoId", kind: "repository", base: "/repositories", label: "Repository release" },
 ];
 
 function hit(n: NotificationRefs) {

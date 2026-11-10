@@ -1392,3 +1392,10 @@ Scope: PHASES V2 4.3 "Company logo" (the gap named in sections 50 and 64). NOT i
 
 **Next action:** `npm ci && npx prisma generate && npx tsc --noEmit && npm run build && npx prisma migrate deploy && npm test`; as the Finance head open Document template, upload a PNG (shows in Logo), open both previews and both print views (logo above the name), download both PDFs (logo drawn), replace it with a JPEG, try an SVG, a 2 MB file, a renamed `.txt`, and a GIF renamed `.png` (each refused with a clear message), remove it (confirm dialog) and check documents print without one; as the Operations head confirm the logo shows on print views but `/document-templates` is closed; as the Sales head confirm `/api/template-logo` is 404 and an audit `denied` row appears.
 
+
+## Change set: lifecycle, assignment, Company Pulse (migrations 20261216–20261218)
+- Removed: GitHub integration/webhooks, invoice/quotation emailing, Application Launcher/SSO/registry, Technical SOP module. External apps are plain links; GitHub mentions that remain are only hints on optional link fields.
+- Project lifecycle: Planning → Active → On Hold → Completed → Maintenance. Completed keeps `completedAt` and full `ProjectEvent` history; maintenance work (tasks flagged `maintenance`, support, renewals) stays on the original project.
+- Assignment: Department → Head → Employee. Rules in `lib/assignment.ts` (pure, tested), enforced server-side by `lib/assignment-server.ts` in createTask/reassignTask. Heads sub-assign from `/department`.
+- Company Pulse (`/pulse`, `/pulse/manage`): curated business-level feed. Contributors only draft/submit; only the Administrator publishes, schedules or archives. Scheduling is by clock in `APP_TZ` (default Asia/Kolkata); no cron. Project milestone suggestions arrive as IN_REVIEW, one per milestone (`sourceKey`).
+- Pulse overlaps intentionally with Hub announcements: Pulse is the activity feed, Hub is documents/news.

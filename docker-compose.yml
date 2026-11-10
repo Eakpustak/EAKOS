@@ -44,7 +44,6 @@ services:
       COMPANY_NAME: ${COMPANY_NAME:-EAK PUSTAK}
       # Shared secret for the Uptime Kuma webhook (/api/monitoring/kuma). Empty switches the endpoint off.
       KUMA_WEBHOOK_SECRET: ${KUMA_WEBHOOK_SECRET:-}
-      GITHUB_WEBHOOK_SECRET: ${GITHUB_WEBHOOK_SECRET:-}
       DOCUMENTS_DIR: /data/documents
       # Read-only view of the backup folder, so Administration -> Backups can show status.json.
       BACKUPS_DIR: /backups

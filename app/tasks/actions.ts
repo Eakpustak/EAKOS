@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { verifyAssignment, verifyReassignment } from "@/lib/assignment-server";
 import { canAccessTask, dueStr, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/tasks";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -54,11 +55,10 @@ export async function createTask(formData: FormData) {
   const due = d.dueAt ? parseDueDate(d.dueAt) : null;
   if (d.dueAt && !due) back("/tasks/new", "error", "Due date is not valid.", keep);
 
-  const assignee = await db.user.findUnique({ where: { id: d.assigneeId }, select: { id: true, status: true } });
-  if (!assignee || assignee.status !== "ACTIVE") back("/tasks/new", "error", "The chosen owner is not an active user.", keep);
-  if (d.departmentId && !user.memberships.some((m) => m.departmentId === d.departmentId)) {
-    back("/tasks/new", "error", "You can only file a task under a department you belong to.", keep);
-  }
+  // The department decides who may own the task (Department -> head -> that department's employees). Checked here, not only in the form.
+  const check = await verifyAssignment(user, d.departmentId ?? null, d.assigneeId);
+  if (!check.ok) back("/tasks/new", "error", check.message, keep);
+  const assignee = check.assignee!;
 
   let taskId: string;
   try {
@@ -66,7 +66,7 @@ export async function createTask(formData: FormData) {
       const t = await tx.task.create({
         data: {
           title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
-          creatorId: user.id, assigneeId: assignee!.id, departmentId: d.departmentId ?? null,
+          creatorId: user.id, assigneeId: assignee.id, departmentId: d.departmentId ?? null,
           clientToken: d.clientToken,
         },
       });
@@ -134,23 +134,26 @@ export async function updateStatus(formData: FormData) {
 
 export async function reassignTask(formData: FormData) {
   const id = String(formData.get("taskId") ?? "");
-  const path = `/tasks/${id}`;
+  // A head assigning from the department page returns there. Only that one internal page is accepted, never a posted address.
+  const path = String(formData.get("returnTo") ?? "") === "/department" ? "/department" : `/tasks/${id}`;
   const { user, task } = await loadAccessible(id);
   const assigneeId = String(formData.get("assigneeId") ?? "");
   if (!assigneeId) back(path, "error", "Choose a new owner.");
   if (assigneeId === task.assigneeId) back(path, "ok", "Owner unchanged.");
-  const assignee = await db.user.findUnique({ where: { id: assigneeId }, select: { id: true, status: true } });
-  if (!assignee || assignee.status !== "ACTIVE") back(path, "error", "The chosen owner is not an active user.");
+  // Only the creator or the head of the task's department may reassign, and only to someone in that department.
+  const check = await verifyReassignment(user, task, assigneeId);
+  if (!check.ok) back(path, "error", check.message);
+  const assignee = { id: assigneeId };
   try {
     await db.$transaction(async (tx) => {
       const res = await tx.task.updateMany({
         where: { id: task.id, assigneeId: task.assigneeId },
-        data: { assigneeId: assignee!.id },
+        data: { assigneeId: assignee.id },
       });
       if (res.count !== 1) throw new Error("STALE");
-      await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "reassigned", detail: { from: task.assigneeId, to: assignee!.id } } });
-      if (assignee!.id !== user.id) {
-        await tx.notification.create({ data: { userId: assignee!.id, type: "task.assigned", title: "A task was assigned to you", taskId: task.id } });
+      await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "reassigned", detail: { from: task.assigneeId, to: assignee.id } } });
+      if (assignee.id !== user.id) {
+        await tx.notification.create({ data: { userId: assignee.id, type: "task.assigned", title: "A task was assigned to you", taskId: task.id } });
       }
       if (task.assigneeId !== user.id) {
         await tx.notification.create({ data: { userId: task.assigneeId, type: "task.reassigned", title: "A task was reassigned away from you", taskId: task.id } });
@@ -164,6 +167,7 @@ export async function reassignTask(formData: FormData) {
   }
   revalidatePath("/");
   revalidatePath("/tasks");
+  revalidatePath("/department");
   back(path, "ok", "Owner changed.");
 }
 
