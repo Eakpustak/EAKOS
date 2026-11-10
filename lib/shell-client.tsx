@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Building2, Radio, BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, ScrollText, Database, ShieldCheck, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Search, Settings, Users, UserCog, X } from "lucide-react";
+import { Activity, Building2, LayoutGrid, Radio, BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, ScrollText, Database, ShieldCheck, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Search, Settings, Users, UserCog, X } from "lucide-react";
 
-const ICONS = { work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, monitoring: Activity, releases: Rocket, pulse: Radio, department: Building2, search: Search, audit: ScrollText, backups: Database, access: ShieldCheck } as const;
+const ICONS = { work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, monitoring: Activity, apps: LayoutGrid, releases: Rocket, pulse: Radio, department: Building2, search: Search, audit: ScrollText, backups: Database, access: ShieldCheck } as const;
 export type NavIcon = keyof typeof ICONS;
 
 export function NavItem({ href, label, icon, count, countLabel = "unread" }: { href: string; label: string; icon: NavIcon; count?: number; countLabel?: string }) {
@@ -70,7 +70,7 @@ export function ShellFrame({ sidebar, context, unread, userName, children }: {
   return (
     <div className="app" data-nav={open ? "open" : "closed"}>
       <a className="skip-link" href="#main">Skip to content</a>
-      <div id="sidebar" className="sidebar">{sidebar}</div>
+      <aside id="sidebar" className="sidebar" aria-label="Workspace navigation">{sidebar}</aside>
       <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="content-col">
         <header className="topbar">

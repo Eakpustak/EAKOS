@@ -1,215 +1,76 @@
+import { can } from "@/lib/permissions";
 import Link from "next/link";
-import { AlertTriangle, Bell, Building2, CalendarClock, CheckCircle2, Clock, FolderKanban, HandHelping, ListTodo, Radio, Receipt, TrendingUp, UserCheck, Users } from "lucide-react";
+import { FileText, Plus } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { fmtDate, todayStr, visibleTaskWhere, OPEN_STATUSES, parseDueDate } from "@/lib/tasks";
-import { EmptyState, PageHeader } from "@/lib/ui";
-import { TaskTable } from "@/lib/task-ui";
-import { OPEN_LEAD_STAGES, approvalQueues, leaveReviewWhere, outstandingLabel, severeNote, visibleWidgets } from "@/lib/dashboard";
-import { visibleProjectWhere, OPEN_PROJECT_STATUSES } from "@/lib/projects";
-import { visibleLeadWhere } from "@/lib/leads";
-import { expenseWhere } from "@/lib/expenses";
-import { purchaseWhere } from "@/lib/purchases";
-import { untilLabel } from "@/lib/holidays";
-import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
-import { notificationPath } from "@/lib/notification-link";
-import { isUnresolved } from "@/lib/incidents";
-import { fmtDateTime } from "@/lib/tasks";
-import { headDepartmentIdsOf } from "@/lib/assignment";
-import { groupFeed, livePulseWhere } from "@/lib/pulse";
-import { PulseFeed } from "@/lib/pulse-ui";
-import { can } from "@/lib/permissions";
+import { Flash } from "@/lib/task-ui";
+import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
+import { fmtDate, todayStr } from "@/lib/tasks";
+import { DOC_KINDS, DOC_PAGE_SIZE, DOC_STATUSES, DOC_STATUS_LABEL, DOC_VISIBILITIES, DOC_VISIBILITY_LABEL, docKindLabel, documentFilterWhere, documentReadWhere, documentStatus, fmtSize, parseDocFilters, visibilityLabel } from "@/lib/documents";
+import { Pager, listHref, param } from "@/lib/list-ui";
+import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+type SP = Record<string, string | string[] | undefined>;
 
-function Tile({ href, icon: Icon, label, value, note, tone }: { href: string; icon: typeof ListTodo; label: string; value: string | number; note?: string; tone?: "warn" | "bad" }) {
-  return (
-    <Link href={href} className={`stat${tone ? ` ${tone}` : ""}`}>
-      <span className="stat-top">{label}<Icon className="ic" aria-hidden="true" /></span>
-      <span className="stat-num">{value}</span>
-      {note && <span className="stat-note">{note}</span>}
-    </Link>
-  );
-}
-
-export default async function Home() {
+export default async function Documents({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
+  const hr = can(user, "hr.documents.read_all");
   const today = todayStr();
-  const todayDate = parseDueDate(today)!;
-  const weekEnd = new Date(todayDate.getTime() + 7 * 86_400_000);
-  const mine = { AND: [visibleTaskWhere(user), { assigneeId: user.id }] };
-  const open = { ...mine, AND: [...mine.AND, { status: { in: [...OPEN_STATUSES] } }] };
-  const widgets = visibleWidgets(user);
-  const queues = approvalQueues(user);
-
-  const [openN, overdueN, weekN, blockedN, handoverN, unreadN, nextUp] = await Promise.all([
-    db.task.count({ where: open }),
-    db.task.count({ where: { AND: [...open.AND, { dueAt: { lt: todayDate } }] } }),
-    db.task.count({ where: { AND: [...open.AND, { dueAt: { gte: todayDate, lte: weekEnd } }] } }),
-    db.task.count({ where: { AND: [...mine.AND, { status: "BLOCKED" }] } }),
-    db.handover.count({ where: { receiverId: user.id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } } }),
-    db.notification.count({ where: { userId: user.id, readAt: null } }),
-    db.task.findMany({
-      where: open, take: 5, orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
-      select: { id: true, title: true, status: true, priority: true, dueAt: true, assignee: { select: { displayName: true } } },
+  const f = parseDocFilters(Object.fromEntries(["q", "kind", "visibility", "status", "person", "page"].map((k) => [k, param(searchParams[k], 80)])), hr);
+  // Read access is ANDed first, so no filter can widen what this person may see.
+  const where = { AND: [documentReadWhere(user), documentFilterWhere(f, today)] };
+  const [total, docs, people] = await Promise.all([
+    db.employeeDocument.count({ where }),
+    db.employeeDocument.findMany({
+      where, orderBy: { createdAt: "desc" }, skip: (f.page - 1) * DOC_PAGE_SIZE, take: DOC_PAGE_SIZE,
+      select: { id: true, kind: true, fileName: true, sizeBytes: true, note: true, visibility: true, expiresOn: true, createdAt: true, subject: { select: { displayName: true } } },
     }),
+    hr ? db.user.findMany({ where: { status: "ACTIVE" }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }) : Promise.resolve([]),
   ]);
-
-  const queueCounts = await Promise.all(queues.map(async (q) => {
-    switch (q.key) {
-      case "leave": return db.leaveRequest.count({ where: leaveReviewWhere(user) });
-      case "expense-approve": return db.expense.count({ where: expenseWhere(user, "review") });
-      case "expense-pay": return db.expense.count({ where: expenseWhere(user, "pay") });
-      case "purchase-approve": return db.purchaseRequest.count({ where: purchaseWhere(user, "review") });
-      default: return db.purchaseRequest.count({ where: purchaseWhere(user, "order") });
-    }
-  }));
-
-  const has = (w: string) => (widgets as string[]).includes(w);
-  const [people, projects, leads, invoiceGroups, incidents, holidays, recent] = await Promise.all([
-    db.user.count({ where: { status: "ACTIVE" } }),
-    db.project.count({ where: { AND: [visibleProjectWhere(user), { status: { in: [...OPEN_PROJECT_STATUSES] } }] } }),
-    has("leads") ? db.lead.count({ where: { AND: [visibleLeadWhere(user), { stage: { in: [...OPEN_LEAD_STAGES] } }] } }) : Promise.resolve(0),
-    has("invoices") ? db.financeRecord.groupBy({ by: ["currency"], where: { kind: "INVOICE", status: "OPEN" }, _sum: { amountMinor: true }, _count: { _all: true } }) : Promise.resolve([]),
-    has("incidents") ? db.incident.findMany({ where: { status: { notIn: ["RESOLVED", "CLOSED"] } }, select: { status: true, severity: true }, take: 500 }) : Promise.resolve([]),
-    db.holiday.findMany({ where: relevantHolidayWhere(todayDate), orderBy: { date: "asc" }, select: { id: true, date: true, name: true, type: true, recurring: true } }),
-    db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5 }),
-  ]);
-
-  const unresolved = incidents.filter((i) => isUnresolved(i.status));
-  const severe = unresolved.filter((i) => i.severity === "HIGH" || i.severity === "CRITICAL").length;
-  const nextHolidays = upcomingOccurrences(holidays, today, 3);
-  const decisionsTotal = queueCounts.reduce((a, b) => a + b, 0);
-
-  // What is happening in the company: the latest approved updates, the same feed as /pulse.
-  const pulseRows = await db.pulseUpdate.findMany({
-    where: livePulseWhere(new Date()), orderBy: [{ eventAt: "desc" }, { createdAt: "desc" }], take: 4,
-    select: {
-      id: true, title: true, summary: true, category: true, eventAt: true, eventTime: true, linkUrl: true, linkLabel: true, progressPct: true,
-      department: { select: { name: true } }, project: { select: { name: true } }, client: { select: { name: true } }, author: { select: { displayName: true } },
-    },
-  });
-  const pulseItems = pulseRows.map((r) => ({
-    id: r.id, title: r.title, summary: r.summary, category: r.category, eventDay: r.eventAt.toISOString().slice(0, 10), eventTime: r.eventTime,
-    linkUrl: r.linkUrl, linkLabel: r.linkLabel, progressPct: r.progressPct,
-    department: r.department?.name ?? null, project: r.project?.name ?? null, client: r.client?.name ?? null, author: r.author.displayName,
-  }));
-
-  // Department head: what arrived for the department. Admin: company-wide counts only (no task or project details).
-  const headIds = headDepartmentIdsOf(user);
-  const isAdmin = can(user, "admin.pulse.manage");
-  const [toAssign, deptOverdue, pulseReview, deptLoad, projectStages, departmentsList] = await Promise.all([
-    headIds.length ? db.task.count({ where: { departmentId: { in: headIds }, status: { in: [...OPEN_STATUSES] }, assigneeId: user.id } }) : Promise.resolve(0),
-    headIds.length ? db.task.count({ where: { departmentId: { in: headIds }, status: { in: [...OPEN_STATUSES] }, dueAt: { lt: todayDate } } }) : Promise.resolve(0),
-    isAdmin ? db.pulseUpdate.count({ where: { status: "IN_REVIEW" } }) : Promise.resolve(0),
-    isAdmin ? db.task.groupBy({ by: ["departmentId"], where: { departmentId: { not: null }, status: { in: [...OPEN_STATUSES] } }, _count: { _all: true } }) : Promise.resolve([]),
-    isAdmin ? db.project.groupBy({ by: ["status"], _count: { _all: true } }) : Promise.resolve([]),
-    isAdmin ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
-  ]);
-  const overdueByDept = isAdmin ? await db.task.groupBy({ by: ["departmentId"], where: { departmentId: { not: null }, status: { in: [...OPEN_STATUSES] }, dueAt: { lt: todayDate } }, _count: { _all: true } }) : [];
-  const stageN = (st: string) => projectStages.find((g) => g.status === st)?._count._all ?? 0;
-  const load = departmentsList.map((d) => ({ id: d.id, name: d.name, open: deptLoad.find((g) => g.departmentId === d.id)?._count._all ?? 0, late: overdueByDept.find((g) => g.departmentId === d.id)?._count._all ?? 0 }))
-    .sort((a, b) => b.late - a.late || b.open - a.open).slice(0, 6);
-
+  const keep = { q: f.q, kind: f.kind, visibility: f.visibility, status: f.status, person: f.person };
+  const filtered = !!(f.q || f.kind || f.visibility || f.status || f.person);
   return (
     <Shell>
-      <PageHeader title="My work" description={`Hello ${user.displayName.split(" ")[0]}. Here is what needs you today.`} />
-
-      <div className="stats dash-stats">
-        <Tile href="/tasks" icon={ListTodo} label="Open tasks" value={openN} note="Assigned to you" />
-        <Tile href="/tasks?due=overdue" icon={AlertTriangle} label="Overdue" value={overdueN} tone={overdueN > 0 ? "bad" : undefined} />
-        <Tile href="/tasks?due=week" icon={CalendarClock} label="Due in 7 days" value={weekN} />
-        <Tile href="/tasks?status=BLOCKED" icon={Clock} label="Blocked" value={blockedN} tone={blockedN > 0 ? "warn" : undefined} />
-        <Tile href="/handovers" icon={HandHelping} label="Handovers to answer" value={handoverN} tone={handoverN > 0 ? "warn" : undefined} />
-        <Tile href="/notifications" icon={Bell} label="Unread notifications" value={unreadN} />
-      </div>
-
-      {headIds.length > 0 && (
-        <section className="section" aria-labelledby="dept-h">
-          <div className="section-head"><h2 id="dept-h">Your department</h2><Link href="/department">Open department</Link></div>
-          <div className="stats dash-stats">
-            <Tile href="/department" icon={UserCheck} label="Waiting for you to assign" value={toAssign} tone={toAssign > 0 ? "warn" : undefined} />
-            <Tile href="/department" icon={AlertTriangle} label="Overdue in department" value={deptOverdue} tone={deptOverdue > 0 ? "bad" : undefined} />
-          </div>
-        </section>
-      )}
-
-      <section className="section" aria-labelledby="next-up">
-        <div className="section-head"><h2 id="next-up">Next up</h2><Link href="/tasks">All tasks</Link></div>
-        <TaskTable rows={nextUp} empty="You have no open tasks. Nice." />
-      </section>
-
-      <section className="section" aria-labelledby="pulse-h">
-        <div className="section-head"><h2 id="pulse-h">Company Pulse</h2><Link href="/pulse">See all updates</Link></div>
-        <PulseFeed groups={groupFeed(pulseItems, today)} today={today} />
-      </section>
-
-      {isAdmin && (
-        <section className="section" aria-labelledby="admin-h">
-          <div className="section-head"><h2 id="admin-h">Across the company</h2></div>
-          <div className="stats dash-stats">
-            <Tile href="/pulse/manage" icon={Radio} label="Updates to publish" value={pulseReview} tone={pulseReview > 0 ? "warn" : undefined} note="Company Pulse" />
-            <Tile href="/projects?scope=all" icon={FolderKanban} label="Projects in progress" value={stageN("PLANNING") + stageN("ACTIVE") + stageN("ON_HOLD")} note={`${stageN("MAINTENANCE")} in maintenance`} />
-          </div>
-          <div className="table-wrap" style={{ marginTop: ".75rem" }}>
-            {load.length === 0 ? <EmptyState icon={Building2} title="No departments yet">Departments appear here.</EmptyState> : (
-              <table className="responsive">
-                <thead><tr><th>Department workload</th><th className="num">Open tasks</th><th className="num">Overdue</th></tr></thead>
-                <tbody>{load.map((d) => <tr key={d.id}><td className="primary">{d.name}</td><td data-label="Open tasks" className="num">{d.open}</td><td data-label="Overdue" className="num">{d.late > 0 ? <b>{d.late}</b> : 0}</td></tr>)}</tbody>
-              </table>
-            )}
-          </div>
-        </section>
-      )}
-
-      {queues.length > 0 && (
-        <section className="section" aria-labelledby="decide">
-          <div className="section-head"><h2 id="decide">Waiting on your decision</h2></div>
-          <div className="stats dash-stats">
-            {queues.map((q, i) => <Tile key={q.key} href={q.href} icon={CheckCircle2} label={q.label} value={queueCounts[i]} tone={queueCounts[i] > 0 ? "warn" : undefined} />)}
-          </div>
-          {decisionsTotal === 0 && <p className="muted">Nothing is waiting for you.</p>}
-        </section>
-      )}
-
-      <section className="section" aria-labelledby="company">
-        <div className="section-head"><h2 id="company">Company</h2></div>
-        <div className="stats dash-stats">
-          <Tile href="/directory" icon={Users} label="People" value={people} note="Active employees" />
-          <Tile href="/projects" icon={FolderKanban} label="Projects in progress" value={projects} />
-          {has("leads") && <Tile href="/leads" icon={TrendingUp} label="Open leads" value={leads} />}
-          {has("invoices") && <Tile href="/invoices" icon={Receipt} label="Outstanding invoices" value={outstandingLabel(invoiceGroups.map((g) => ({ currency: g.currency, minor: g._sum.amountMinor ?? 0, count: g._count._all })))} />}
-          {has("incidents") && <Tile href="/incidents" icon={AlertTriangle} label="Active incidents" value={unresolved.length} note={severeNote(severe)} tone={severe > 0 ? "bad" : undefined} />}
-        </div>
-      </section>
-
-      <div className="dash-cols section">
-        <section aria-labelledby="hol">
-          <div className="section-head"><h2 id="hol">Upcoming holidays</h2><Link href="/holidays">Calendar</Link></div>
-          <div className="table-wrap">
-            {nextHolidays.length === 0 ? <EmptyState icon={CalendarClock} title="No upcoming holidays">None are scheduled.</EmptyState> : (
-              <ul className="list">
-                {nextHolidays.map((h) => {
-                  return <li key={h.id + h.date}><div className="grow"><b>{h.name}</b><span className="sub-line muted">{fmtDate(new Date(`${h.date}T00:00:00Z`))} · {untilLabel(h.date, today)}</span></div></li>;
+      <PageHeader title="Documents" description={hr ? "Restricted. Every open and download is recorded." : "Company documents and documents HR holds about you."}
+        actions={hr && <Link className="btn" href="/documents/new"><Plus className="ic" aria-hidden="true" />Add document</Link>} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
+      <form className="filters card" method="get" action="/documents">
+        <Field id="q" label="Search"><input id="q" name="q" defaultValue={f.q} maxLength={60} placeholder="File, note or person" /></Field>
+        <Field id="kind" label="Category"><select id="kind" name="kind" defaultValue={f.kind}><option value="">Any</option>{DOC_KINDS.map((k) => <option key={k} value={k}>{docKindLabel(k)}</option>)}</select></Field>
+        <Field id="status" label="Status"><select id="status" name="status" defaultValue={f.status}><option value="">Any</option>{DOC_STATUSES.map((s) => <option key={s} value={s}>{DOC_STATUS_LABEL[s]}</option>)}</select></Field>
+        {hr && <Field id="visibility" label="Visibility"><select id="visibility" name="visibility" defaultValue={f.visibility}><option value="">Any</option>{DOC_VISIBILITIES.map((v) => <option key={v} value={v}>{DOC_VISIBILITY_LABEL[v]}</option>)}</select></Field>}
+        {hr && <Field id="person" label="Person"><select id="person" name="person" defaultValue={f.person}><option value="">Everyone</option>{people.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}</select></Field>}
+        <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton>{filtered && <Link className="btn quiet" href="/documents">Clear</Link>}</div>
+      </form>
+      <div className="table-wrap">
+        {docs.length === 0 ? (
+          <EmptyState icon={FileText} title="No documents">{filtered ? "No document matches these filters." : hr ? "Add a document to start the register." : "Nothing has been shared with you yet."}</EmptyState>
+        ) : (
+          <div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Document</th><th>Person</th><th>Category</th><th>Status</th>{hr && <th>Visibility</th>}<th>Size</th><th>Added</th></tr></thead>
+              <tbody>
+                {docs.map((d) => {
+                  const st = documentStatus(d.expiresOn ? d.expiresOn.toISOString().slice(0, 10) : null, today);
+                  return (
+                    <tr key={d.id}>
+                      <td className="primary"><Link className="row-link" href={`/documents/${d.id}`}>{d.fileName}</Link>{d.note && <span className="sub-line">{d.note}</span>}</td>
+                      <td data-label="Person"><Person name={d.subject.displayName} /></td>
+                      <td data-label="Category">{docKindLabel(d.kind)}</td>
+                      <td data-label="Status" className={st === "EXPIRED" ? "overdue" : undefined}>{DOC_STATUS_LABEL[st]}</td>
+                      {hr && <td data-label="Visibility">{visibilityLabel(d.visibility)}</td>}
+                      <td data-label="Size" className="num">{fmtSize(d.sizeBytes)}</td>
+                      <td data-label="Added" className="num">{fmtDate(d.createdAt)}</td>
+                    </tr>
+                  );
                 })}
-              </ul>
-            )}
+              </tbody>
+            </table>
           </div>
-        </section>
-        <section aria-labelledby="act">
-          <div className="section-head"><h2 id="act">Recent activity</h2><Link href="/notifications">All notifications</Link></div>
-          <div className="table-wrap">
-            {recent.length === 0 ? <EmptyState icon={Bell} title="Nothing yet">Updates about your work appear here.</EmptyState> : (
-              <ul className="list">
-                {recent.map((n) => {
-                  const href = notificationPath(n);
-                  return <li key={n.id} className={n.readAt ? "" : "unread"}><div className="grow">{href ? <Link href={href}>{n.title}</Link> : <b>{n.title}</b>}<span className="sub-line muted">{fmtDateTime(n.createdAt)}</span></div></li>;
-                })}
-              </ul>
-            )}
-          </div>
-        </section>
+        )}
+        <Pager page={f.page} total={total} pageSize={DOC_PAGE_SIZE} href={(p) => listHref("/documents", { ...keep, page: p > 1 ? p : null })} />
       </div>
     </Shell>
   );

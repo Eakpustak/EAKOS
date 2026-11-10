@@ -9,7 +9,8 @@ import { MAX_TEXT, availableIncidentActions, canAssignIncident } from "@/lib/inc
 import { TECHNOLOGY_SLUG } from "@/lib/checklists";
 import { Flash } from "@/lib/task-ui";
 import { fmtDateTime } from "@/lib/tasks";
-import { actOnIncident, assignIncident } from "../actions";
+import { actOnIncident, assignIncident, deleteIncident } from "../actions";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
@@ -81,6 +82,15 @@ export default async function IncidentDetail({ params, searchParams }: { params:
                   <select id="assigneeId" name="assigneeId" required defaultValue={x.assigneeId ?? ""}><option value="" disabled>Choose…</option>{members.map((m) => <option key={m.id} value={m.id}>{m.displayName}</option>)}</select>
                 </Field>
                 <SubmitButton >Assign</SubmitButton>
+              </form>
+            </div></section>
+          )}
+          {can(user, "tech.incidents.delete") && (
+            <section className="card"><div className="card-head"><h2>Delete</h2></div><div className="card-body">
+              <p className="muted" style={{ marginTop: 0 }}>For false alarms, tests and duplicates. A real incident should be resolved and closed so its history is kept.</p>
+              <form action={deleteIncident}>
+                <input type="hidden" name="incidentId" value={x.id} />
+                <ConfirmSubmit label="Delete this incident" title="Delete this incident?" message="The incident, its history and the notifications about it are removed for everyone. The audit log keeps a record that you deleted it. This cannot be undone." confirmLabel="Delete incident" danger />
               </form>
             </div></section>
           )}

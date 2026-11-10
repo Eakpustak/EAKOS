@@ -58,7 +58,27 @@ Define semantic tokens rather than hard-coding colors in components:
 - danger
 - informational
 
-Choose the exact palette after inspecting the EAK PUSTAK brand assets and current application. Avoid choosing a loud palette without brand evidence. Status colors must remain consistent and accessible.
+Status colors must remain consistent and accessible.
+
+#### Final design tokens (decided)
+
+| Element | Colour | Token |
+| --- | --- | --- |
+| Primary background (dark mode) | `#111827` | `--bg` (dark) |
+| Sidebar (both modes) | `#263449` | `--sb-bg` |
+| Primary accent (buttons, fills) | `#2563EB` | `--primary` |
+| Secondary accent (links and active labels in dark mode, sidebar highlights) | `#60A5FA` | `--link` (dark), `--accent-2`, `--sb-accent` |
+| Light background | `#F8FAFC` | `--bg` (light) |
+| Main text | `#172033` | `--text` (light); `--surface` in dark mode |
+| Muted text | `#64748B` | `--text-3` |
+| Cards | `#FFFFFF` | `--surface` (light) |
+
+- Typography: Manrope for headings and numerals (`--font-display`), Inter for body text (`--font`). Both are self-hosted by `next/font` in `app/layout.tsx`.
+- Light mode is a clean white/slate workspace; dark mode uses deep charcoal/navy surfaces. The sidebar is dark slate in both.
+- `--primary` is for fills (buttons, badges). Accent used as *text* must use `--link`, which is `#2563EB` in light and `#60A5FA` in dark, so contrast stays at or above 4.5:1.
+- `#64748B` is 4.34:1 on `--surface-muted`, so elements that sit on that surface (badges, tags) locally use `--text-3-on-muted`.
+- Form-field borders use `--input-border` (3:1) rather than the decorative `--border`.
+
 
 ### Shape and elevation
 - Use restrained radii and subtle borders.

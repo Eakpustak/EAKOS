@@ -10,7 +10,7 @@ import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { ConfirmSubmit } from "@/lib/confirm";
 import { SubmitButton } from "@/lib/submit-button";
 import { Segmented, listHref, param } from "@/lib/list-ui";
-import { canEditPulse, canWritePulse, categoryEmoji, categoryLabel, isLive, isPulseAdmin, manageablePulseWhere, type PulseStatus } from "@/lib/pulse";
+import { canEditPulse, canWritePulse, categoryLabel, isLive, isPulseAdmin, manageablePulseWhere, type PulseStatus } from "@/lib/pulse";
 import { isPulseContributor } from "@/lib/pulse-server";
 import { PulseStatusBadge } from "@/lib/pulse-ui";
 import { fmtDate } from "@/lib/tasks";
@@ -77,7 +77,7 @@ export default async function ManagePulse({ searchParams }: { searchParams: Reco
                     <tr key={r.id}>
                       <td className="primary">
                         {editable ? <Link className="row-link" href={`/pulse/${r.id}`}>{r.title}</Link> : r.title}
-                        <span className="sub-line muted">{categoryEmoji(r.category)} {categoryLabel(r.category)}{r.sourceKey ? " · suggested from a project" : ""}</span>
+                        <span className="sub-line muted">{categoryLabel(r.category)}{r.sourceKey ? " · suggested from a project" : ""}</span>
                       </td>
                       <td data-label="Status">
                         <PulseStatusBadge status={r.status} live={isLive(r, now)} />

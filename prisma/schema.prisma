@@ -39,6 +39,11 @@ model User {
   /// Date the person joined the company (date only, midnight UTC). Optional.
   joinedOn          DateTime?
   status            UserStatus             @default(ACTIVE)
+  /// Set when an administrator offboards the person (permanent exit). Cleared on reactivation. Plain columns, no relation: the actor is also in the audit log.
+  offboardedAt      DateTime?
+  offboardReason    String?
+  offboardNote      String?
+  offboardedById    String?
   systemRole        SystemRole             @default(MEMBER)
   createdAt         DateTime               @default(now())
   updatedAt         DateTime               @updatedAt
@@ -1499,6 +1504,30 @@ model QuotationEvent {
   actor       User      @relation("QuotationActor", fields: [actorId], references: [id])
 
   @@index([quotationId, createdAt])
+}
+
+/// An internal application listed on the Applications page for every signed-in person. A plain link: EAKOS is not a single-sign-on provider.
+/// Administrator manages the list (add, edit, delete). `nameKey` is the lower-cased name, so two entries cannot share a name.
+model AppLink {
+  id          String   @id @default(cuid())
+  name        String
+  nameKey     String   @unique
+  url         String
+  description String?
+  category    String
+  createdById String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([category, name])
+}
+
+/// Small key/value settings an administrator edits in the app. Today: "status_page_url" (the Uptime Kuma status page shown on /status).
+model AppSetting {
+  key         String   @id
+  value       String
+  updatedById String?
+  updatedAt   DateTime @updatedAt
 }
 
 /// V2 Phase 4.3: the single company-wide template for printed invoices and quotations. One row, id "default"; a missing row means the built-in defaults.

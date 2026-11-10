@@ -1,20 +1,16 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { findSecret, isTechHead, isTechMember } from "./assets";
+import { findSecret } from "./assets";
 
 /**
  * Uptime Kuma monitoring (V2 Phase 5, slice 1). Pure: parsing, authentication check, state decisions, uptime figures.
  *
  * Uptime Kuma stays the monitoring engine. It calls our webhook when a monitor changes state; EAKOS keeps the latest state,
- * the history it was told, and the incident. UNCONFIRMED by stakeholders:
- *  - Read: any member of Technology. Link a monitor to an asset / project / department, set the severity and switch automatic
- *    incidents on or off: the Technology head. Everyone else, including the Administrator role, sees nothing (RULES 2.3, 2.7).
+ * the history it was told, and the incident. The Monitoring pages were REMOVED (people watch the Uptime Kuma status page on /status
+ * and work outages on /incidents); only the webhook that opens incidents automatically remains. UNCONFIRMED by stakeholders:
  *  - A DOWN event opens one incident (never two for the same monitor); a recovery event adds a note to it but does NOT close it:
  *    a person verifies and resolves (PHASES 5.3 "closed after verification").
  *  - Uptime figures are computed here from the state changes we received. They are not Uptime Kuma's own numbers.
  */
-
-export const canViewMonitoring = isTechMember;
-export const canManageMonitoring = isTechHead;
 
 export const MAX_BODY_BYTES = 16 * 1024;
 export const MAX_MESSAGE = 500;

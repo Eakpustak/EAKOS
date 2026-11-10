@@ -1,30 +1,41 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Bell, BellOff, Save } from "lucide-react";
+import { Bell, BellOff, Save, UserMinus, UserCheck } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
-import { Avatar, DepartmentTags, PageHeader } from "@/lib/ui";
-import { updateMemberships, updateProfile } from "../actions";
+import { Alert, Avatar, DepartmentTags, Field, PageHeader } from "@/lib/ui";
+import { offboardPerson, reactivatePerson, updateMemberships, updateProfile } from "../actions";
+import { OFFBOARD_REASONS, OFFBOARD_REASON_LABEL, describeWork, needsTakeover, offboardReasonLabel, totalWork } from "@/lib/offboarding";
+import { loadOpenWork } from "@/lib/offboarding-server";
+import { fmtDateTime } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
 export default async function ManagePerson({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const [person, departments] = await Promise.all([
     db.user.findUnique({
       where: { id: params.id },
       select: {
-        id: true, displayName: true, email: true, designation: true, joinedOn: true, status: true, systemRole: true, emailNotifications: true,
+        id: true, displayName: true, email: true, designation: true, joinedOn: true, status: true, systemRole: true, emailNotifications: true, offboardedAt: true, offboardReason: true, offboardNote: true,
         memberships: { select: { departmentId: true, type: true, isPrimary: true, department: { select: { name: true } } } },
       },
     }),
     db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }),
   ]);
   if (!person) notFound();
+  const active = person.status === "ACTIVE";
+  const isSelf = person.id === admin.id;
+  // Only for someone who can still be offboarded: what open work they hold, and who could take it over.
+  const canOffboard = active && !isSelf;
+  const work = canOffboard ? await loadOpenWork(person.id) : null;
+  const colleagues = canOffboard
+    ? await db.user.findMany({ where: { status: "ACTIVE", id: { not: person.id } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, memberships: { select: { department: { select: { name: true } } } } } })
+    : [];
 
   return (
     <Shell>
@@ -65,6 +76,48 @@ export default async function ManagePerson({ params, searchParams }: { params: {
             </form>
           </div>
         </section>
+        {active && !isSelf && work && (
+          <section className="card" aria-labelledby="off-h">
+            <div className="card-head"><h2 id="off-h">Offboard: remove all access</h2></div>
+            <div className="card-body">
+              <Alert kind="info">Use this when {person.displayName} resigns, is fired or their contract ends. They are signed out at once, their password is erased, their departments and any head or administrator role are removed, and emails to them stop. Everything they created stays; nothing is deleted. This cannot be undone from here (you can reactivate them later, with a new password).</Alert>
+              <p style={{ margin: "1rem 0 0" }}>
+                <b>Open work they hold:</b> {totalWork(work) === 0 ? "none." : `${describeWork(work)}.`}
+              </p>
+              <form action={offboardPerson} className="action-block" style={{ marginTop: "1rem" }}>
+                <input type="hidden" name="id" value={person.id} />
+                <div className="form-grid">
+                  <Field id="reason" label="Why are they leaving?" required>
+                    <select id="reason" name="reason" required defaultValue=""><option value="" disabled>Choose…</option>{OFFBOARD_REASONS.map((r) => <option key={r} value={r}>{OFFBOARD_REASON_LABEL[r]}</option>)}</select>
+                  </Field>
+                  <Field id="takeoverId" label={needsTakeover(work) ? "Who takes over their work?" : "Who takes over their work? (optional)"} required={needsTakeover(work)} hint="Tasks, leads, projects, checklist items and handovers move to this person. Incidents, service requests and asset ownership become unassigned.">
+                    <select id="takeoverId" name="takeoverId" required={needsTakeover(work)} defaultValue=""><option value="">{needsTakeover(work) ? "Choose…" : "Nobody"}</option>{colleagues.map((c) => <option key={c.id} value={c.id}>{c.displayName}{c.memberships.length ? ` (${c.memberships.map((m) => m.department.name).join(", ")})` : ""}</option>)}</select>
+                  </Field>
+                  <div className="full"><Field id="note" label="Note (optional, kept in their record)"><textarea id="note" name="note" rows={2} maxLength={500} /></Field></div>
+                  <div className="full"><Field id="confirmEmail" label={`Type ${person.email} to confirm`} required><input id="confirmEmail" name="confirmEmail" type="email" required autoComplete="off" placeholder={person.email} /></Field></div>
+                </div>
+                <div className="btn-row"><SubmitButton className="danger" pendingLabel="Removing access…"><UserMinus className="ic" aria-hidden="true" />Offboard and remove all access</SubmitButton></div>
+              </form>
+            </div>
+          </section>
+        )}
+        {!active && (
+          <section className="card" aria-labelledby="re-h">
+            <div className="card-head"><h2 id="re-h">Access removed</h2></div>
+            <div className="card-body">
+              <p style={{ marginTop: 0 }}>
+                {person.offboardedAt
+                  ? <>Offboarded on {fmtDateTime(person.offboardedAt)} ({offboardReasonLabel(person.offboardReason)}).{person.offboardNote ? ` Note: “${person.offboardNote}”` : ""}</>
+                  : "This account is deactivated."} They cannot sign in or open anything.
+              </p>
+              <form action={reactivatePerson} className="action-block">
+                <input type="hidden" name="id" value={person.id} />
+                <Field id="re-password" label="New temporary password" required hint="At least 10 characters. They must replace it when they sign in. Add their departments afterwards."><input id="re-password" name="password" type="password" required minLength={10} autoComplete="new-password" /></Field>
+                <div className="btn-row"><SubmitButton className="quiet" pendingLabel="Reactivating…"><UserCheck className="ic" aria-hidden="true" />Reactivate this person</SubmitButton></div>
+              </form>
+            </div>
+          </section>
+        )}
         </div>
 
         <aside className="stack" aria-label="Person summary">

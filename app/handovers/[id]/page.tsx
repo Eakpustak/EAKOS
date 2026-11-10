@@ -26,6 +26,7 @@ const EVENT_TEXT: Record<string, string> = {
   completed: "marked the handover complete",
   cancelled: "cancelled the handover",
   project_created: "started the delivery project",
+  receiver_changed: "changed the receiver",
 };
 
 export default async function HandoverDetail({
