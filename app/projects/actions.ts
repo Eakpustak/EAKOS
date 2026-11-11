@@ -287,7 +287,7 @@ async function writeBlocker(formData: FormData, action: "set" | "clear") {
   const id = String(formData.get("projectId") ?? "");
   const path = `/projects/${id}`;
   const { user, project } = await loadManageable(id);
-  let result: "done" | "none" = "done";
+  let result = "done" as "done" | "none"; // assigned inside the transaction callback; the cast stops TypeScript narrowing it to "done"
   try {
     await db.$transaction(async (tx) => {
       const events = await tx.projectEvent.findMany({
