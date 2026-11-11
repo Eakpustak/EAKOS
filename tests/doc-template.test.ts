@@ -133,7 +133,8 @@ test("all three numbering sites use the template inside the transaction", () => 
 });
 
 test("new quotations are pre-filled with the default terms without overriding what was typed; nav item is for managers only", () => {
-  assert.ok(read("app/quotations/new/page.tsx").includes('v={{ terms: tpl.quoteTerms ?? "", ...searchParams }}'));
+  // Template terms come first and ...searchParams last, so text typed before an error is never overwritten (V3 may add a deal's client preselect between them).
+  assert.match(read("app/quotations/new/page.tsx"), /v=\{\{ terms: tpl\.quoteTerms \?\? "",.*\.\.\.searchParams \}\}/);
   assert.match(read("lib/shell.tsx"), /can\(user, "finance.records.manage"\) && <NavItem key="doc-templates" href="\/document-templates"/);
 });
 

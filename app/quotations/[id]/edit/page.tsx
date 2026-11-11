@@ -8,6 +8,7 @@ import { PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { bpsToPercent, milliToQty, minorToInput } from "@/lib/sales-invoices";
 import { addDaysISO, canEditQuotation } from "@/lib/quotations";
+import { canEditDealQuotation } from "@/lib/deal-links";
 import { QuoteFields } from "@/lib/quotation-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { saveQuotation } from "../../actions";
@@ -16,8 +17,8 @@ export const dynamic = "force-dynamic";
 
 export default async function EditQuotation({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
-  const q = await db.quotation.findUnique({ where: { id: params.id }, include: { lines: { orderBy: { position: "asc" } } } });
-  if (!q || !canEditQuotation(user, q)) redirect(q ? `/quotations/${q.id}` : "/quotations");
+  const q = await db.quotation.findUnique({ where: { id: params.id }, include: { lines: { orderBy: { position: "asc" } }, lead: { select: { ownerId: true, createdById: true, stage: true } } } });
+  if (!q || !(canEditQuotation(user, q) || canEditDealQuotation(user, q, q.lead))) redirect(q ? `/quotations/${q.id}` : "/");
   // The client currently on the draft stays selectable even if it was deactivated since.
   const clients = await db.client.findMany({ where: { OR: [{ status: "ACTIVE" }, { id: q.clientId }] }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });
   const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -30,7 +31,7 @@ export default async function EditQuotation({ params, searchParams }: { params: 
   const v = searchParams.error ? searchParams : stored;
   return (
     <Shell>
-      <PageHeader title={`Edit ${q.number}`} crumbs={[{ label: "Sales quotations", href: "/quotations" }, { label: q.number, href: `/quotations/${q.id}` }, { label: "Edit" }]} description="Only a draft can be edited." />
+      <PageHeader title={`Edit ${q.number}`} crumbs={[{ label: q.number, href: `/quotations/${q.id}` }, { label: "Edit" }]} description="Only a draft can be edited." />
       <Flash error={searchParams.error} />
       <form action={saveQuotation} className="panel">
         <input type="hidden" name="quotationId" value={q.id} />

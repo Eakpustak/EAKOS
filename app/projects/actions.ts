@@ -13,6 +13,9 @@ import {
 } from "@/lib/projects";
 import { canAssignInto } from "@/lib/assignment";
 import { suggestForProject } from "@/lib/pulse-server";
+import { decideProjectCompletion, financeInvoiceNotice } from "@/lib/workflow";
+import { applyEffects } from "@/lib/workflow-server";
+import { FINANCE_SLUG } from "@/lib/expenses";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -239,6 +242,28 @@ export async function changeProjectStatus(formData: FormData) {
       if (project.ownerId !== user.id) {
         await tx.notification.create({ data: { userId: project.ownerId, type: "project.status", title: "A project you own changed status", projectId: project.id } });
       }
+      // V3 slice 1.5: finishing a project that came from a deal completes the deal and tells Finance to invoice. Never blocks the project:
+      // a deal that is not in DELIVERY (paused, cancelled, already completed, or no deal) is left alone.
+      if (ok.completes && project.status !== "MAINTENANCE") {
+        const link = await tx.project.findUnique({ where: { id: project.id }, select: { handover: { select: { leadId: true } } } });
+        const leadId = link?.handover?.leadId ?? null;
+        const lead = leadId ? await tx.lead.findUnique({ where: { id: leadId }, select: { id: true, ownerId: true, createdById: true, stage: true, heldFromStage: true, organizationName: true } }) : null;
+        if (lead) {
+          const done = decideProjectCompletion(user, {
+            lead, actorName: user.displayName,
+            // The project was just completed above, so judge it as it was a moment ago (ACTIVE) and by the project action's own manage check.
+            project: { id: project.id, ownerId: project.ownerId, status: project.status, name: project.name, viewerManages: true },
+          });
+          if (done.kind === "complete") {
+            await applyEffects(tx, done.decision.effects, user.id, new Date());
+            const finance = await tx.departmentMembership.findMany({ where: { type: "HEAD", department: { slug: FINANCE_SLUG }, user: { status: "ACTIVE" }, userId: { not: user.id } }, select: { userId: true } });
+            // No link: Finance cannot open the lead or the project, so the title says what to do and for whom.
+            for (const f of new Set(finance.map((m) => m.userId))) {
+              await tx.notification.create({ data: { userId: f, type: "deal.delivered", title: financeInvoiceNotice(lead.organizationName) } });
+            }
+          }
+        }
+      }
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "project.status", resourceType: "project", resourceId: project.id, outcome: "success", metadata: { from: project.status, to: ok.to } } });
     });
   } catch (e) {
@@ -248,6 +273,7 @@ export async function changeProjectStatus(formData: FormData) {
   }
   revalidatePath(path);
   revalidatePath("/projects");
+  if (ok.completes) { revalidatePath("/pipeline"); revalidatePath("/leads"); }
   back(path, "ok", "Project status updated.");
 }
 

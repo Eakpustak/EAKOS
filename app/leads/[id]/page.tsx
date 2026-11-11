@@ -14,6 +14,8 @@ import {
   canAccessLead, canHandOverLead, canManageLead, isOpenStage, validEmail, validPhone,
 } from "@/lib/leads";
 import { HandoverStatusBadge } from "@/lib/handover-ui";
+import { canQuoteLead } from "@/lib/deal-links";
+import { quoteStatusLabel } from "@/lib/quotations";
 import { visibleHandoverWhere } from "@/lib/handovers";
 import { changeStage, createFollowUpTask, logInteraction, reassignLead, setFollowUp } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
@@ -41,6 +43,9 @@ export default async function LeadDetail({
   const open = isOpenStage(lead.stage);
   const nextStages = allowedNextStages(user, lead);
   const handable = canHandOverLead(user, lead);
+  // The deal's owner or the Sales head makes its quotation (V3 plan 4.2); Finance sends and converts it. The same check the form and the save use, so it is never a dead link.
+  const quotable = canQuoteLead(user, lead).ok;
+  const quotes = manage ? await db.quotation.findMany({ where: { leadId: lead.id }, orderBy: { createdAt: "desc" }, take: 20, select: { id: true, number: true, status: true } }) : [];
   const [salesPeople, tasks, handovers] = await Promise.all([
     manage && open
       ? db.user.findMany({
@@ -100,9 +105,28 @@ export default async function LeadDetail({
                 )}
                 <div><dt>Source</dt><dd>{lead.source}</dd></div>
                 {lead.lostReason && <div><dt>Reason lost</dt><dd>{lead.lostReason}</dd></div>}
+                {lead.closeReason && <div><dt>{lead.stage === "CANCELLED" ? "Reason cancelled" : "Reason on hold"}</dt><dd>{lead.closeReason}</dd></div>}
+                {lead.stage === "ON_HOLD" && lead.heldFromStage && <div><dt>Paused from</dt><dd>{STAGE_LABEL[lead.heldFromStage]}</dd></div>}
               </dl>
             </div>
           </section>
+
+          {(quotable || quotes.length > 0) && (
+            <section className="card" aria-labelledby="quote-h">
+              <div className="card-head"><h2 id="quote-h">Quotation</h2></div>
+              <div className="card-body">
+                {quotes.length > 0 && (
+                  <ul className="list" style={{ margin: "-.5rem -1rem .75rem" }}>
+                    {quotes.map((q) => (
+                      <li key={q.id}><div className="grow"><Link href={`/quotations/${q.id}`}>{q.number}</Link></div><span className="muted">{quoteStatusLabel(q.status)}</span></li>
+                    ))}
+                  </ul>
+                )}
+                {quotable && <p><Link className="btn" href={`/quotations/new?leadId=${lead.id}`}>Create quotation for this deal</Link></p>}
+                {quotable && <p className="muted">The client is taken from this deal. It is saved as a draft: the Finance head marks it sent. Nothing is sent to the customer.</p>}
+              </div>
+            </section>
+          )}
 
           {(handovers.length > 0 || handable) && (
             <section className="card" aria-labelledby="ho-h">
@@ -198,10 +222,10 @@ export default async function LeadDetail({
                   <input type="hidden" name="leadId" value={lead.id} />
                   <Field id="s-stage" label="New stage" required>
                     <select id="s-stage" name="stage" required defaultValue={nextStages[0]}>
-                      {nextStages.map((s) => <option key={s} value={s}>{lead.stage === "LOST" ? "Reopen as " : ""}{STAGE_LABEL[s]}</option>)}
+                      {nextStages.map((s) => <option key={s} value={s}>{lead.stage === "LOST" ? "Reopen as " : lead.stage === "ON_HOLD" && s === lead.heldFromStage ? "Resume as " : ""}{STAGE_LABEL[s]}</option>)}
                     </select>
                   </Field>
-                  <Field id="s-reason" label="Reason" hint="Required when marking a lead lost.">
+                  <Field id="s-reason" label="Reason" hint="Required when marking a lead lost or cancelled, or putting it on hold.">
                     <textarea id="s-reason" name="reason" rows={2} maxLength={MAX_REASON} />
                   </Field>
                   <SubmitButton  className="quiet">Change stage</SubmitButton>

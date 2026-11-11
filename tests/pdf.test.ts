@@ -210,7 +210,11 @@ for (const [name, file, action, table] of [
   test(`route (${name}): session first, then the finance read permission, and only then the record; denied and failed attempts are audited`, () => {
     const s = readFileSync(file, "utf8");
     const iUser = s.indexOf("await requireUser()"), iCan = s.indexOf('can(user, "finance.records.read")'), iRead = s.indexOf(`db.${table}.findUnique`);
-    assert.ok(iUser > 0 && iCan > iUser && iRead > iCan, "order: requireUser, can, findUnique");
+    if (name === "quotation") {
+      // The deal's owner may also read it, and that needs the quotation's deal, so the record is read first and the check follows before anything is rendered.
+      assert.ok(iUser > 0 && iRead > iUser && iCan > iRead && s.indexOf("canReadDealQuotation(user, x.lead)") > iRead, "order: requireUser, findUnique, can or deal owner");
+      assert.ok(s.indexOf("renderPdf(") > iCan, "nothing is rendered before the check");
+    } else assert.ok(iUser > 0 && iCan > iUser && iRead > iCan, "order: requireUser, can, findUnique");
     assert.ok(s.includes(`action: "${action}"`));
     for (const o of ['"denied"', '"success"', '"error"']) assert.ok(s.includes(o), o);
     assert.ok(s.includes("pdfNotFound()"), "a forbidden caller gets the same 404 as a missing record");
@@ -222,7 +226,7 @@ for (const [name, file, action, table] of [
 test("route (quotation): the route never touches internal notes; the client select is the narrow one", () => {
   const s = readFileSync("app/api/quotations/[id]/pdf/route.ts", "utf8");
   assert.ok(!/notes/.test(s));
-  assert.ok(/include: \{ client: \{ select: \{ name: true, email: true, address: true, taxId: true \}/.test(s));
+  assert.ok(/include: \{ lead: \{ select: \{ ownerId: true, createdById: true, stage: true \} \}, client: \{ select: \{ name: true, email: true, address: true, taxId: true \}/.test(s));
 });
 
 test("pages: both detail pages and both print pages link to the PDF route with a plain anchor", () => {

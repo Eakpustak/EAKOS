@@ -135,10 +135,14 @@ test("conversion keeps the amount: the invoice made from the stored lines has th
 
 test("source guards: every write goes through the manager check", () => {
   const src = readFileSync("app/quotations/actions.ts", "utf8");
-  for (const fn of ["saveQuotation", "actOnQuotation", "convertQuotation"]) {
+  for (const fn of ["actOnQuotation", "convertQuotation"]) {
     const body = src.slice(src.indexOf(`export async function ${fn}`));
     assert.ok(body.slice(0, 200).includes("await requireManager()"), `${fn} checks the manager first`);
   }
+  // Saving a draft is also open to the deal's owner: no deal, no write for them, and editing needs the loaded deal to allow it. Both refuse through deny().
+  const save = src.slice(src.indexOf("export async function saveQuotation"), src.indexOf("const v = validateQuotation"));
+  assert.ok(save.includes('can(user, "finance.records.manage")') && save.includes("!editing && !form.leadId") && save.includes("canEditDealQuotation(user, row, own)"), "saveQuotation checks Finance or the deal before anything else");
+  assert.equal((save.match(/return deny\(user\.id\)/g) ?? []).length, 2, "both refusals are audited and redirect");
   assert.equal((src.match(/export async function/g) ?? []).length, 3, "no unreviewed exported action");
 });
 test("source guards: writes are status-guarded and conversion is atomic and single-use", () => {
@@ -181,7 +185,9 @@ test("migration and schema agree on the tables, the unique invoice link and the 
   // every scalar column of the Quotation model exists in the migration, and the other way round
   const model = schema.slice(schema.indexOf("model Quotation {"), schema.indexOf("model QuotationLine {"));
   const cols = [...model.matchAll(/^\s{2}(\w+)\s+(String|Int|DateTime|QuotationStatus)\??\b/gm)].map((x) => x[1]);
-  const table = sql.slice(sql.indexOf('CREATE TABLE "Quotation" ('), sql.indexOf('CREATE UNIQUE INDEX "Quotation_number_key"'));
+  const table = sql.slice(sql.indexOf('CREATE TABLE "Quotation" ('), sql.indexOf('CREATE UNIQUE INDEX "Quotation_number_key"'))
+    // V3 slice 1.1 added Quotation.leadId in its own migration
+    + readFileSync("prisma/migrations/20261220000000_v3_deal_links/migration.sql", "utf8");
   for (const c of cols) assert.ok(table.includes(`"${c}"`), `column ${c} is in the migration`);
-  assert.equal(cols.length, 20, "Quotation has 20 scalar columns");
+  assert.equal(cols.length, 21, "Quotation has 21 scalar columns (20 from the quotations migration + leadId from V3)");
 });

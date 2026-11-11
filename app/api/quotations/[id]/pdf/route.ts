@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { loadLogoBytes, loadTemplate } from "@/lib/doc-template-store";
 import { displayQuoteStatus } from "@/lib/quotations";
+import { canReadDealQuotation } from "@/lib/deal-links";
 import { quotationPdf } from "@/lib/pdf-model";
 import { renderPdf } from "@/lib/pdf-document";
 import { pdfFailed, pdfHeaders, pdfNotFound } from "@/lib/pdf-response";
@@ -13,17 +14,17 @@ export const dynamic = "force-dynamic";
 const audit = (userId: string, id: string, outcome: string, metadata?: Record<string, number | boolean>) =>
   db.auditEvent.create({ data: { actorUserId: userId, action: "quotation.pdf", resourceType: "quotation", resourceId: id, outcome, ...(metadata ? { metadata } : {}) } });
 
-/** PDF download of a quotation. Same readers as the quotation page. What goes into the file is decided in lib/pdf-model.ts. */
+/** PDF download of a quotation. Same readers as the quotation page (Finance and Operations heads, or the owner of the deal it was made for). What goes into the file is decided in lib/pdf-model.ts. */
 export async function GET(_req: Request, { params }: { params: { id: string } }) {
   const user = await requireUser();
-  if (!can(user, "finance.records.read")) {
+  const x = await db.quotation.findUnique({
+    where: { id: params.id },
+    include: { lead: { select: { ownerId: true, createdById: true, stage: true } }, client: { select: { name: true, email: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
+  });
+  if (!can(user, "finance.records.read") && !(x && canReadDealQuotation(user, x.lead))) {
     await audit(user.id, params.id, "denied");
     return pdfNotFound();
   }
-  const x = await db.quotation.findUnique({
-    where: { id: params.id },
-    include: { client: { select: { name: true, email: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
-  });
   if (!x) return pdfNotFound();
   try {
     const shown = displayQuoteStatus(x.status, x.validUntil.toISOString().slice(0, 10), todayStr());

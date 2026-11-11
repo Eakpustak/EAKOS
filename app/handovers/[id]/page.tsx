@@ -19,6 +19,7 @@ export const dynamic = "force-dynamic";
 
 const EVENT_TEXT: Record<string, string> = {
   created: "sent the handover",
+  deal_review: "flagged this handover for review because its deal changed",
   accepted: "accepted the handover and took ownership",
   clarification_requested: "asked for clarification",
   clarification_answered: "answered the clarification request",
@@ -68,6 +69,14 @@ export default async function HandoverDetail({
   const canStartProject = canCreateFromHandover(user, h, !!h.project).ok;
   const projectVisible = !!h.project && canAccessProject(user, h.project);
   const taskVisible = !!h.linkedTask && canAccessTask(user, h.linkedTask);
+  // Accepting a handover that came from a lead starts the delivery project too; the receiver may name another owner from their department.
+  const startsDelivery = actions.includes("accept") && !!h.leadId && !h.project;
+  const deptMembers = startsDelivery
+    ? await db.user.findMany({
+        where: { status: "ACTIVE", memberships: { some: { departmentId: h.toDepartmentId } } },
+        orderBy: { displayName: "asc" }, select: { id: true, displayName: true }, take: 200,
+      })
+    : [];
 
   return (
     <Shell>
@@ -140,7 +149,17 @@ export default async function HandoverDetail({
                     <input type="hidden" name="action" value="accept" />
                     <h3>Accept</h3>
                     <p className="muted">You become the accountable owner of this work.</p>
-                    <SubmitButton >Accept handover</SubmitButton>
+                    {startsDelivery && (
+                      <>
+                        <p className="muted">Accepting also starts the delivery project and moves the deal to Delivery.</p>
+                        <Field id="proj-owner" label="Project owner" hint="You by default. Pick someone else from your department if they will run delivery.">
+                          <select id="proj-owner" name="projectOwnerId" defaultValue={h.receiverId}>
+                            {deptMembers.map((m) => <option key={m.id} value={m.id}>{m.displayName}{m.id === h.receiverId ? " (you)" : ""}</option>)}
+                          </select>
+                        </Field>
+                      </>
+                    )}
+                    <SubmitButton>{startsDelivery ? "Accept and start project" : "Accept handover"}</SubmitButton>
                   </form>
                 )}
                 {actions.includes("request_clarification") && (

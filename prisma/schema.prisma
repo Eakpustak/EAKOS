@@ -418,13 +418,18 @@ model ContentVersion {
   @@unique([contentId, version])
 }
 
+/// Pipeline order. DELIVERY and COMPLETED are set by the system only (handover accepted, project completed).
 enum LeadStage {
   NEW
   CONTACTED
   QUALIFIED
   PROPOSAL
+  ON_HOLD
   WON
+  DELIVERY
+  COMPLETED
   LOST
+  CANCELLED
 }
 
 enum InteractionType {
@@ -451,9 +456,16 @@ model Lead {
   stage            LeadStage         @default(NEW)
   ownerId          String
   createdById      String
+  /// V3: the customer record this deal belongs to. Set once, when the first quotation is made (or by hand). Nullable so V2 leads keep working.
+  clientId         String?
   /// Date-only (midnight UTC), like task due dates.
   nextFollowUpAt   DateTime?
   lostReason       String?
+  /// V3: why the deal is ON_HOLD or CANCELLED (required by a CHECK). LOST keeps using lostReason.
+  closeReason      String?
+  /// V3: the stage an ON_HOLD deal paused from, and the one it returns to. NULL for every other stage (CHECK).
+  heldFromStage    LeadStage?
+  /// Set while the deal is won (WON, DELIVERY, COMPLETED), LOST or CANCELLED. Kept while ON_HOLD (CHECK in the migration).
   closedAt         DateTime?
   clientToken      String?           @unique
   lastActivityAt   DateTime          @default(now())
@@ -461,11 +473,15 @@ model Lead {
   updatedAt        DateTime          @updatedAt
   owner            User              @relation("LeadOwner", fields: [ownerId], references: [id])
   createdBy        User              @relation("LeadCreator", fields: [createdById], references: [id])
+  client           Client?           @relation(fields: [clientId], references: [id], onDelete: SetNull)
   interactions     LeadInteraction[]
   tasks            Task[]
   handovers        Handover[]
+  quotations       Quotation[]
+  invoices         SalesInvoice[]
   notifications    Notification[]
 
+  @@index([clientId])
   @@index([ownerId, stage])
   @@index([stage, nextFollowUpAt])
   @@index([createdById])
@@ -527,6 +543,7 @@ model Project {
   notifications Notification[]
   events        ProjectEvent[]
   pulseUpdates  PulseUpdate[]
+  invoices      SalesInvoice[]
 
   @@index([departmentId, status])
   @@index([ownerId, status])
@@ -1365,6 +1382,7 @@ model Client {
   createdBy   User         @relation("ClientCreator", fields: [createdById], references: [id])
   invoices    SalesInvoice[]
   quotations  Quotation[]
+  leads       Lead[]
   pulseUpdates PulseUpdate[]
 }
 
@@ -1387,17 +1405,24 @@ model SalesInvoice {
   createdById   String
   clientToken   String?            @unique
   quotationId   String?            @unique
+  /// V3: the deal and the delivery project this invoice belongs to. Both nullable; V2 invoices stay unlinked.
+  leadId        String?
+  projectId     String?
   sentAt        DateTime?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   client        Client             @relation(fields: [clientId], references: [id])
   createdBy     User               @relation("SalesInvoiceCreator", fields: [createdById], references: [id])
   quotation     Quotation?         @relation("QuotationInvoice", fields: [quotationId], references: [id])
+  lead          Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  project       Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
   lines         SalesInvoiceLine[]
   events        SalesInvoiceEvent[]
 
   @@index([status, dueDate])
   @@index([clientId])
+  @@index([leadId])
+  @@index([projectId])
 }
 
 model SalesInvoiceLine {
@@ -1464,18 +1489,22 @@ model Quotation {
   notes         String?
   createdById   String
   clientToken   String?         @unique
+  /// V3: the deal this quotation was made for. Nullable; V2 quotations stay unlinked.
+  leadId        String?
   sentAt        DateTime?
   decidedAt     DateTime?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
   client        Client          @relation(fields: [clientId], references: [id])
   createdBy     User            @relation("QuotationCreator", fields: [createdById], references: [id])
+  lead          Lead?           @relation(fields: [leadId], references: [id], onDelete: SetNull)
   lines         QuotationLine[]
   events        QuotationEvent[]
   invoice       SalesInvoice?   @relation("QuotationInvoice")
 
   @@index([status, validUntil])
   @@index([clientId])
+  @@index([leadId])
 }
 
 model QuotationLine {

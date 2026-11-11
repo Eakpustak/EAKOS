@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { phoneDigits } from "@/lib/lead-search";
 import { parseDueDate, todayStr } from "@/lib/tasks";
+import { applyEffects, loadDealWork } from "@/lib/workflow-server";
+import { decideTransition, transitionBetween, type DealContext } from "@/lib/workflow";
 import { LEAD_SOURCES, MANUAL_INTERACTIONS, MAX_SUMMARY, SALES_SLUG, canAccessLead, canManageLead, decideStage, isOpenStage, isSource, stageLabel, validEmail, validOccurredAt, validPhone } from "@/lib/leads";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -166,36 +168,25 @@ export async function changeStage(formData: FormData) {
   const id = String(formData.get("leadId") ?? "");
   const path = `/leads/${id}`;
   const { user, lead } = await loadManageable(id);
-  const dec = decideStage(user, lead, String(formData.get("stage") ?? ""), String(formData.get("reason") ?? ""));
-  if (!dec.ok) {
-    if (dec.code === "ALREADY_DONE") back(path, "ok", dec.message);
-    back(path, "error", dec.message);
+  const to = String(formData.get("stage") ?? "");
+  const reason = String(formData.get("reason") ?? "");
+  // V3 slice 1.3: the stage rules live in lib/workflow.ts. This action only loads, asks, and writes what it is told to write.
+  const first = decideStage(user, lead, to, reason);
+  if (!first.ok) {
+    if (first.code === "ALREADY_DONE") back(path, "ok", first.message);
+    back(path, "error", first.message);
   }
-  const ok = dec as Extract<typeof dec, { ok: true }>;
-  const now = new Date();
+  let result: Extract<ReturnType<typeof decideTransition>, { ok: true }>;
   try {
-    await db.$transaction(async (tx) => {
-      const res = await tx.lead.updateMany({
-        where: { id: lead.id, stage: lead.stage },
-        data: {
-          stage: ok.to, lastActivityAt: now,
-          closedAt: ok.closes ? now : null,
-          lostReason: ok.to === "LOST" ? ok.reason : null,
-          // A closed lead has nothing left to follow up.
-          ...(ok.closes ? { nextFollowUpAt: null } : {}),
-        },
-      });
-      if (res.count !== 1) throw new Error("STALE");
-      await tx.leadInteraction.create({
-        data: {
-          leadId: lead.id, actorId: user.id, type: "STAGE",
-          summary: `${stageLabel(lead.stage)} → ${stageLabel(ok.to)}${ok.reason ? `: ${ok.reason}` : ""}`,
-        },
-      });
-      if (lead.ownerId !== user.id) {
-        await tx.notification.create({ data: { userId: lead.ownerId, type: "lead.stage", title: "A lead you own changed stage", leadId: lead.id } });
-      }
-      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "lead.stage", resourceType: "lead", resourceId: lead.id, outcome: "success", metadata: { from: lead.stage, to: ok.to } } });
+    result = await db.$transaction(async (tx) => {
+      // Read the deal's open handover and project inside the transaction so a pause or cancel flags exactly what is open when it commits.
+      const work = await loadDealWork(tx, lead.id);
+      const c: DealContext = { lead: { id: lead.id, ownerId: lead.ownerId, createdById: lead.createdById, stage: lead.stage, heldFromStage: lead.heldFromStage }, reason, actorName: user.displayName, ...work };
+      const t = transitionBetween(c, to);
+      const dec = t ? decideTransition(t.id, user, c) : null;
+      if (!dec || !dec.ok) throw new Error("STALE");
+      await applyEffects(tx, dec.effects, user.id);
+      return dec;
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This lead changed since you opened it. Review it and try again.");
@@ -204,7 +195,8 @@ export async function changeStage(formData: FormData) {
   }
   revalidatePath(path);
   revalidatePath("/leads");
-  back(path, "ok", `Moved to ${stageLabel(ok.to).toLowerCase()}.`);
+  const flagged = result!.effects.reviewFlags.note ? " The open delivery work was flagged for review." : "";
+  back(path, "ok", `Moved to ${stageLabel(result!.to).toLowerCase()}.${flagged}`);
 }
 
 // ---- follow-up date ----------------------------------------------------------------------------

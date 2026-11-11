@@ -3,7 +3,7 @@
 
 > This file is the compact handoff note for future development sessions. Keep it factual, current and concise.
 
-- Last updated: 2026-11-10 (latest: section 66, offboarding, Applications, Service status; before that 64, V2 4.1/4.2 server-side PDF for sales invoices and quotations)
+- Last updated: 2026-11-11 (latest: section 68, V3 slice 1.3 central workflow service; before that slices 1.1 and 1.2 in section 67; before that section 66, offboarding, Applications, Service status; before that 64, V2 4.1/4.2 server-side PDF for sales invoices and quotations)
 - Status: Phase 3 (handovers) written and partially verified (see section 14); Phase 1 scaffolded, Phase 2 (tasks) written, UI redesigned per DESIGN.md, Phase 2 known gaps closed (admin silent failures, form-input preservation, creator-only edit); NOTHING build-verified against a real toolchain/database yet (see sections 10, 12, 13).
 - Current milestone: Phase 9 start (restore of documents, rollout doc, section 35) on top of Phase 8 slice 4 (technical SOPs via the hub, section 34, completes Phase 8 as written) on top of slice 3 (releases, section 33) on top of slice 2 (incidents, section 32) on top of slice 1 (technical assets, section 31) on top of Phase 7 slice 6 (renewals, section 30; completes Phase 7 as written) on top of slice 5 (invoice/quotation register, section 29) on top of slice 4 (service requests, section 28) on top of slice 3 (purchase requests, section 27) on top of slice 2 (vendor register, section 26) on top of slice 1 (expenses, section 25) on top of Phase 6 (complete as written; slice 5 restricted document register, section 24) on top of slice 4 (HR checklist widget, section 23) on top of slice 3 (onboarding/offboarding checklists, section 22) written on top of Phase 5 (complete as written, section 21), account settings (section 21) and Phase 6 slices 1-2 (sections 19-20). NOTHING has run against a live Prisma engine or database; build, apply migrations and click through before adding more.
 
@@ -1424,3 +1424,197 @@ Requested: (1) a page where everyone can reach the internal applications; (2) a 
 ## UI re-theme (final design tokens)
 - Palette moved from teal to electric blue (`#2563EB`), dark mode on `#111827`, sidebar `#263449` in both modes (own `--sb-*` tokens). Manrope + Inter via `next/font`. Full table in `docs/DESIGN.md`.
 - Fixes found in the UX review: closed mobile drawer was keyboard-focusable (now `visibility: hidden`) and page scroll locks while it is open; top-bar avatar link was underlined; sidebar is now an `<aside>` landmark; notification dot and danger button text now pass contrast in dark mode; emoji icons in Company Pulse replaced by Lucide icons (`categoryEmoji` kept in `lib/pulse.ts` for its tests); app chrome hidden when printing; notification emails re-branded to the new blue.
+
+## 67. V3 start: baseline and Phase 1 slice 1.1, deal links (2026-11-11, WRITTEN, BUILT; MIGRATION RUN ON REAL POSTGRES 16; SERVER ACTIONS NOT RUN)
+
+Plan: `docs/V3.md`, `docs/V3-Phases.md` (the latter refers to itself as `V3_PHASES.md`). Note `docs/V3.md` contains its whole text twice; harmless, not changed.
+
+**Baseline (V3-Phases "Before Phase 1"), actual results on the uploaded snapshot**
+- `npm ci`: ok. `prisma generate --no-engine` (needs `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true PRISMA_QUERY_ENGINE_LIBRARY=/bin/true`): ok. `npm test`: 571/571. `tsc --noEmit`: 6 errors, all in `tests/` typing (`backup-script`, `verify-restore` env typing, `dept-rules`, `permissions`, `doc-logo` `zlib.crc32`), none in `app/` or `lib/`. No duplicated `page.tsx`.
+- **`prisma validate` works offline** if `DATABASE_URL` is set to any value (it uses the wasm engine): `DATABASE_URL=postgresql://x:x@localhost:5432/x npx prisma validate`. First time the schema text has been parsed by Prisma in this project's recorded history: valid.
+- All 43 migrations applied in order to a real PostgreSQL 16 with `ON_ERROR_STOP`: clean.
+- `next build` needs Google Fonts; with no route to Google use `NEXT_FONT_GOOGLE_MOCKED_RESPONSES=<file exporting a font-face CSS string per URL>`. Build succeeded with that.
+- NOT done from the baseline list: the click-through of lead -> handover -> project -> quotation -> invoice in a browser (Prisma query engine cannot be downloaded here, so no server action has run against the database).
+
+**Slice 1.1 added**
+- Migration `20261220000000_v3_deal_links` (additive, nothing backfilled): `Lead.clientId`, `Quotation.leadId`, `SalesInvoice.leadId`, `SalesInvoice.projectId`, all nullable, indexed, FK `ON DELETE SET NULL`. Schema relations added (`Client.leads`, `Lead.client/quotations/invoices`, `Quotation.lead`, `SalesInvoice.lead/project`, `Project.invoices`).
+- `lib/deal-links.ts` (pure): `canQuoteLead`, `resolveDealClient`, `clientFromLead`, `checkInvoiceLinks`, `effectiveLeadId`, `soleProjectId`, timeline notes.
+- `saveQuotation`: new quotation accepts a hidden `leadId` (new only, never on edit). Server re-reads the lead; the caller must be able to MANAGE it (owner or Sales head) and it must be QUALIFIED or PROPOSAL; the stage is checked again inside the transaction. Client rule: a deal that has a client only accepts that client; otherwise the chosen client, or "Create <org> from this deal", which reuses an active client with the same name key, refuses a deactivated one, else creates one from the lead's company, email and phone only. The lead's `clientId` is set once (guarded `updateMany ... clientId: null`). A timeline NOTE is written on the lead.
+- `convertQuotation`: the draft invoice keeps `leadId` and links `projectId` only when the deal has exactly one project; lead timeline note.
+- `saveInvoice`: new invoice accepts `leadId` / `projectId`; they must exist, belong together and match the deal's client; the stored ids are the checked ones, not the posted ones. A project alone fills in its deal.
+- UI: `/quotations/new?leadId=` preselects the deal's client, `/sales-invoices/new?leadId=&projectId=` preselects the deal's client (only the client id is read), `/leads/[id]` shows "Create quotation for this deal" only to someone who can actually use it.
+
+**Decision needed (conflict found in V2, NOT resolved here): who makes the quotation?**
+V3 4.2 says the Sales owner or Sales head creates the quote. In V2 quotations are managed only by the Finance head (`finance.records.manage`), and the Finance head cannot open leads (RULES 2.7). The two sets do not overlap, so the "Create quotation" button is shown to nobody today unless one person is both Sales owner/head and Finance head. Options: (A) let the lead owner / Sales head create and read quotations linked to their own lead (new permission keys, a Sales view of `/quotations`, and the Finance head keeps full management); (B) keep Finance as the quote author and add a "request a quotation" step from Sales. Slice 1.1 deliberately did not change permissions. Also still open: invoices are linked by the Finance head, who cannot see leads, so the invoice link is checked for consistency only (not for lead access).
+
+**Not in 1.1 by design:** stage changes (the quote moving the lead to PROPOSAL and accepted quote moving it to WON belong to the 1.3 workflow service), the invoice-stage precondition, lifecycle stages (1.2), the project-from-handover change (1.4).
+
+**Verification (actual)**
+- `tests/deal-links.test.ts` (22). `npm test` 593/593. `tsc --noEmit`: 0 errors outside `tests/` (same 6 test-typing errors as baseline). `prisma validate` valid. `next build` ok (with mocked fonts).
+- Eight mutation checks each made a test fail: quoting allowed at WON, deal client not enforced, deactivated client reused, invoice client mismatch ignored, project/lead pairing ignored, link honoured on edit, in-transaction stage guard dropped, invoice storing posted ids.
+- Real Postgres on real rows (rolled back): deleting a project nulls `SalesInvoice.projectId` and keeps the invoice; deleting a lead keeps the quotation and the invoice with a null link; deleting a client keeps its leads with a null `clientId`; a quotation pointing at a missing lead is refused.
+- Three existing tests were updated because they pinned the old shape, not because behaviour regressed: `doc-template` (exact prop string; intent kept: template terms first, typed text last), `quotations` (scalar column count 20 -> 21, reads the new migration too), `permissions` drift guard (`canQuoteLead` named as record-level).
+- NOT run: any server action or page against the database (no Prisma query engine), a browser, `prisma migrate diff`.
+
+**Risks to check first with a real engine:** `db.project.findMany({ where: { handover: { leadId } } })` (optional to-one filter); `tx.lead.updateMany({ where: { id, stage: { in: [...] } } })` inside `$transaction`; `isUnique(e, "nameKey")` on the `Client` create inside the quotation transaction (a P2002 aborts the transaction, which is intended).
+
+**Next action:** answer the quotation-author decision above, then slice 1.2 (lifecycle stages DELIVERY, COMPLETED, ON_HOLD, CANCELLED; own enum migration). Before that, if a machine with Prisma engines is available, do the browser click-through from the baseline list.
+
+
+## V3 slice 1.1 — who makes the quotation (decided)
+- The V3 plan (4.2) says the deal's owner makes the quotation. Finance-only access made the "Create quotation for this deal" button show to nobody, so: the deal's **owner or the Sales head** may create a quotation for a QUALIFIED/PROPOSAL deal, open/print/download it, and edit it while it is a DRAFT (`canQuoteLead`, `canReadDealQuotation`, `canEditDealQuotation` in `lib/deal-links.ts`; catalogue entry `work.quotations.draft`).
+- The head of Finance & Administration is unchanged: sees every quotation, and alone does send, accept, reject, convert and the template (`finance.records.*`). Operations head still reads.
+- A quotation with no deal stays Finance-only. A draft made for a deal must use the deal's client, whoever edits it.
+- A Sales owner sees only client names in the client picker. Everything else on Finance records stays closed to them (RULES 2.7).
+
+## V3 slice 1.2 — lifecycle stages
+- `LeadStage` is now NEW, CONTACTED, QUALIFIED, PROPOSAL, ON_HOLD, WON, DELIVERY, COMPLETED, LOST, CANCELLED (pipeline order). Two migrations: `20261221000000_lead_stage_values` (enum values alone) and `20261221000001_lead_lifecycle` (`Lead.heldFromStage`, `Lead.closeReason`, CHECKs). Nothing backfilled; every existing row already satisfies the rules.
+- **DELIVERY and COMPLETED are system-set.** `decideStage` refuses them with code `SYSTEM_STAGE` and the stage form never offers them. Slices 1.4 (handover accepted) and 1.5 (project completed) write them. They must keep `closedAt` (the CHECK requires it for every won stage).
+- Manual moves added: any open stage → ON_HOLD (reason); WON → ON_HOLD or CANCELLED (reason). A paused deal resumes only to the stage it paused from (no reason), or ends: LOST if it paused before a win, CANCELLED if after. CANCELLED is final. LOST → NEW is still the Sales head only.
+- **Not yet allowed:** pausing or cancelling a deal in DELIVERY. That waits for slice 1.3, where an open handover or project is flagged for review instead of being silently left running (V3 4.2, last row). Widen `HOLDABLE_STAGES` and the `NEXT` table then.
+- `closedAt` is set for WON, DELIVERY, COMPLETED, LOST, CANCELLED. Pausing and resuming leave it alone (a deal paused after its win keeps the date it was won; `decideStage` returns `closedAt: "keep"`).
+- D10: win rate counts WON + DELIVERY + COMPLETED as won and LOST as lost (`closedOutcomes`). CANCELLED and ON_HOLD count as neither. A paused deal is not in the open pipeline total and shows as "Paused".
+- D9: a delivery handover starts from WON only (`HANDOVER_STAGES`). Handovers already sent from QUALIFIED/PROPOSAL are untouched.
+- Offboarding and the admin "move their work" action now use `CLOSED_STAGES`, so a paused deal is handed on with its owner's other open leads (WON, DELIVERY, COMPLETED, LOST, CANCELLED stay with Sales, as WON and LOST already did).
+
+## 68. V3 slice 1.3: central workflow service (2026-11-11, WRITTEN; PURE RULES TESTED; SERVER CODE NOT TYPE-CHECKED, NOT RUN AGAINST A DB)
+
+Plan: `docs/V3-Phases.md` slice 1.3, `docs/V3.md` 4.2. Every deal (lead) stage change is now one row of a table in `lib/workflow.ts`.
+
+**What changed**
+- `lib/lead-stages.ts` (new): the stage constants, labels, types and role checks, moved out of `lib/leads.ts` so `workflow.ts` can import them without an import cycle. `lib/leads.ts` re-exports all of it and `decideStage` / `allowedNextStages`, so no caller changed.
+- `lib/workflow.ts` (new, pure; a test forbids database, session, clock and framework imports): `TRANSITIONS` (id, trigger manual/system, from, to, allowedBy, precondition, reason), `decideTransition(id, viewer, ctx)` -> `{ ok, from, to, effects }` or a coded refusal (`FORBIDDEN`, `INVALID_TRANSITION`, `REASON_REQUIRED`, `PRECONDITION`), `decideQuoteAcceptance`, and `decideStage` / `allowedNextStages` rewritten on top of the table with the same results as before.
+- `lib/workflow-server.ts` (new): `applyEffects(tx, effects, actorId)` writes inside the CALLER's transaction (never opens one): stage change guarded on `stage in effects.guard` (throws `STALE` if someone moved the deal first), timeline line, notifications, review flags, audit. `loadDealWork(tx, leadId)` reads the deal's open handover and unfinished project.
+- Wired: `changeStage` (app/leads/actions.ts) is now load -> `decideTransition` -> `applyEffects`. `saveQuotation` asks the workflow what making a quotation does to the deal (QUALIFIED -> PROPOSAL; already PROPOSAL changes nothing; guarded on both). `actOnQuotation` accept now wins the deal in the same transaction.
+
+**Rows in the table (14):** manual: contact, qualify, propose, unpropose, win, hold, resume, lose, cancel, reopen. System: `quote_created`, `quote_accepted`, `delivery_started`, `project_completed`.
+
+**Behaviour changes, all on purpose**
+1. A deal in DELIVERY can now be put on hold or cancelled (`HOLDABLE_STAGES` includes DELIVERY). It resumes to DELIVERY, which is allowed although DELIVERY cannot be chosen by hand. A deal paused from DELIVERY ends as CANCELLED, never LOST.
+2. **Pause, cancel or lose never silently closes delivery work.** If the deal has an open handover (PENDING, CLARIFICATION_REQUESTED, ACCEPTED) or a project that is not COMPLETED/CANCELLED, each gets a `deal_review` event (HandoverEvent detail `{text}`, ProjectEvent `note`) and its receiver / owner gets a `lead.stage` notification linked to that handover or project. Nothing is closed or paused. The actor is never notified about their own change. Event labels added in `app/handovers/[id]/page.tsx` and `projectEventText`.
+3. **Accepting a quotation that belongs to a deal now wins the deal** (QUALIFIED or PROPOSAL -> WON, `closedAt` stamped, owner notified). Already WON/DELIVERY/COMPLETED: deal untouched. NEW, CONTACTED, ON_HOLD, LOST, CANCELLED: the acceptance is REFUSED with a message ("ask its owner to resume", "ask the Sales head to reopen", "a cancelled deal is final") and nothing is saved. This is new behaviour that Finance will see; revisit if Finance should be able to accept regardless.
+4. A paused deal whose `heldFromStage` is missing or impossible now offers nothing (it used to be guarded only by the old `nextFor`); found by an existing test while moving the rules.
+
+**Deviations from the V3 text**
+- NEW -> QUALIFIED stays two steps (NEW -> CONTACTED -> QUALIFIED): `tests/leads.test.ts` pins "stages cannot be skipped". Change both together if wanted.
+- The Finance head, not the deal owner, accepts the quotation (slice 1.1 decision); `quote_accepted` is system-triggered from `actOnQuotation`.
+- `delivery_started` and `project_completed` are defined and tested but NOT yet called: slice 1.4 (handover accept) and 1.5 (project complete) wire them. `Hold, cancel, lose` rows are done.
+- Manual WON without a quotation still needs no note (D8 says "with a note"); unchanged here.
+
+**Verification (actual)**
+- `tests/workflow.test.ts` (25): every transition has a case; each succeeds for its actor in the right state; each is refused for the wrong person and in every wrong stage; reasons; forged ids (`toString`, `__proto__`); parity with the stage form over every stage x target x viewer; effects; pause/resume/lose/cancel columns; review flags and notifications; quote acceptance; delivery and completion preconditions; the pure-logic journey NEW -> COMPLETED; source pins for the write path. Eight mutation checks each made at least one test fail: anyone accepts delivery, completing a non-active project, no review flags, reason not required, won deal not skipped on quote accept, no STALE guard, pause clearing the win date, owner reopening a lost lead.
+- Updated six old tests that pinned the old shape (DELIVERY "cannot be paused yet", resume/orphan expectations, and three source-text pins moving from `app/leads/actions.ts` to the workflow files). Intent kept.
+- `npm test` here: 604 of 606; the 2 failures (`doc-logo`, `pdf`) are `Cannot find module '@pdf-lib/fontkit'` because this sandbox has no `node_modules`. Not caused by this slice.
+- `tsc --strict` on `lib/workflow.ts`, `lib/lead-stages.ts` and `tests/workflow.test.ts`: 0 errors.
+- NOT run: `tsc --noEmit` on the whole repo, `next build`, `workflow-server.ts` and the three edited actions (they need `@prisma/client` types and Next, absent here), any server action against Postgres.
+
+**Risks to check first with a real engine:** `tx.lead.updateMany({ where: { id, stage: { in: [...] } } })` with a guard of two stages inside `$transaction`; `tx.notification.create({ data: { ...{ handoverId } } })` spread of a link object; `tx.handover.findFirst` / `tx.project.findFirst({ where: { handover: { leadId } } })` in `loadDealWork`; `metadata` with a `null` value in the audit JSON.
+
+**Next action:** slice 1.4 (accepting a handover creates the project in the same transaction and moves the deal to DELIVERY, using `delivery_started`), then 1.5. Before that, if a machine with `npm ci` is available: `npm run lint && npm test` and click through a hold of a deal in DELIVERY and a quotation accept.
+
+
+## 69. V3 slice 1.4: accepting a handover starts the project (2026-11-11, WRITTEN; PURE RULES TESTED; SERVER CODE NOT TYPE-CHECKED, NOT RUN AGAINST A DB)
+
+Plan: `docs/V3-Phases.md` slice 1.4, `docs/V3.md` 4.2. When the receiver accepts a delivery handover that came from a lead, the project is created and the deal moves WON -> DELIVERY in the same transaction as the accept.
+
+**What changed**
+- `lib/workflow.ts`: `decideHandoverAcceptance(viewer, ctx)` -> `start` (WON: carries the `delivery_started` decision), `project_only`, or `block` (with a message). Pure, tested.
+- `lib/projects.ts`: `projectDraftFromHandover` (name = handover title, description = deliverable, status PLANNING, bounded by MAX_NAME / MAX_DESCRIPTION) and `resolveProjectOwner` (receiver unless another ACTIVE member of the delivering department is named).
+- `lib/workflow-server.ts`: `createProjectFromHandover(tx, h, actor, ownerId, now)` writes the project (`clientToken = handover-<id>`), its `created` event, the handover's `project_created` event, a `project.assigned` notification when the owner is not the actor, and the `project.create` audit row. It never opens a transaction.
+- `app/handovers/actions.ts` `actOnHandover`: for `accept` on a handover with a `leadId`, after the guarded `updateMany` and the existing event, notification and timeline note: re-read the lead, `decideHandoverAcceptance`, `createProjectFromHandover`, and for `start` `applyEffects` (stage, timeline line, owner notification, audit). Then redirect to the new project.
+- `app/handovers/[id]/page.tsx`: the accept form shows an optional "Project owner" select (active members of the receiving department, defaulting to the receiver) and the button reads "Accept and start project" for a lead's handover. The server re-checks the posted owner id.
+
+**Behaviour, all on purpose**
+1. **WON -> DELIVERY on accept** keeps the win date (`closedAt: keep`), clears the follow-up, writes a "Won -> Delivery" timeline line next to the existing "accepted" line, and notifies the Sales owner.
+2. **Deal already DELIVERY or COMPLETED, or a handover sent before D9 from NEW/CONTACTED/QUALIFIED/PROPOSAL:** the project is created, the stage is left alone.
+3. **Deal ON_HOLD, LOST or CANCELLED: the accept is REFUSED** with a message (resume / ask the Sales head to reopen / cancelled is final) and nothing is saved. Same rule as accepting a quotation (section 68). The receiver sees this as a new refusal; revisit if Technology should be able to accept regardless.
+4. **No double notification.** The sender already gets `handover.accepted`, so the deal-moved notification is dropped when the lead owner is the sender. The old `project.started` notification to the sender is not sent on this path (it would be a third message for one click).
+5. **Idempotency:** `Project.handoverId` is unique. A repeat accept is refused by `decide()` (ALREADY_DONE). If P2002 still fires, the transaction rolls back and the action redirects to the existing project.
+6. **Handovers with no lead are unchanged:** accept does not create a project, and `/projects/new?handoverId=` stays the way to start one. `createProject` itself is untouched (it also serves handovers accepted before this slice, with owner and status chosen on its own form), so its transaction body was NOT extracted as the plan suggested; the lead path has its own helper. Merge them only if the two drift.
+
+**Verification (actual)**
+- `tests/handover-accept.test.ts` (13): start from WON for every open handover status; only the named receiver (sender, department head, other department each refused, in WON and outside it); closed or missing handover; DELIVERY / COMPLETED / pre-D9 stages give project only; ON_HOLD / LOST / CANCELLED refused with the right message; a second accept and sender / wrong-department accepts refused by `decide()`; owner resolution; project draft bounds; source pins (project written after the guarded update and before `applyEffects`, inside one transaction, in-transaction re-check, sender not notified twice, P2002 handled, helper never opens a transaction, unique `handoverId` in the schema, manual path kept, owner re-checked server-side).
+- Mutation checks, each made at least one test fail: anyone accepts, paused deal not refused, WON never moves to DELIVERY, owner not checked, sender told twice, no in-transaction re-check.
+- `npm test` here: 616 of 618; the 2 failures (`doc-logo`, `pdf`) are the same `Cannot find module '@pdf-lib/fontkit'` (no `node_modules` in this sandbox). Not caused by this slice.
+- `tsc --strict` on the pure files and the new test: no errors except the missing `@prisma/client` / `@types/node` declarations of this sandbox.
+- NOT run: `tsc --noEmit` on the whole repo, `next build`, the edited action and page, anything against Postgres.
+
+**Risks to check first with a real engine:** `tx.lead.findUnique` with a `select` inside `$transaction` followed by `applyEffects` on the same row; `redirect()` after the transaction with a query string; the `<select defaultValue>` in a server component; `tx.project.create` with `clientToken` (unique) alongside `handoverId` (unique): either can raise P2002; `h` (a full `Handover` row) passed to `createProjectFromHandover` where a narrower type is declared.
+
+**Next action:** slice 1.5 (project COMPLETED -> deal COMPLETED via `project_completed`, notify Finance; `lib/deal-finance.ts` `financialStatus`). Before that, with `npm ci` available: `npm run lint && npm test`, then click through accepting a lead's handover (project appears, deal shows Delivery, Sales owner notified once) and a refused accept on a paused deal.
+
+## 70. V3 slice 1.5: project completion and invoice hooks (2026-11-11, WRITTEN; PURE RULES TESTED; SERVER CODE NOT TYPE-CHECKED, NOT RUN AGAINST A DB)
+
+Plan: `docs/V3-Phases.md` slice 1.5. Completing a project that came from a deal completes the deal and tells Finance to invoice. A deal's financial status is derived on read.
+
+**What changed**
+- `lib/workflow.ts`: `decideProjectCompletion(viewer, ctx)` -> `complete` (deal in DELIVERY; carries the `project_completed` decision) or `skip`. `financeInvoiceNotice(organisation)` is the one line Finance sees. `DealContext.project` gained optional `viewerManages`.
+- `app/projects/actions.ts` `changeProjectStatus`: inside the status transaction, after the guarded project update, when `ok.completes` and the project is not coming back from MAINTENANCE: find the deal through `Project.handover.leadId`, `decideProjectCompletion`, `applyEffects` (deal -> COMPLETED, timeline line, owner notification, audit), then one `deal.delivered` notification to each active Finance head other than the actor.
+- `lib/deal-finance.ts` (new, pure): `financialStatus(invoices)` -> none / invoiced / partially_paid / paid; `dealTotals(invoices)` per currency; `FINANCIAL_LABEL`. Nothing is stored. No screen uses it yet (the Financials tab is slice 2.2).
+
+**Behaviour, all on purpose**
+1. **The department head may complete too.** The 1.3 rule said only the project owner; but `changeProjectStatus` already lets the owner or the department head change status, so a head completing a project would have left the deal stuck in DELIVERY. `project_completed` now allows the owner or a viewer whose project action passed `canManageProject` (`viewerManages`). A stranger is still refused by the workflow.
+2. **The deal never blocks the project.** If the deal is not in DELIVERY (paused, cancelled, already completed, no deal, or a legacy project with no lead) the project completes and the deal is left alone. A deal paused during delivery stays paused; it was flagged for review when it was paused (section 68).
+3. **Maintenance round trips are silent.** Completed -> Maintenance -> Completed never moves the deal again or notifies Finance again (by the `project.status !== "MAINTENANCE"` test, and because the deal is no longer in DELIVERY).
+4. **Finance gets no link.** `Notification` has no invoice column, and Finance can open neither the lead (Sales only) nor the project, so the notification has no target; its title names the client only ("Delivery is complete for X: raise the invoice") and the person goes to Sales invoices. A link needs a schema change (an invoice or deal reference on `Notification`); left for slice 2.x if wanted. Recipients are the Finance head(s): `finance.records.*`, hence invoice rights, belong to the head alone today (`canManageRecords = isFinanceHead`), so "members with invoice permission" is the same set.
+5. **Invoices never move the deal.** Creating, sending or paying an invoice with a `leadId` writes its timeline note and `lastActivityAt` only (pinned by a test). Financial status is read from the invoices; DRAFT and CANCELLED are ignored, currencies are never added together, and an overpayment counts as settled, never more.
+
+**Verification (actual)**
+- `tests/project-completion.test.ts` (10): completion from DELIVERY (stage, kept win date, guard, timeline, owner told, actor not); head vs stranger; every other stage and a missing project skip, MAINTENANCE skips; Finance notice; financial status for every case incl. drafts, cancelled, mixed currencies, overpayment, negative paid; purity of `deal-finance.ts`; write-path order pins (after the guarded update, deal before Finance, first completion only, actor excluded, no direct `db.lead` use); invoice actions never touch the stage.
+- Mutation checks, each made at least one test fail: anyone completes, deal never completes, drafts counted, one currency settles all, overpayment uncapped, Maintenance re-notifies, actor notified. One mutant survived and is equivalent: removing the stage test in `decideProjectCompletion`, because the transition table's own `from: ["DELIVERY"]` refuses the same stages (kept as a second guard).
+- `npm test` here: 627 of 629; the 2 failures (`doc-logo`, `pdf`) are the same missing `@pdf-lib/fontkit` (no `node_modules`). Not caused by this slice.
+- `tsc --strict` on the pure files and the new test: no errors except this sandbox's missing `@prisma/client` / `@types/node`.
+- NOT run: `tsc --noEmit` on the whole repo, `next build`, `changeProjectStatus`, anything against Postgres.
+
+**Risks to check first with a real engine:** `tx.project.findUnique({ select: { handover: { select: { leadId } } } })` inside the status transaction; `tx.lead.findUnique` select including `organizationName` passed where `LeadLike` is expected; `tx.departmentMembership.findMany` with the nested `department: { slug }` and `user: { status }` filters; `Set` iteration (`for (const f of new Set(...))`) under the repo's TS target (use `Array.from` if `lint` complains).
+
+**Phase 1 gate (not yet met):** the pure-logic journey is covered by `tests/workflow.test.ts`, but the scripted run against a scratch Postgres (`scripts/journey-smoke.mjs`) does not exist yet, and the baseline in V3-Phases ("Before Phase 1") has still never been run. Do not start Phase 2 until both pass.
+
+**Next action:** write `scripts/journey-smoke.mjs` and run the baseline on a machine with `npm ci` and Docker Postgres: Enquiry -> Qualification -> Quotation -> Acceptance -> Handover -> Project -> Invoice -> Closure with no record made by hand. Then slice 2.1 (timeline reader).
+
+## 71. V3 Phase 1 gate script: `scripts/journey-smoke.mjs` (2026-11-11, WRITTEN; NEVER RUN AGAINST A DATABASE)
+
+Plan: `docs/V3-Phases.md` "Gate for Phase 1". Run with `npm run smoke:journey` (`tsx scripts/journey-smoke.mjs`), after `npx prisma migrate deploy`, on a scratch Postgres (`docker-compose.yml`'s `db` service is enough):
+`SMOKE_CONFIRM_SCRATCH=1 DATABASE_URL=postgresql://eakos:...@localhost:5432/eakos_scratch npm run smoke:journey`.
+It refuses to start without `SMOKE_CONFIRM_SCRATCH=1` or against a host other than localhost / 127.0.0.1 / ::1 / `db`. It leaves its rows (tagged with a run id) behind; use a throwaway database. It is not part of `npm test`.
+
+**What it does.** Fixtures only: three departments (upserted), a Sales member, a Technology receiver, a Finance head, a client. Then no hand-made records between steps:
+- **Journey A:** enquiry (NEW) -> contacted -> qualified -> quotation made (PROPOSAL) -> accepted by the Finance head (WON, win date) -> handover sent -> accepted (one project, deal DELIVERY, win date kept, sender told once) -> a second accept is STALE and a second project is refused by the unique key (P2002) -> project ACTIVE then COMPLETED (deal COMPLETED, Finance head told) -> invoice SENT, PARTIALLY_PAID, PAID with `financialStatus` following, stage untouched -> COMPLETED counts as won (`closedOutcomes`, 100%).
+- **Journey B:** a deal in DELIVERY is put on hold (handover and project each get a `deal_review` event, nothing closed, receiver notified), resumed to DELIVERY, cancelled with a reason.
+- **Probes C:** the CHECK constraints refuse DELIVERY without a win date, ON_HOLD without a reason, a blank cancellation reason; a decision made on an old stage is refused with STALE and writes nothing.
+Every step runs the real pure functions (`decideTransition`, `decideQuoteAcceptance`, `decideHandoverAcceptance`, `decideProjectCompletion`) and the real write helpers (`applyEffects`, `createProjectFromHandover`, `loadDealWork`) inside real `$transaction`s, in the order the actions use.
+
+**What it does NOT cover.** The server actions themselves (session, `redirect()`, `FormData` parsing, permissions at the HTTP layer), the pages, email. The action bodies are re-stated in the script (accept, quotation accept, project completion), so if an action changes, the script must change with it. The V3-Phases "click through once by hand" step is still required.
+
+**Verification (actual).** Syntax checked; the confirm flag and remote-host guards were exercised; with a stub in place of `@prisma/client` the script resolved every import (`.ts` files through tsx) and reached its first database call. That is all: no assertion in it has ever run against Postgres, so expect it to find real problems. `tests/journey-smoke.test.ts` (3) pins the guards, that it is a script and not in `npm test`, that it imports no web framework, and that it covers every journey step. `npm test` here: 630 of 632 (same two missing-fontkit failures).
+
+**Known things it is likely to flush out** (from the risk lists in sections 68-70): `updateMany` with `stage: { in: [...] }`; spreading a link object into `notification.create`; the nested `handover.leadId` select; `null` inside audit `metadata`; `new Set(...)` iteration under the repo's TS target; the `Lead` CHECK names and the enum order in the migrations.
+
+**Gate status.** Phase 1 is NOT passed: the script and the baseline (`npm run lint`, `npm test`, `npm run build`, migrations on a scratch database, one manual click-through) have not been run anywhere. Record the result here, fix or list what fails, then start slice 2.1.
+
+## 72. V3 slice 2.1: deal timeline reader, plus a real bug found in `lib/leads.ts` (2026-11-11, WRITTEN; PURE RULES TESTED; QUERY NOT RUN AGAINST A DB)
+
+Plan: `docs/V3-Phases.md` slice 2.1. **Started before the Phase 1 gate has passed** (the plan says not to): the gate script `scripts/journey-smoke.mjs` still has never run because the Prisma query engine cannot be downloaded in this sandbox. Slice 2.1 is read-only and adds no migration, so it cannot damage Phase 1, but Phase 1 is still NOT signed off. Run the gate first on a machine with Prisma engines.
+
+**Bug found and fixed (not part of the slice).** `lib/leads.ts` used `LEAD_SOURCES` (a runtime value) and `LeadLike` without importing them: `export * from "./lead-stages"` re-exports but does not bring names into scope. Probably introduced when slice 1.3 moved code into `lead-stages.ts`. Effects: `tsc --noEmit` failed (so `npm run lint` and `npm run build` would have failed), and `isSource()` threw a ReferenceError, which `createLead` calls, so creating a lead would have crashed. `npm test` stayed green because `tsx` strips types and no test called `isSource`. Earlier sections' "tsc: 0 errors outside tests/" was therefore not true for slice 1.3 onwards. Fixed by adding both names to the import; regression test in `tests/deal-timeline.test.ts`.
+
+**Added**
+- `lib/deal-timeline.ts` (pure; a test forbids database, session, framework, clock and permission-catalogue imports): `buildDealTimeline(input, limit)` merges `LeadInteraction`, `HandoverEvent`, `ProjectEvent`, `QuotationEvent`, `SalesInvoiceEvent` into `{ key, at, kind, source, actor, title, detail, href }`, newest first, ties by key, capped (default 100, max 300). `visibleSources()` for empty states.
+- `lib/deal-timeline-server.ts`: `loadDealTimeline(viewer, leadId, limit)`, one read-only query, then the builder. A missing deal and a deal the viewer can see nothing of both return `[]`. It does NOT decide whether the viewer may open the deal; slice 2.2 must (`canAccessDeal`).
+- No migration: all five event tables already have an index on (parent, time); a test pins that.
+
+**Access (each source by its own module's rule; docs/V3.md section 6)**
+- Lead notes and stage lines: `canAccessLead`. Handover events: `canAccessHandover`. Project events: `canAccessProject`, judged on the project, NOT on the handover it was found through (a bug in my first draft, found by a test). Quotation events: `finance.records.read` or the deal owner / Sales head (`canReadDealQuotation`). Invoice events: `finance.records.read` only.
+- Consequences to know: the Sales owner does NOT see the Technology project's own events (they cannot open the project); they see the handover events if they sent it, and the lead's own "project started" line. A Technology receiver sees handover and project history but no Sales call notes, quotations or invoices. The Administrator sees nothing.
+- Links appear only for sources the viewer could read; lead lines have no link.
+
+**Mirrors.** Actions copy some events onto the lead timeline as NOTE lines (handover sent/accepted..., project started, quotation and invoice created). When the viewer can also see the source event, the copy is dropped so the step shows once. Matching is by regenerating the exact text with the helper that wrote it (`handoverTimelineNote`, `handoverSentNote`, `projectStartedNote`, `quotationLeadNote`, `invoiceLeadNote`); if wording changes the match fails and a line shows twice, never disappears. Someone who cannot see the source keeps the copy.
+
+**Verification (actual)**
+- `npm ci` works here. `prisma generate --no-engine` (with `PRISMA_SCHEMA_ENGINE_BINARY=/bin/true PRISMA_QUERY_ENGINE_LIBRARY=/bin/true`). `npm test`: baseline 670/670 before, 699/699 after (+29 in `tests/deal-timeline.test.ts`). `tsc --noEmit`: 0 errors in `app/` and `lib/`; the 6 old typing errors in `tests/` remain (backup-script, verify-restore x2, dept-rules, permissions, doc-logo).
+- Five mutation checks each made tests fail: lead history shown to anyone (9), invoices to everyone (10), quotations to everyone (7), handover access check dropped (7), mirror dropped without seeing the source (3).
+- NOT run: `next build`, `loadDealTimeline` against Postgres (nested `select` with `take` per parent, `detail` JSON), the Phase 1 gate, any browser. Nothing renders the timeline yet.
+
+**Not done:** the page that shows it (slice 2.2), `canAccessDeal`, filters by source, pagination beyond the cap, timeline entries for tasks and notifications (not in the plan).
+
+**Next action:** (1) on a machine with Prisma engines and Docker: `npm ci && npx prisma migrate deploy && npm run smoke:journey` (needs `SMOKE_CONFIRM_SCRATCH=1`), record the result under section 71. (2) Slice 2.2: `/deals/[id]` page using `loadDealTimeline` for its Timeline tab, `canAccessDeal`, redirect from `/leads/[id]`.

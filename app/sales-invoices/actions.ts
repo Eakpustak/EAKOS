@@ -9,6 +9,7 @@ import { decideInvoice, LINE_SLOTS, validateInvoice, type InvoiceAction } from "
 import { docCounterKey, formatDocNumber } from "@/lib/doc-template";
 import { loadTemplate } from "@/lib/doc-template-store";
 import { validateClient } from "@/lib/clients";
+import { checkInvoiceLinks, effectiveLeadId, invoiceLeadNote } from "@/lib/deal-links";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -67,11 +68,13 @@ export async function setClientStatus(formData: FormData) {
 
 function readForm(f: FormData) {
   const rows = Array.from({ length: LINE_SLOTS }, (_, i) => ({ d: g(f, `d${i}`), q: g(f, `q${i}`), p: g(f, `p${i}`), t: g(f, `t${i}`) }));
-  return { clientId: g(f, "clientId"), currency: g(f, "currency"), issueDate: g(f, "issueDate"), dueDate: g(f, "dueDate"), discount: g(f, "discount"), notes: g(f, "notes"), rows };
+  return { leadId: g(f, "leadId"), projectId: g(f, "projectId"), clientId: g(f, "clientId"), currency: g(f, "currency"), issueDate: g(f, "issueDate"), dueDate: g(f, "dueDate"), discount: g(f, "discount"), notes: g(f, "notes"), rows };
 }
 /** Everything the form held, as query parameters, so a rejected form is not lost. */
 function keepOf(form: ReturnType<typeof readForm>, token: string): Record<string, string> {
   const k: Record<string, string> = { clientId: form.clientId, currency: form.currency, issueDate: form.issueDate, dueDate: form.dueDate, discount: form.discount, notes: form.notes, clientToken: token };
+  if (form.leadId) k.leadId = form.leadId;
+  if (form.projectId) k.projectId = form.projectId;
   form.rows.forEach((r, i) => { if (r.d) k[`d${i}`] = r.d; if (r.q) k[`q${i}`] = r.q; if (r.p) k[`p${i}`] = r.p; if (r.t) k[`t${i}`] = r.t; });
   return k;
 }
@@ -102,6 +105,20 @@ export async function saveInvoice(formData: FormData) {
   const client = await db.client.findUnique({ where: { id: v.clientId }, select: { id: true, status: true } });
   if (!client || (client.status !== "ACTIVE" && client.id !== existing?.clientId)) fail("Choose an active client.");
 
+  // V3: a new invoice may belong to a deal and its delivery project. The ids are only requests; they are read here, must agree with each other
+  // and with the deal's client, and are stored once (an existing draft keeps the links it was created with).
+  let leadId: string | null = null, projectId: string | null = null;
+  if (!editing && (form.leadId || form.projectId)) {
+    const project = form.projectId ? await db.project.findUnique({ where: { id: form.projectId }, select: { id: true, handover: { select: { leadId: true } } } }) : null;
+    const pj = project ? { id: project.id, handoverLeadId: project.handover?.leadId ?? null } : null;
+    const wanted = effectiveLeadId(form.leadId || null, pj);
+    const lead = wanted ? await db.lead.findUnique({ where: { id: wanted }, select: { id: true, clientId: true } }) : null;
+    const chk = checkInvoiceLinks({ leadId: form.leadId || null, projectId: form.projectId || null, clientId: v.clientId, lead, project: pj });
+    if (!chk.ok) fail(chk.message);
+    const okLinks = chk as Extract<typeof chk, { ok: true }>;
+    leadId = okLinks.leadId; projectId = okLinks.projectId;
+  }
+
   const lineData = (id: string) => v.lines.map((l, i) => ({ invoiceId: id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps }));
   const money = { currency: v.currency, issueDate: day(v.issueDate), dueDate: day(v.dueDate), discountBps: v.discountBps, subtotalMinor: v.totals.subtotalMinor, discountMinor: v.totals.discountMinor, taxMinor: v.totals.taxMinor, totalMinor: v.totals.totalMinor, notes: v.notes, clientId: v.clientId };
 
@@ -121,10 +138,14 @@ export async function saveInvoice(formData: FormData) {
       const tpl = await loadTemplate(tx);
       const key = docCounterKey(tpl.invoicePrefix, tpl, year);
       const c = await tx.docCounter.upsert({ where: { key }, create: { key, next: 2 }, update: { next: { increment: 1 } }, select: { next: true } });
-      const inv = await tx.salesInvoice.create({ data: { ...money, number: formatDocNumber(tpl.invoicePrefix, tpl, year, c.next - 1), createdById: user.id, clientToken: token } });
+      const inv = await tx.salesInvoice.create({ data: { ...money, number: formatDocNumber(tpl.invoicePrefix, tpl, year, c.next - 1), createdById: user.id, clientToken: token, leadId, projectId } });
+      if (leadId) {
+        await tx.leadInteraction.create({ data: { leadId, actorId: user.id, type: "NOTE", summary: invoiceLeadNote(inv.number, user.displayName, null) } });
+        await tx.lead.updateMany({ where: { id: leadId }, data: { lastActivityAt: new Date() } });
+      }
       await tx.salesInvoiceLine.createMany({ data: lineData(inv.id) });
       await tx.salesInvoiceEvent.create({ data: { invoiceId: inv.id, actorId: user.id, action: "create", toStatus: "DRAFT" } });
-      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.create", resourceType: "sales-invoice", resourceId: inv.id, outcome: "success", metadata: { totalMinor: v.totals.totalMinor, currency: v.currency } } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.create", resourceType: "sales-invoice", resourceId: inv.id, outcome: "success", metadata: { totalMinor: v.totals.totalMinor, currency: v.currency, ...(leadId ? { leadId } : {}), ...(projectId ? { projectId } : {}) } } });
       return inv.id;
     });
   } catch (e) {

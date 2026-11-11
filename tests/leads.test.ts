@@ -63,7 +63,7 @@ test("visibleLeadWhere mirrors canAccessLead", () => {
 
 test("owner can move a lead forward one defined step", () => {
   const d = decideStage(owner, lead("NEW"), "CONTACTED");
-  assert.deepEqual(d, { ok: true, to: "CONTACTED", reason: null, closes: false, reopens: false });
+  assert.deepEqual(d, { ok: true, to: "CONTACTED", reason: null, closes: false, reopens: false, holds: false, resumes: false, closedAt: "clear" });
   assert.equal(decideStage(owner, lead("CONTACTED"), "QUALIFIED").ok, true);
   assert.equal(decideStage(owner, lead("QUALIFIED"), "PROPOSAL").ok, true);
   const won = decideStage(owner, lead("PROPOSAL"), "WON");
@@ -86,23 +86,23 @@ test("losing a lead requires a reason, from any open stage", () => {
     assert.equal((decideStage(owner, lead(s), "LOST") as { code: string }).code, "REASON_REQUIRED", s);
     assert.equal((decideStage(owner, lead(s), "LOST", "   ") as { code: string }).code, "REASON_REQUIRED", s);
     const ok = decideStage(owner, lead(s), "LOST", " Budget cut ");
-    assert.deepEqual(ok, { ok: true, to: "LOST", reason: "Budget cut", closes: true, reopens: false });
+    assert.deepEqual(ok, { ok: true, to: "LOST", reason: "Budget cut", closes: true, reopens: false, holds: false, resumes: false, closedAt: "now" });
   }
 });
 
-test("won is final: nothing can move a won lead", () => {
+test("a won lead never goes back to an earlier stage; it can only be paused or cancelled", () => {
   for (const to of LEAD_STAGES) {
     const d = decideStage(head, lead("WON"), to, "x");
-    assert.equal(d.ok, false, to);
+    assert.equal(d.ok, to === "ON_HOLD" || to === "CANCELLED", to);
   }
-  assert.deepEqual(allowedNextStages(head, lead("WON")), []);
+  assert.deepEqual(allowedNextStages(head, lead("WON")), ["ON_HOLD", "CANCELLED"]);
 });
 
 test("only the Sales head can reopen a lost lead", () => {
   const d = decideStage(owner, lead("LOST"), "NEW");
   assert.equal(!d.ok && d.code, "FORBIDDEN");
   const h = decideStage(head, lead("LOST"), "NEW");
-  assert.deepEqual(h, { ok: true, to: "NEW", reason: null, closes: false, reopens: true });
+  assert.deepEqual(h, { ok: true, to: "NEW", reason: null, closes: false, reopens: true, holds: false, resumes: false, closedAt: "clear" });
   assert.deepEqual(allowedNextStages(owner, lead("LOST")), []);
   assert.deepEqual(allowedNextStages(head, lead("LOST")), ["NEW"]);
 });

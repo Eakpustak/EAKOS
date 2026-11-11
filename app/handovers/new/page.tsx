@@ -42,7 +42,7 @@ export default async function NewHandover({ searchParams }: { searchParams: P })
     lead = await db.lead.findUnique({ where: { id: v.leadId } });
     if (!lead || !canAccessLead(user, lead)) redirect("/leads");
     if (!canHandOverLead(user, lead)) {
-      redirect(`/leads/${lead.id}?error=${encodeURIComponent("Only the lead's owner or the Sales head can hand it over, and only once it is qualified, at proposal or won.")}`);
+      redirect(`/leads/${lead.id}?error=${encodeURIComponent("Only the lead's owner or the Sales head can hand it over, and only once the deal is won.")}`);
     }
   }
   const salesMembership = lead ? user.memberships.find((m) => m.department.slug === SALES_SLUG) : undefined;

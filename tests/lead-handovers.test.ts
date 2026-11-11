@@ -13,15 +13,16 @@ const other = { id: "x", memberships: [sales()] };
 const techHead = { id: "t", memberships: [tech("HEAD")] };
 const lead = (stage: string) => ({ ownerId: "o", createdById: "c", stage });
 
-test("owner and Sales head may hand over a lead at QUALIFIED, PROPOSAL, WON", () => {
+test("owner and Sales head may hand over a lead once the deal is WON (V3 D9)", () => {
+  assert.deepEqual(HANDOVER_STAGES, ["WON"]);
   for (const stage of HANDOVER_STAGES) {
     assert.equal(canHandOverLead(owner, lead(stage)), true, stage);
     assert.equal(canHandOverLead(head, lead(stage)), true, stage);
   }
 });
 
-test("too-early and closed stages cannot be handed over", () => {
-  for (const stage of ["NEW", "CONTACTED", "LOST", "constructor", ""]) {
+test("every stage before the win, and every stage after it ends or pauses, cannot be handed over", () => {
+  for (const stage of ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "ON_HOLD", "DELIVERY", "COMPLETED", "LOST", "CANCELLED", "constructor", ""]) {
     assert.equal(canHandOverLead(owner, lead(stage)), false, stage);
     assert.equal(canHandOverLead(head, lead(stage)), false, stage);
   }
