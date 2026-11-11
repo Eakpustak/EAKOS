@@ -10,6 +10,9 @@ import {
   SALES_SLUG, HANDOVER_TIMELINE_EVENTS, canAccessLead, canHandOverLead, handoverSentNote, handoverTimelineNote,
 } from "@/lib/leads";
 import { canAccessHandover, decide, MAX_TEXT, parseReceiverChoice, type HandoverAction } from "@/lib/handovers";
+import { decideHandoverAcceptance } from "@/lib/workflow";
+import { applyEffects, createProjectFromHandover } from "@/lib/workflow-server";
+import { resolveProjectOwner } from "@/lib/projects";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -103,7 +106,7 @@ export async function createHandover(formData: FormData) {
     const l = await db.lead.findUnique({ where: { id: d.leadId } });
     // Same reply for missing and forbidden so lead IDs cannot be probed.
     if (!l || !canAccessLead(user, l)) fail("The linked lead could not be found.");
-    if (!canHandOverLead(user, l!)) fail("Only the lead's owner or the Sales head can hand it over, and only once it is qualified, at proposal or won.");
+    if (!canHandOverLead(user, l!)) fail("Only the lead's owner or the Sales head can hand it over, and only once the deal is won.");
     const fromDept = await db.department.findUnique({ where: { id: d.fromDepartmentId }, select: { slug: true } });
     if (fromDept?.slug !== SALES_SLUG) fail("A handover linked to a lead must be sent on behalf of Sales.");
     const toDept = await db.department.findUnique({ where: { id: toDepartmentId }, select: { name: true } });
@@ -194,6 +197,28 @@ export async function actOnHandover(formData: FormData) {
   const notify = NOTIFY[act];
   const notifyUserId = notify.to === "sender" ? h.senderId : h.receiverId;
 
+  // V3 slice 1.4: accepting a delivery handover (one that came from a lead) also starts the project and moves the deal to DELIVERY,
+  // all in the transaction below. A handover with no lead keeps the manual "Create project" step.
+  const startsDelivery = act === "accept" && !!h.leadId;
+  let ownerId = h.receiverId;
+  if (startsDelivery) {
+    const requested = String(formData.get("projectOwnerId") ?? "").trim();
+    // The posted id is never trusted: it must be an active member of the delivering (receiving) department.
+    const isMember = !!requested && requested !== h.receiverId && !!(await db.user.findFirst({
+      where: { id: requested, status: "ACTIVE", memberships: { some: { departmentId: h.toDepartmentId } } }, select: { id: true },
+    }));
+    const pick = resolveProjectOwner(h.receiverId, requested, isMember);
+    if (!pick.ok) back(path, "error", pick.message);
+    ownerId = (pick as Extract<typeof pick, { ok: true }>).ownerId;
+    // Early, friendly refusal (a paused, lost or cancelled deal). The same rule is applied again inside the transaction.
+    const lead = await db.lead.findUnique({ where: { id: h.leadId! }, select: { id: true, ownerId: true, createdById: true, stage: true, heldFromStage: true } });
+    if (lead) {
+      const pre = decideHandoverAcceptance(user, { lead, handover: { id: h.id, receiverId: h.receiverId, senderId: h.senderId, status: h.status, title: h.title }, actorName: user.displayName });
+      if (pre.kind === "block") back(path, "error", pre.message);
+    }
+  }
+
+  let projectId: string | null = null;
   try {
     await db.$transaction(async (tx) => {
       const now = new Date();
@@ -227,13 +252,42 @@ export async function actOnHandover(formData: FormData) {
       await tx.auditEvent.create({
         data: { actorUserId: user.id, action: `handover.${dec.event}`, resourceType: "handover", resourceId: h.id, outcome: "success" },
       });
+      if (startsDelivery) {
+        const lead = await tx.lead.findUnique({ where: { id: h.leadId! }, select: { id: true, ownerId: true, createdById: true, stage: true, heldFromStage: true } });
+        // The lead row can be gone (SET NULL keeps the handover): then there is no deal to move, but the work still starts.
+        const acc = lead
+          ? decideHandoverAcceptance(user, { lead, handover: { id: h.id, receiverId: h.receiverId, senderId: h.senderId, status: h.status, title: h.title }, actorName: user.displayName })
+          : ({ kind: "project_only" } as const);
+        if (acc.kind === "block") throw new Error(`BLOCKED:${acc.message}`);
+        const project = await createProjectFromHandover(tx, h, user, ownerId, now);
+        projectId = project.id;
+        if (acc.kind === "start") {
+          // The sender already gets "handover accepted"; do not tell the same person twice about one click.
+          const fx = acc.decision.effects;
+          await applyEffects(tx, { ...fx, notifications: fx.notifications.filter((n) => n.userId !== h.senderId) }, user.id, now);
+        }
+      }
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This handover changed since you opened it. Review it and try again.");
+    if (e instanceof Error && e.message.startsWith("BLOCKED:")) back(path, "error", e.message.slice("BLOCKED:".length));
+    // The handover already has a project (unique Project.handoverId): treat it as created and show it.
+    if (startsDelivery && e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const again = await db.project.findFirst({ where: { handoverId: h.id }, select: { id: true } });
+      if (again) redirect(`/projects/${again.id}?ok=${encodeURIComponent("This handover already has a project.")}`);
+    }
     console.error("actOnHandover failed", e);
     back(path, "error", "That could not be saved. Nothing was changed.");
   }
   revalidatePath("/");
   revalidatePath("/handovers");
+  // Assigned inside the transaction callback, which TypeScript's flow analysis cannot see.
+  const startedProjectId = projectId as string | null;
+  if (startedProjectId) {
+    revalidatePath("/projects");
+    revalidatePath("/pipeline");
+    if (h.leadId) revalidatePath(`/leads/${h.leadId}`);
+    redirect(`/projects/${startedProjectId}?ok=${encodeURIComponent("You accepted this handover. The delivery project has started and you own it.")}`);
+  }
   back(path, "ok", SUCCESS[act]);
 }

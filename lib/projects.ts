@@ -162,6 +162,7 @@ export function projectEventText(e: { type: string; fromStatus?: string | null; 
     return `Status changed to ${projectStatusLabel(e.toStatus).toLowerCase()}`;
   }
   if (e.type === "owner_changed") return "Owner changed";
+  if (e.type === "deal_review") return "Flagged for review: its deal changed";
   return e.type;
 }
 
@@ -187,6 +188,29 @@ export function milestoneOverdue(m: { status: string; dueAt: Date | null }, toda
 }
 
 /** Note shown on the Sales lead timeline when delivery starts (the lead owner keeps customer ownership). */
+/**
+ * V3 slice 1.4: the project that accepting a delivery handover creates. Named after the handover, described by what was promised,
+ * and started in PLANNING (the owner moves it to Active). Pure, so the write path has nothing to decide.
+ */
+export function projectDraftFromHandover(h: { title: string; deliverable: string }): { name: string; description: string | null; status: "PLANNING" } {
+  const name = h.title.trim().slice(0, MAX_NAME) || "Delivery project";
+  const description = h.deliverable.trim().slice(0, MAX_DESCRIPTION);
+  return { name, description: description || null, status: "PLANNING" };
+}
+
+/**
+ * Who owns the new project: the receiver unless they name another ACTIVE member of the delivering department on the accept screen.
+ * `requestedIsMember` is the server's answer to "is the posted person an active member of the receiving department?"; the posted id is never trusted.
+ */
+export function resolveProjectOwner(
+  receiverId: string, requestedId: string | null | undefined, requestedIsMember: boolean,
+): { ok: true; ownerId: string } | { ok: false; message: string } {
+  const want = (requestedId ?? "").trim();
+  if (!want || want === receiverId) return { ok: true, ownerId: receiverId };
+  if (!requestedIsMember) return { ok: false, message: "The delivery owner must be an active member of the delivering department." };
+  return { ok: true, ownerId: want };
+}
+
 export function projectStartedNote(projectName: string, ownerName: string): string {
   return `Delivery project "${projectName}" started. Delivery owner: ${ownerName}.`.slice(0, 2000);
 }

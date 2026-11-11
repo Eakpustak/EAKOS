@@ -141,6 +141,7 @@ export const PERMISSIONS: readonly Permission[] = [
   P("work.tasks.assign", "work", "Assign work to a person", "record", "Inside a department you belong to, to people of that department (an administrator: any department). A department head sub-assigns to their team", null),
   P("admin.pulse.manage", "admin", "Publish, schedule and archive Company Pulse updates and choose its contributors", "company", "Administrator role", isAdmin),
   P("work.pulse.contribute", "work", "Draft Company Pulse updates", "record", "The Administrator, or a person the Administrator named as contributor (drafts only; they cannot publish)", null),
+  P("work.quotations.draft", "work", "Draft a quotation for a deal", "record", "The deal's owner or the Sales head, while the deal is qualified or in proposal. They can also open and print it and edit it while it is a draft. The head of Finance & Administration still sends, accepts and converts it", null),
   P("work.leave.review", "work", "Approve a leave request", "record", "The head of the requester's approving department (never the requester)", null),
   P("work.expenses.approve", "work", "Approve an expense", "record", "The head of the approving department (never the submitter)", null),
   P("work.service.handle", "work", "Handle a service request", "record", "The handling department's head, or the person it is assigned to", null),

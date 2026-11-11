@@ -8,7 +8,8 @@
     "start": "next start -H 0.0.0.0 -p 3000",
     "lint": "tsc --noEmit",
     "db:migrate": "prisma migrate deploy",
-    "test": "tsx --test tests/*.test.ts"
+    "test": "tsx --test tests/*.test.ts",
+    "smoke:journey": "tsx scripts/journey-smoke.mjs"
   },
   "dependencies": {
     "@pdf-lib/fontkit": "1.1.1",

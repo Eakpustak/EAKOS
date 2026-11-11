@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
 import { displayQuoteStatus, quoteStatusLabel } from "@/lib/quotations";
+import { canReadDealQuotation } from "@/lib/deal-links";
 import { PrintButton } from "@/lib/print-button";
 import { loadTemplate } from "@/lib/doc-template-store";
 import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
@@ -16,11 +17,12 @@ export const metadata = { title: "Quotation" };
 /** Print view: a clean A4 page for the browser's print dialog. The downloadable PDF is built on the server (`/api/quotations/[id]/pdf`) and mirrors this page. */
 export default async function PrintQuotation({ params }: { params: { id: string } }) {
   const user = await requireUser();
-  if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.quotation.findUnique({
     where: { id: params.id },
-    include: { client: { select: { name: true, email: true, phone: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
+    include: {
+      lead: { select: { ownerId: true, createdById: true, stage: true } }, client: { select: { name: true, email: true, phone: true, address: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
   });
+  if (!can(user, "finance.records.read") && !(x && canReadDealQuotation(user, x.lead))) redirect("/");
   if (!x) redirect("/quotations");
   await db.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.print", resourceType: "quotation", resourceId: x.id, outcome: "success" } });
   const t = computeTotals(x.lines, x.discountBps);

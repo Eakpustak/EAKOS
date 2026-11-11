@@ -30,7 +30,7 @@ const BAD_CHARS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/
 /** Open work that belongs to the person today. Counts only; the page shows them and the action moves them. */
 export type OpenWork = {
   tasks: number;          // TODO / IN_PROGRESS / BLOCKED, assigned to them
-  leads: number;          // not WON / LOST, owned by them
+  leads: number;          // still live (not won, lost or cancelled; a paused deal counts), owned by them
   projects: number;       // PLANNING / ACTIVE / ON_HOLD / MAINTENANCE, owned by them
   checklistItems: number; // open items on open checklists, owned by them
   handovers: number;      // waiting for their answer

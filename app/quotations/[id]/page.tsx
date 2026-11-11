@@ -12,6 +12,7 @@ import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { QuoteStatusBadge } from "@/lib/quotation-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { addDaysISO, availableQuoteActions, canEditQuotation, DEFAULT_DUE_DAYS } from "@/lib/quotations";
+import { canEditDealQuotation, canReadDealQuotation } from "@/lib/deal-links";
 import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sales-invoices";
 import { actOnQuotation, convertQuotation } from "../actions";
 
@@ -21,15 +22,18 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function QuotationDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
-  if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.quotation.findUnique({
     where: { id: params.id },
     include: {
+      lead: { select: { id: true, ownerId: true, createdById: true, stage: true } },
       client: { select: { name: true, email: true, status: true } }, createdBy: { select: { displayName: true } },
       invoice: { select: { id: true, number: true } }, lines: { orderBy: { position: "asc" } },
       events: { orderBy: { createdAt: "asc" }, include: { actor: { select: { displayName: true } } } },
     },
   });
+  // Finance and Operations heads read every quotation; a deal's owner or the Sales head reads the ones made for that deal.
+  const financeRead = can(user, "finance.records.read");
+  if (!financeRead && !(x && canReadDealQuotation(user, x.lead))) redirect("/");
   if (!x) redirect("/quotations?error=" + encodeURIComponent("That quotation is not available."));
   const today = todayStr();
   const actions = availableQuoteActions(user, { status: x.status, validUntilISO: iso(x.validUntil) }, today);
@@ -37,9 +41,9 @@ export default async function QuotationDetail({ params, searchParams }: { params
   const m = (n: number) => formatMoney(n, x.currency);
   return (
     <Shell>
-      <PageHeader title={x.number} crumbs={[{ label: "Quotations", href: "/quotations" }, { label: x.number }]}
+      <PageHeader title={x.number} crumbs={[financeRead || !x.lead ? { label: "Quotations", href: "/quotations" } : { label: "Deal", href: `/leads/${x.lead.id}` }, { label: x.number }]}
         actions={<span className="btn-row">
-          {canEditQuotation(user, x) && <Link className="btn ghost" href={`/quotations/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}
+          {(canEditQuotation(user, x) || canEditDealQuotation(user, x, x.lead)) && <Link className="btn ghost" href={`/quotations/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}
           {/* Plain anchors: a PDF download must not be prefetched by the router. */}
           <a className="btn" href={`/api/quotations/${x.id}/pdf`}><Download className="ic" aria-hidden="true" />Download PDF</a>
           <Link className="btn ghost" href={`/quotations/${x.id}/print`}><Printer className="ic" aria-hidden="true" />Print view</Link>
@@ -54,7 +58,7 @@ export default async function QuotationDetail({ params, searchParams }: { params
               <div><dt>Issued</dt><dd className="num">{fmtDate(x.issueDate)}</dd></div>
               <div><dt>Valid until</dt><dd className="num">{fmtDate(x.validUntil)}</dd></div>
               <div><dt>Created by</dt><dd>{x.createdBy.displayName}</dd></div>
-              {x.invoice && <div><dt>Invoice</dt><dd><Link href={`/sales-invoices/${x.invoice.id}`}>{x.invoice.number}</Link></dd></div>}
+              {x.invoice && financeRead && <div><dt>Invoice</dt><dd><Link href={`/sales-invoices/${x.invoice.id}`}>{x.invoice.number}</Link></dd></div>}
             </dl>
             {x.terms && <p style={{ whiteSpace: "pre-line" }}><b>Terms</b><br />{x.terms}</p>}
             {x.notes && <p style={{ whiteSpace: "pre-line" }}><b>Notes</b><br />{x.notes}</p>}

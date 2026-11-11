@@ -7,10 +7,10 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
-import { OPEN_STAGES } from "@/lib/leads";
+import { OPEN_STAGES, WON_STAGES } from "@/lib/leads";
 import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff, ackWindowHours } from "@/lib/handovers";
 import { PROJECT_STATUSES, projectStatusLabel } from "@/lib/projects";
-import { closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent, stageBreakdown, winRatePercent } from "@/lib/pipeline";
+import { closedOutcomes, closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent, stageBreakdown, winRatePercent } from "@/lib/pipeline";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +30,7 @@ export default async function PipelineSummary() {
     db.lead.groupBy({ by: ["stage"], _count: { _all: true } }),
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: { lt: t } } }),
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: null } }),
-    db.lead.groupBy({ by: ["stage"], where: { stage: { in: ["WON", "LOST"] }, closedAt: { gte: closedWindowStart() } }, _count: { _all: true } }),
+    db.lead.groupBy({ by: ["stage"], where: { stage: { in: [...WON_STAGES, "LOST"] }, closedAt: { gte: closedWindowStart() } }, _count: { _all: true } }),
     db.handover.groupBy({ by: ["status"], where: { leadId: { not: null } }, _count: { _all: true } }),
     db.handover.count({ where: { leadId: { not: null }, status: "PENDING", sentAt: { lt: ackCutoff() } } }),
     db.project.groupBy({ by: ["status"], where: { handover: { is: { leadId: { not: null } } } }, _count: { _all: true } }),
@@ -39,8 +39,7 @@ export default async function PipelineSummary() {
   const rows = stageBreakdown(byStage.map((g) => ({ stage: g.stage, count: g._count._all })));
   const open = openLeadTotal(rows);
   const closed = closedGroups.map((g) => ({ key: g.stage as string, count: g._count._all }));
-  const won = countFor(closed, "WON");
-  const lost = countFor(closed, "LOST");
+  const { won, lost } = closedOutcomes(closed);
   const rate = winRatePercent(won, lost);
   const handovers = handoverGroups.map((g) => ({ key: g.status as string, count: g._count._all }));
   const projects = projectGroups.map((g) => ({ key: g.status as string, count: g._count._all }));
@@ -85,7 +84,7 @@ export default async function PipelineSummary() {
                 <tr key={r.stage}>
                   <td className="primary">{r.label}</td>
                   <td data-label="Leads" className="num">{r.count}</td>
-                  <td data-label="Share of open pipeline" className="num">{r.open ? `${sharePercent(r.count, open)}%` : "Closed"}</td>
+                  <td data-label="Share of open pipeline" className="num">{r.open ? `${sharePercent(r.count, open)}%` : r.stage === "ON_HOLD" ? "Paused" : "Closed"}</td>
                 </tr>
               ))}
             </tbody>

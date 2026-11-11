@@ -13,6 +13,7 @@ import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMembers
 import { canTakeHandover, describeWork, validateOffboard, validateReactivation } from "@/lib/offboarding";
 import { loadOpenWork } from "@/lib/offboarding-server";
 import { DONE_STATUSES } from "@/lib/incidents";
+import { CLOSED_STAGES } from "@/lib/leads";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -280,7 +281,7 @@ export async function offboardPerson(formData: FormData) {
           await tx.taskEvent.create({ data: { taskId: t.id, actorId: admin.id, type: "reassigned", detail: { from: id, to, reason: "offboarding" } } });
         }
         moved.tasks = tasks.length;
-        moved.leads = (await tx.lead.updateMany({ where: { ownerId: id, stage: { notIn: ["WON", "LOST"] } }, data: { ownerId: to } })).count;
+        moved.leads = (await tx.lead.updateMany({ where: { ownerId: id, stage: { notIn: [...CLOSED_STAGES] } }, data: { ownerId: to } })).count;
         const projects = await tx.project.findMany({ where: { ownerId: id, status: { in: ["PLANNING", "ACTIVE", "ON_HOLD", "MAINTENANCE"] } }, select: { id: true } });
         for (const p of projects) {
           await tx.project.update({ where: { id: p.id }, data: { ownerId: to } });

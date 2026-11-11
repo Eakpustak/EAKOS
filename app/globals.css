@@ -548,8 +548,13 @@ details.ver .prose { margin-top: .6rem; }
 .badge.ld-qualified { color: var(--link); background: var(--primary-soft); border-color: transparent; }
 .badge.ld-proposal { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
 .badge.ld-won { color: var(--success); background: var(--success-soft); border-color: transparent; }
+.badge.ld-delivery { color: var(--info); background: var(--info-soft); border-color: transparent; }
+.badge.ld-completed { color: var(--success); background: var(--success-soft); border-color: transparent; }
 .badge.ld-lost { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
 .badge.ld-lost::before { border-radius: 1px; }
+.badge.ld-cancelled { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
+.badge.ld-cancelled::before { border-radius: 1px; }
+.badge.ld-on_hold { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
 .fu-overdue { color: var(--danger); font-weight: 600; }
 .fu-none { color: var(--warning); font-weight: 600; }
 .timeline .kind { display: inline-block; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-3); margin-right: .4rem; }

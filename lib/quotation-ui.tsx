@@ -5,6 +5,7 @@ import { CURRENCIES } from "./expenses";
 import { MAX_TERMS, displayQuoteStatus, quoteStatusLabel } from "./quotations";
 import { formatMoney } from "./sales-invoices";
 import { LineFields, type FormValues } from "./sales-invoice-ui";
+import { LEAD_CLIENT } from "./deal-links";
 import { fmtDate } from "./tasks";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -40,13 +41,23 @@ export function QuoteTable({ rows, today, empty }: { rows: Row[]; today: string;
 }
 
 /** The quotation form. Plain HTML, no client script. Values come back via the URL after an error (same as the invoice form). */
-export function QuoteFields({ v, clients, today, defaultValidUntil }: { v: FormValues; clients: { id: string; name: string }[]; today: string; defaultValidUntil: string }) {
+/** `deal` is set when the quotation is being made for a deal (V3): the deal id travels as a hidden field and is re-checked on the server. */
+export type QuoteDeal = { leadId: string; organizationName: string; clientMode: "linked" | "matched" | "create" | "blocked" };
+
+export function QuoteFields({ v, clients, today, defaultValidUntil, deal }: { v: FormValues; clients: { id: string; name: string }[]; today: string; defaultValidUntil: string; deal?: QuoteDeal }) {
+  const hint = !deal ? "Active clients only. Add one under Clients."
+    : deal.clientMode === "linked" ? "This deal already belongs to this client."
+    : deal.clientMode === "matched" ? "An existing client has this deal's name. You can choose another."
+    : deal.clientMode === "blocked" ? "A client with this deal's name exists but is deactivated. Reactivate it under Clients, or choose another."
+    : "No client has this name yet. Creating one uses only the deal's company, email and phone.";
   return (
     <>
+      {deal ? <input type="hidden" name="leadId" value={deal.leadId} /> : null}
       <div className="form-grid">
-        <Field id="clientId" label="Client" required hint="Active clients only. Add one under Clients.">
+        <Field id="clientId" label="Client" required hint={hint}>
           <select id="clientId" name="clientId" required defaultValue={v.clientId ?? ""}>
             <option value="" disabled>Choose a client…</option>
+            {deal?.clientMode === "create" ? <option value={LEAD_CLIENT}>Create “{deal.organizationName}” from this deal</option> : null}
             {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </Field>

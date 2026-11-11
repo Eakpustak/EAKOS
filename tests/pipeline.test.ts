@@ -27,8 +27,8 @@ test("stage breakdown is ordered, zero-filled, merges duplicates and ignores unk
     { stage: "WON", count: 2 }, { stage: "NEW", count: 3 }, { stage: "NEW", count: 1 },
     { stage: "BOGUS", count: 99 }, { stage: "toString", count: 5 },
   ]);
-  assert.deepEqual(rows.map((r) => r.stage), ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "LOST"]);
-  assert.deepEqual(rows.map((r) => r.count), [4, 0, 0, 0, 2, 0]);
+  assert.deepEqual(rows.map((r) => r.stage), ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "ON_HOLD", "WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"]);
+  assert.deepEqual(rows.map((r) => r.count), [4, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
   assert.equal(rows.find((r) => r.stage === "NEW")?.open, true);
   assert.equal(rows.find((r) => r.stage === "WON")?.open, false);
   assert.equal(rows.find((r) => r.stage === "LOST")?.open, false);

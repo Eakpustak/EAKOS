@@ -19,13 +19,19 @@ export default async function NewSalesInvoice({ searchParams }: { searchParams: 
   const user = await requireUser();
   if (!can(user, "finance.records.manage")) redirect("/");
   const clients = await db.client.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });
+  // V3: /sales-invoices/new?leadId=&projectId= starts an invoice for a deal. Only the deal's client id is read here (to preselect it);
+  // nothing else about the deal is shown to the Finance head, and the action checks the links again.
+  const leadId = (searchParams.leadId ?? "").slice(0, 60), projectId = (searchParams.projectId ?? "").slice(0, 60);
+  const dealClient = leadId ? (await db.lead.findUnique({ where: { id: leadId }, select: { clientId: true } }))?.clientId : undefined;
   return (
     <Shell>
       <PageHeader title="New invoice" crumbs={[{ label: "Sales invoices", href: "/sales-invoices" }, { label: "New" }]} description="Saved as a draft. Nothing is sent to the client." />
       <Flash error={searchParams.error} />
       <form action={saveInvoice} className="panel">
         <input type="hidden" name="clientToken" value={searchParams.clientToken || randomUUID()} />
-        <InvoiceFields v={searchParams} clients={clients} today={todayStr()} />
+        {leadId ? <input type="hidden" name="leadId" value={leadId} /> : null}
+        {projectId ? <input type="hidden" name="projectId" value={projectId} /> : null}
+        <InvoiceFields v={{ ...(dealClient ? { clientId: dealClient } : {}), ...searchParams }} clients={clients} today={todayStr()} />
         <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href="/sales-invoices">Cancel</Link></div>
       </form>
     </Shell>

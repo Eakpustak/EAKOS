@@ -1,5 +1,5 @@
 import { isHeadOf } from "./dept-rules";
-import { LEAD_STAGES, OPEN_STAGES, SALES_SLUG, STAGE_LABEL } from "./leads";
+import { LEAD_STAGES, OPEN_STAGES, SALES_SLUG, STAGE_LABEL, WON_STAGES } from "./leads";
 import { MANAGEMENT_SLUG } from "./hub";
 
 /**
@@ -35,6 +35,15 @@ export function stageBreakdown(groups: { stage: string; count: number }[]): Stag
 
 export function openLeadTotal(rows: StageRow[]): number {
   return rows.filter((r) => r.open).reduce((n, r) => n + r.count, 0);
+}
+
+/**
+ * Closed outcomes for the win rate (V3 D10): WON, DELIVERY and COMPLETED all count as won, LOST as lost.
+ * CANCELLED counts as neither: it is a deal that was won and then fell through, and it is no more a lost lead than a won one.
+ * ON_HOLD counts as nothing: it has not finished.
+ */
+export function closedOutcomes(groups: { key: string; count: number }[]): { won: number; lost: number } {
+  return { won: WON_STAGES.reduce((n, s) => n + countFor(groups, s), 0), lost: countFor(groups, "LOST") };
 }
 
 /** Share of closed leads that were won, as a whole percent. null when nothing closed (no fake 0%). */

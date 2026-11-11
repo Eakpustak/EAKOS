@@ -158,6 +158,8 @@ const RECORD_LEVEL = new Set([
   "canAccessHandover", "canReadDocument", "canManageDocuments", "canViewProfile", "canViewLeave", "canViewExpense", "canViewPurchase",
   "canViewService", "canViewCase", "canOwnItem", "canAssign", "canAssignRole", "canConvert", "canAssignIncident", "canReadItem",
   "canEditItem", "canManageItem", "canPublishItem", "canPublishTo", "canEditInvoice", "canEditQuotation",
+  // V3: decided on a loaded lead (owner or Sales head, and its stage); listed in the catalogue as work.quotations.draft. Send, accept and convert stay finance.records.manage
+  "canQuoteLead", "canReadDealQuotation", "canEditDealQuotation",
   // helpers that are not permissions
   "canOpen", "canonicalCategory", "canTakeHandover",
 ]);
