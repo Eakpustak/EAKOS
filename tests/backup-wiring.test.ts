@@ -16,10 +16,10 @@ test("backups page: admin-only, read-only, no actions file, no input from the br
 });
 
 test("backups nav item sits under Administration, which is ADMIN-only", () => {
-  const shell = read("lib/shell.tsx");
-  const admin = shell.slice(shell.indexOf('label: "Administration"'));
-  assert.ok(admin.includes('href="/admin/backups"'));
-  assert.ok(admin.indexOf('user.systemRole === "ADMIN"') > -1 && admin.indexOf('user.systemRole === "ADMIN"') < admin.indexOf("/admin/backups"));
+  const shell = read("lib/nav.ts");
+  const admin = shell.slice(shell.indexOf('label: "Admin"'));
+  assert.ok(admin.includes('"/admin/backups"'));
+  assert.ok(admin.indexOf('u.systemRole === "ADMIN"') > -1 && admin.indexOf('u.systemRole === "ADMIN"') < admin.indexOf("/admin/backups"));
   assert.ok(/backups: Database/.test(read("lib/shell-client.tsx")), "icon registered");
 });
 

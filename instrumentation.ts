@@ -1,7 +1,9 @@
-/** Runs once when the Node server starts. Starts the notification email worker (no-op without SMTP settings). */
+/** Runs once when the Node server starts. Starts the notification email worker (no-op without SMTP settings) and the escalation check for stalled work. */
 export async function register() {
   if (process.env.NEXT_RUNTIME === "nodejs") {
     const { startMailWorker } = await import("./lib/mail-worker");
     startMailWorker();
+    const { startEscalationWorker } = await import("./lib/escalation-worker");
+    startEscalationWorker();
   }
 }

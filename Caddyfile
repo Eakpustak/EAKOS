@@ -6,5 +6,10 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
 	}
+	# The public enquiry form (and its server action, which posts to the same path) never needs a large body.
+	@enquiry path /enquiry /enquiry/*
+	request_body @enquiry {
+		max_size 32KB
+	}
 	reverse_proxy app:3000
 }

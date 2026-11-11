@@ -8,7 +8,9 @@ import { db } from "@/lib/db";
 import { PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { OPEN_STAGES, WON_STAGES } from "@/lib/leads";
-import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff, ackWindowHours } from "@/lib/handovers";
+import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff } from "@/lib/handovers";
+import { loadSla } from "@/lib/sla-server";
+import { formatLimit } from "@/lib/sla";
 import { PROJECT_STATUSES, projectStatusLabel } from "@/lib/projects";
 import { closedOutcomes, closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent, stageBreakdown, winRatePercent } from "@/lib/pipeline";
 
@@ -25,6 +27,7 @@ export default async function PipelineSummary() {
   if (!can(user, "sales.pipeline.read")) redirect("/");
 
   const today = todayStr();
+  const { ackHours } = (await loadSla()).values;
   const t = new Date(`${today}T00:00:00.000Z`);
   const [byStage, overdue, none, closedGroups, handoverGroups, unacknowledged, projectGroups] = await Promise.all([
     db.lead.groupBy({ by: ["stage"], _count: { _all: true } }),
@@ -32,7 +35,7 @@ export default async function PipelineSummary() {
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: null } }),
     db.lead.groupBy({ by: ["stage"], where: { stage: { in: [...WON_STAGES, "LOST"] }, closedAt: { gte: closedWindowStart() } }, _count: { _all: true } }),
     db.handover.groupBy({ by: ["status"], where: { leadId: { not: null } }, _count: { _all: true } }),
-    db.handover.count({ where: { leadId: { not: null }, status: "PENDING", sentAt: { lt: ackCutoff() } } }),
+    db.handover.count({ where: { leadId: { not: null }, status: "PENDING", sentAt: { lt: ackCutoff(new Date(), ackHours) } } }),
     db.project.groupBy({ by: ["status"], where: { handover: { is: { leadId: { not: null } } } }, _count: { _all: true } }),
   ]);
 
@@ -95,7 +98,7 @@ export default async function PipelineSummary() {
       <section className="section" aria-labelledby="handover-h">
         <div className="section-head"><h2 id="handover-h">Delivery handovers from leads <span className="muted num">({handoverTotal})</span></h2></div>
         <p className="hint" style={{ marginBottom: ".75rem" }}>
-          {unacknowledged} awaiting acknowledgement for more than {ackWindowHours()} hours.
+          {unacknowledged} awaiting acknowledgement for more than {formatLimit(ackHours, "hours")}.
         </p>
         <div className="table-wrap"><div className="table-scroll">
           <table className="responsive">

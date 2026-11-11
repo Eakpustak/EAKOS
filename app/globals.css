@@ -771,3 +771,10 @@ fieldset.dept-picker legend { padding: 0 .4rem; font-size: .85rem; font-weight: 
   .app { display: block; }
   main { max-width: none; padding: 0; }
 }
+
+/* ---- Deal page (V3 slice 2.2): stage bar steps that are not reached yet, and the tab links ---- */
+.lifecycle li.locked { color: var(--text-3); background: transparent; border-style: dashed; }
+.deal-tabs { display: flex; flex-wrap: wrap; gap: .25rem; margin: 0 0 1.25rem; padding: 0; list-style: none; border-bottom: 1px solid var(--border); }
+.deal-tabs a { display: block; padding: .5rem .85rem; color: var(--text-2); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.deal-tabs a:hover { color: var(--text); }
+.deal-tabs a[aria-current="page"] { color: var(--link); border-bottom-color: var(--primary); font-weight: 600; }

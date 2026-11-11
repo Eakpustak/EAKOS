@@ -18,7 +18,7 @@ function todayUtcStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function HandoverTable({ rows, empty, children }: { rows: Row[]; empty: string; children?: React.ReactNode }) {
+export function HandoverTable({ rows, empty, ackHours, children }: { rows: Row[]; empty: string; ackHours: number; children?: React.ReactNode }) {
   if (rows.length === 0) {
     return (
       <div className="table-wrap">
@@ -34,7 +34,7 @@ export function HandoverTable({ rows, empty, children }: { rows: Row[]; empty: s
           <thead><tr><th>Handover</th><th>From</th><th>To</th><th>Status</th><th>Due</th></tr></thead>
           <tbody>
             {rows.map((h) => {
-              const ackLate = isAckOverdue(h, now);
+              const ackLate = isAckOverdue(h, now, ackHours);
               const late = h.status === "ACCEPTED" && !!h.dueAt && h.dueAt.toISOString().slice(0, 10) < todayUtcStr();
               return (
                 <tr key={h.id}>

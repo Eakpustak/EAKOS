@@ -363,3 +363,74 @@ export function decideStage(u: LeadViewer, l: LeadLike, to: string, reason?: str
 }
 
 export const MANUAL_TRANSITION_IDS: TransitionId[] = TRANSITIONS.filter((t) => t.trigger === "manual").map((t) => t.id);
+
+// ---- Next action (V3 slice 2.3) -------------------------------------------------------------------------------------------------
+
+export type NextActionInput = {
+  stage: string;
+  heldFromStage?: string | null;
+  salesOwner: string;
+  lastActivityAt: Date;
+  /** Newest quotation / handover / project / financial status the VIEWER may read; null when none or hidden. The stage alone still gives a generic answer. */
+  quotation?: { number: string; status: string } | null;
+  handover?: { status: string; receiver: string; sentAt: Date } | null;
+  project?: { status: string; owner: string } | null;
+  financial?: "none" | "invoiced" | "partially_paid" | "paid" | null;
+  /** Pages the viewer may open for the action. Absent = no link, never a dead one. */
+  links?: { newQuotation?: string; quotation?: string; newHandover?: string; handover?: string; project?: string; newInvoice?: string };
+};
+export type NextAction = { owner: string; label: string; href: string | null; waitingSince: Date | null };
+
+/** "2 days", "5 hours", "just now". `now` is passed in: this file reads no clock. */
+export function waitingLabel(since: Date, now: Date): string {
+  const mins = Math.max(0, Math.floor((now.getTime() - since.getTime()) / 60_000));
+  if (mins < 60) return mins < 2 ? "just now" : `${mins} minutes`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 48) return `${hrs} hour${hrs === 1 ? "" : "s"}`;
+  return `${Math.floor(hrs / 24)} days`;
+}
+
+/**
+ * One rule per state, first match wins. Returns null when nothing is expected (lost, cancelled, or fully paid).
+ * Owners are role names or the Sales owner's name; the caller shows them as written.
+ */
+export function nextAction(d: NextActionInput): NextAction | null {
+  const L = d.links ?? {};
+  const act = (owner: string, label: string, href: string | null | undefined, waitingSince: Date | null = null): NextAction => ({ owner, label, href: href ?? null, waitingSince });
+  const at = d.stage === "ON_HOLD" ? d.heldFromStage ?? "" : d.stage;
+
+  if (d.stage === "LOST" || d.stage === "CANCELLED") return null;
+  if (d.stage === "ON_HOLD") return act(d.salesOwner, `Decide whether to resume or cancel this deal${d.heldFromStage ? ` (paused from ${stageLabel(d.heldFromStage)})` : ""}`, null, d.lastActivityAt);
+
+  switch (at) {
+    case "NEW": return act(d.salesOwner, "Make first contact", null, d.lastActivityAt);
+    case "CONTACTED": return act(d.salesOwner, "Qualify the lead", null, d.lastActivityAt);
+    case "QUALIFIED": return act(d.salesOwner, "Make a quotation", L.newQuotation, d.lastActivityAt);
+    case "PROPOSAL": {
+      const q = d.quotation;
+      if (q?.status === "DRAFT") return act("Finance head", `Send quotation ${q.number}`, L.quotation, d.lastActivityAt);
+      if (q?.status === "SENT") return act(d.salesOwner, `Follow up on quotation ${q.number} with the client`, L.quotation, d.lastActivityAt);
+      return act(d.salesOwner, "Record the client's answer", null, d.lastActivityAt);
+    }
+    case "WON": {
+      const h = d.handover;
+      if (!h) return act(d.salesOwner, "Hand over for delivery", L.newHandover, d.lastActivityAt);
+      if (h.status === "PENDING") return act(`${h.receiver} (delivery)`, "Accept the delivery request", L.handover, h.sentAt);
+      if (h.status === "CLARIFICATION_REQUESTED") return act(d.salesOwner, "Answer the delivery team's question", L.handover, h.sentAt);
+      if (h.status === "REJECTED") return act(d.salesOwner, "Revise the handover and send it again", L.handover, h.sentAt);
+      if (h.status === "ACCEPTED") return act(`${h.receiver} (delivery)`, "Start the project", L.handover, h.sentAt);
+      return act(d.salesOwner, "Hand over for delivery", L.newHandover, d.lastActivityAt);
+    }
+    case "DELIVERY": {
+      const p = d.project;
+      if (p && p.status !== "CANCELLED") return act(`${p.owner} (delivery)`, `Deliver the project (${p.status.toLowerCase().replace("_", " ")})`, L.project, d.lastActivityAt);
+      return act("Delivery team", "Start the project", L.handover ?? L.project, d.lastActivityAt);
+    }
+    case "COMPLETED": {
+      if (d.financial === "paid") return null;
+      if (d.financial === "invoiced" || d.financial === "partially_paid") return act("Finance head", "Collect the payment", null, d.lastActivityAt);
+      return act("Finance head", "Raise the invoice", L.newInvoice, d.lastActivityAt);
+    }
+    default: return null;
+  }
+}

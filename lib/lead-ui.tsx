@@ -37,7 +37,7 @@ export function LeadTable({ rows, empty }: { rows: Row[]; empty: string }) {
             {rows.map((l) => (
               <tr key={l.id}>
                 <td className="primary">
-                  <Link className="row-link" href={`/leads/${l.id}`}>{l.organizationName}</Link>
+                  <Link className="row-link" href={`/deals/${l.id}`}>{l.organizationName}</Link>
                   <span className="sub-line">{l.contactName}</span>
                 </td>
                 <td data-label="Stage"><StageBadge stage={l.stage} /></td>

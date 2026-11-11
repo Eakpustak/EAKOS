@@ -161,6 +161,8 @@ export function projectEventText(e: { type: string; fromStatus?: string | null; 
     if (e.toStatus === "ACTIVE" && e.fromStatus === "PLANNING") return "Started";
     return `Status changed to ${projectStatusLabel(e.toStatus).toLowerCase()}`;
   }
+  if (e.type === "blocker") return "Blocked";
+  if (e.type === "blocker_cleared") return "Blocker cleared";
   if (e.type === "owner_changed") return "Owner changed";
   if (e.type === "deal_review") return "Flagged for review: its deal changed";
   return e.type;

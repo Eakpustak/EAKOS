@@ -1,8 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { canViewIncidents } from "./incidents";
 import { canViewRecords } from "./finance-records";
-import { isSalesMember, visibleLeadWhere } from "./leads";
-import { searchWhere as leadTermWhere } from "./lead-search";
 import { visibleProjectWhere } from "./projects";
 import { visibleContentWhere } from "./hub";
 import { documentReadWhere } from "./documents";
@@ -50,13 +48,13 @@ export function parseSearchQuery(raw: string | string[] | undefined): ParsedQuer
   return { q, state: "ok" };
 }
 
-export const SEARCH_GROUPS = ["people", "projects", "leads", "documents", "hub", "sales-invoices", "quotations", "vendor-records", "incidents"] as const;
+export const SEARCH_GROUPS = ["deals", "people", "projects", "documents", "hub", "sales-invoices", "quotations", "vendor-records", "incidents"] as const;
 export type SearchGroup = (typeof SEARCH_GROUPS)[number];
 
 export const GROUP_LABEL: Record<SearchGroup, string> = {
+  deals: "Deals",
   people: "People",
   projects: "Projects",
-  leads: "Leads",
   documents: "Employee documents",
   hub: "Company hub",
   "sales-invoices": "Sales invoices",
@@ -71,12 +69,11 @@ export function isSearchGroup(v: string): v is SearchGroup {
 
 /**
  * Role gate per group. People, projects, documents and the hub are open to every signed-in employee because their own filters
- * (below) already decide the rows. Leads need Sales; finance groups need the finance gate; incidents need Technology.
+ * (below) already decide the rows. Deals are filtered per row by `lib/deal-search.ts` (V3 3.3: a deal is found only through a door the viewer can already open); finance groups need the finance gate; incidents need Technology.
  */
 export function allowedGroups(u: SearchViewer): SearchGroup[] {
   return SEARCH_GROUPS.filter((g) => {
     switch (g) {
-      case "leads": return isSalesMember(u);
       case "sales-invoices": case "quotations": case "vendor-records": return canViewRecords(u);
       case "incidents": return canViewIncidents(u);
       default: return true;
@@ -94,11 +91,6 @@ export function peopleWhere(q: string): Prisma.UserWhereInput {
 
 export function projectsWhere(u: SearchViewer, q: string): Prisma.ProjectWhereInput {
   return { AND: [visibleProjectWhere(u), { OR: [{ name: ci(q) }, { description: ci(q) }] }] };
-}
-
-export function leadsWhere(u: SearchViewer, q: string): Prisma.LeadWhereInput {
-  // `leadTermWhere` is the Leads page's own matcher (company, contact, email, phone digits), so both agree on what a term matches.
-  return { AND: [visibleLeadWhere(u), leadTermWhere(q) ?? { id: { in: [] } }] };
 }
 
 export function documentsWhere(u: SearchViewer, q: string): Prisma.EmployeeDocumentWhereInput {
@@ -132,7 +124,7 @@ export type SearchHit = { id: string; title: string; detail: string; href: strin
 /** Detail-page address per group. IDs come from the database, but are encoded anyway. */
 export function hitHref(group: SearchGroup, id: string): string {
   const base: Record<SearchGroup, string> = {
-    people: "/directory", projects: "/projects", leads: "/leads", documents: "/documents", hub: "/hub",
+    deals: "/deals", people: "/directory", projects: "/projects", documents: "/documents", hub: "/hub",
     "sales-invoices": "/sales-invoices", quotations: "/quotations", "vendor-records": "/invoices", incidents: "/incidents",
   };
   return `${base[group]}/${encodeURIComponent(id)}`;

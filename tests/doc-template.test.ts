@@ -135,14 +135,15 @@ test("all three numbering sites use the template inside the transaction", () => 
 test("new quotations are pre-filled with the default terms without overriding what was typed; nav item is for managers only", () => {
   // Template terms come first and ...searchParams last, so text typed before an error is never overwritten (V3 may add a deal's client preselect between them).
   assert.match(read("app/quotations/new/page.tsx"), /v=\{\{ terms: tpl\.quoteTerms \?\? "",.*\.\.\.searchParams \}\}/);
-  assert.match(read("lib/shell.tsx"), /can\(user, "finance.records.manage"\) && <NavItem key="doc-templates" href="\/document-templates"/);
+  assert.match(read("lib/nav.ts"), /can\(u, "finance.records.manage"\), e\("doc-templates", "\/document-templates"/);
 });
 
 test("migration and schema agree on the columns, the single row and the checks", () => {
   // The table was created by one migration and extended by a later one (the logo columns), so both are read.
   const sql = read("prisma/migrations/20261209000000_doc_template/migration.sql") + read("prisma/migrations/20261215000000_template_logo/migration.sql");
   const schema = read("prisma/schema.prisma");
-  const model = schema.slice(schema.indexOf("model DocTemplate"));
+  const start = schema.indexOf("model DocTemplate");
+  const model = schema.slice(start, schema.indexOf("\n}\n", start)); // this model only, not every model written after it
   const cols = [...model.matchAll(/^\s{2}(\w+)\s+(String|Int|Boolean|DateTime)(\?)?/gm)].map((x) => x[1]);
   for (const c of cols) assert.ok(sql.includes(`"${c}"`), `column ${c} in the migration`);
   assert.ok(model.includes('@relation("DocTemplateEditor"') && schema.includes('@relation("DocTemplateEditor")'), "relation on both sides");

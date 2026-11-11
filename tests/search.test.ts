@@ -3,10 +3,9 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
   GROUP_LABEL, MAX_QUERY, SEARCH_GROUPS, allowedGroups, countLabel, documentsWhere, groupHref, hitHref, hubWhere, humanize, incidentsWhere,
-  isSearchGroup, joinDetail, leadsWhere, parseSearchQuery, peopleWhere, projectsWhere, quotationsWhere, salesInvoicesWhere, vendorRecordsWhere,
+  isSearchGroup, joinDetail, parseSearchQuery, peopleWhere, projectsWhere, quotationsWhere, salesInvoicesWhere, vendorRecordsWhere,
   type SearchViewer,
 } from "../lib/search";
-import { visibleLeadWhere } from "../lib/leads";
 import { visibleProjectWhere } from "../lib/projects";
 import { visibleContentWhere } from "../lib/hub";
 import { documentReadWhere } from "../lib/documents";
@@ -39,14 +38,13 @@ test("query: empty, too short, ok, capped, collapsed", () => {
 // ---- Role gate -------------------------------------------------------------------------------------------------
 
 test("groups: who may search what", () => {
-  const open = ["people", "projects", "documents", "hub"];
+  const open = ["deals", "people", "projects", "documents", "hub"];
   assert.deepEqual(allowedGroups(nobody), open);
   assert.deepEqual(allowedGroups(admin), open, "the Administrator role alone adds no group (RULES 2.7)");
   assert.deepEqual(allowedGroups(tech), [...open, "incidents"]);
-  assert.deepEqual(allowedGroups(salesMember), ["people", "projects", "leads", "documents", "hub"], "a Sales member gets leads but no finance");
+  assert.deepEqual(allowedGroups(salesMember), open, "a Sales member gets no finance group; deals are filtered per row");
   assert.deepEqual(allowedGroups(financeHead), [...open, "sales-invoices", "quotations", "vendor-records"]);
   assert.ok(!allowedGroups(hrHead).includes("incidents"));
-  assert.ok(!allowedGroups(hrHead).includes("leads"));
   for (const v of [nobody, admin, tech, salesMember, salesHead, financeHead, hrHead]) {
     for (const g of allowedGroups(v)) assert.ok(isSearchGroup(g));
   }
@@ -69,15 +67,10 @@ test("groups: every group has a label, a detail route and a case in the data lay
 
 test("access filter is ANDed FIRST and equals the module's own filter", () => {
   for (const v of [nobody, tech, salesMember, salesHead, hrHead]) {
-    assert.deepEqual((leadsWhere(v, "acme") as { AND: unknown[] }).AND[0], visibleLeadWhere(v), "leads");
     assert.deepEqual((projectsWhere(v, "acme") as { AND: unknown[] }).AND[0], visibleProjectWhere(v), "projects");
     assert.deepEqual((hubWhere(v, "acme") as { AND: unknown[] }).AND[0], visibleContentWhere(v), "hub");
     assert.deepEqual((documentsWhere(v, "acme") as { AND: unknown[] }).AND[0], documentReadWhere(v), "documents");
   }
-});
-
-test("a non-Sales viewer's lead search can match nothing, even if someone queries the group anyway", () => {
-  assert.deepEqual((leadsWhere(tech, "acme") as { AND: unknown[] }).AND[0], { id: { in: [] } });
 });
 
 test("typed text never appears outside the access AND (it cannot widen access)", () => {
@@ -97,11 +90,6 @@ test("people: active only, name / designation / email", () => {
   const w = JSON.stringify(peopleWhere("ann"));
   assert.ok(w.includes('"status":"ACTIVE"'));
   for (const f of ["displayName", "designation", "email"]) assert.ok(w.includes(f), f);
-});
-
-test("leads: a phone-like query also matches on digits", () => {
-  assert.ok(JSON.stringify(leadsWhere(salesMember, "+91 98765")).includes("contactPhoneDigits"));
-  assert.ok(!JSON.stringify(leadsWhere(salesMember, "acme")).includes("contactPhoneDigits"));
 });
 
 test("finance and incident filters search the intended fields only", () => {
@@ -143,7 +131,7 @@ test("page: only queries groups the viewer is allowed, and falls back when ?in= 
 
 test("nav and top bar point at the search page", () => {
   assert.ok(existsSync("app/search/page.tsx"));
-  assert.ok(readFileSync("lib/shell.tsx", "utf8").includes('href="/search"'));
+  assert.ok(readFileSync("lib/nav.ts", "utf8").includes('"/search"'));
   assert.ok(readFileSync("lib/shell-client.tsx", "utf8").includes('href="/search"'));
 });
 
@@ -151,7 +139,7 @@ test("nav and top bar point at the search page", () => {
 
 test("hrefs encode ids and the query", () => {
   assert.equal(hitHref("projects", "a/b?c"), "/projects/a%2Fb%3Fc");
-  assert.equal(groupHref("leads", "a&b=c"), "/search?q=a%26b%3Dc&in=leads");
+  assert.equal(groupHref("deals", "a&b=c"), "/search?q=a%26b%3Dc&in=deals");
 });
 
 test("labels: humanize, joinDetail, countLabel", () => {

@@ -14,6 +14,8 @@ import { canTakeHandover, describeWork, validateOffboard, validateReactivation }
 import { loadOpenWork } from "@/lib/offboarding-server";
 import { DONE_STATUSES } from "@/lib/incidents";
 import { CLOSED_STAGES } from "@/lib/leads";
+import { OFFBOARD_LEAD_TEXT, shouldTellNewPerson } from "@/lib/reassign";
+import { isSystemAccount } from "@/lib/enquiry";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -186,8 +188,9 @@ export async function setUserStatus(formData: FormData) {
   if (!id) back("error", "Choose a person first.");
   if (id === admin.id) back("error", "You cannot deactivate your own account.");
 
-  const existing = await db.user.findUnique({ where: { id }, select: { displayName: true } });
+  const existing = await db.user.findUnique({ where: { id }, select: { displayName: true, email: true } });
   if (!existing) back("error", "That person no longer exists.");
+  if (isSystemAccount(existing.email)) back("error", "This is a system account for website enquiries. It cannot be activated or changed.");
 
   try {
     await db.$transaction(async (tx) => {
@@ -218,6 +221,7 @@ export async function resetUserPassword(formData: FormData) {
 
   const target = await db.user.findUnique({ where: { id }, select: { displayName: true, email: true } });
   if (!target) back("error", "That person no longer exists.");
+  if (isSystemAccount(target.email)) back("error", "This is a system account for website enquiries. It cannot be given a password.");
   const weak = validatePassword(password, { email: target.email, displayName: target.displayName });
   if (weak) back("error", weak.replace("Password", "Temporary password"));
 
@@ -281,19 +285,29 @@ export async function offboardPerson(formData: FormData) {
           await tx.taskEvent.create({ data: { taskId: t.id, actorId: admin.id, type: "reassigned", detail: { from: id, to, reason: "offboarding" } } });
         }
         moved.tasks = tasks.length;
-        moved.leads = (await tx.lead.updateMany({ where: { ownerId: id, stage: { notIn: [...CLOSED_STAGES] } }, data: { ownerId: to } })).count;
+        // V3 slice 4.4: every moved deal gets its history line and the new owner a notice, like a manual reassignment (history was silent before).
+        const leads = await tx.lead.findMany({ where: { ownerId: id, stage: { notIn: [...CLOSED_STAGES] } }, select: { id: true } });
+        for (const l of leads) {
+          await tx.lead.update({ where: { id: l.id }, data: { ownerId: to, lastActivityAt: now } });
+          await tx.leadInteraction.create({ data: { leadId: l.id, actorId: admin.id, type: "OWNER", summary: OFFBOARD_LEAD_TEXT } });
+          if (shouldTellNewPerson(admin.id, to)) await tx.notification.create({ data: { userId: to, type: "lead.assigned", title: "A lead was assigned to you", leadId: l.id } });
+        }
+        moved.leads = leads.length;
         const projects = await tx.project.findMany({ where: { ownerId: id, status: { in: ["PLANNING", "ACTIVE", "ON_HOLD", "MAINTENANCE"] } }, select: { id: true } });
         for (const p of projects) {
           await tx.project.update({ where: { id: p.id }, data: { ownerId: to } });
           await tx.projectEvent.create({ data: { projectId: p.id, actorId: admin.id, type: "owner_changed", note: "Owner changed because the previous owner left the company." } });
+          if (shouldTellNewPerson(admin.id, to)) await tx.notification.create({ data: { userId: to, type: "project.assigned", title: "You were made delivery owner of a project", projectId: p.id } });
         }
         moved.projects = projects.length;
         moved.checklistItems = (await tx.caseItem.updateMany({ where: { ownerId: id, status: "OPEN", case: { status: "OPEN" } }, data: { ownerId: to } })).count;
-        const handovers = await tx.handover.findMany({ where: { receiverId: id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } }, select: { id: true, senderId: true, toDepartmentId: true } });
+        const handovers = await tx.handover.findMany({ where: { receiverId: id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } }, select: { id: true, status: true, senderId: true, toDepartmentId: true } });
         const takeoverDepts = takeover?.memberships.map((m) => m.departmentId) ?? [];
         for (const h of handovers) {
           if (canTakeHandover(h, { id: to, departmentIds: takeoverDepts })) {
-            await tx.handover.update({ where: { id: h.id }, data: { receiverId: to } });
+            // The new receiver gets a full acknowledgement window (slice 4.4), and is told.
+            await tx.handover.update({ where: { id: h.id }, data: { receiverId: to, ...(h.status === "PENDING" ? { sentAt: now } : {}) } });
+            if (shouldTellNewPerson(admin.id, to)) await tx.notification.create({ data: { userId: to, type: "handover.received", title: "A handover needs your response", handoverId: h.id } });
             await tx.handoverEvent.create({ data: { handoverId: h.id, actorId: admin.id, type: "receiver_changed", detail: { text: "Receiver changed because the previous receiver left the company.", from: id, to } } });
             moved.handovers++;
           } else handoversLeft++;
@@ -355,6 +369,7 @@ export async function reactivatePerson(formData: FormData) {
   if (!id) back("error", "Choose a person first.");
   const target = await db.user.findUnique({ where: { id }, select: { displayName: true, email: true, status: true } });
   if (!target) back("error", "That person no longer exists.");
+  if (isSystemAccount(target.email)) backToPerson(id, "error", "This is a system account for website enquiries. It cannot be reactivated.");
   const notAllowed = validateReactivation(target);
   if (notAllowed) backToPerson(id, "error", notAllowed);
   const weak = validatePassword(password, { email: target.email, displayName: target.displayName });

@@ -1,8 +1,12 @@
 import { db } from "./db";
 import {
-  documentsWhere, hitHref, hubWhere, humanize, incidentsWhere, joinDetail, leadsWhere, peopleWhere, projectsWhere,
+  documentsWhere, hitHref, hubWhere, humanize, incidentsWhere, joinDetail, peopleWhere, projectsWhere,
   quotationsWhere, salesInvoicesWhere, vendorRecordsWhere, type SearchGroup, type SearchHit, type SearchViewer,
 } from "./search";
+import { dealHitTitle, dealsWhere } from "./deal-search";
+import { can } from "./permissions";
+import { dealRef } from "./deal-access";
+import { stageLabel } from "./lead-stages";
 
 /**
  * Runs ONE group's query. Only call it for a group in `allowedGroups(user)`: the role gate lives there, the row filter in `lib/search.ts`.
@@ -27,13 +31,19 @@ export async function searchGroup(group: SearchGroup, u: SearchViewer, q: string
       ]);
       return { total, hits: rows.map((r) => hit(r.id, r.name, joinDetail(humanize(r.status), r.department.name))) };
     }
-    case "leads": {
-      const where = leadsWhere(u, q);
+    case "deals": {
+      const finance = can(u, "finance.records.read");
+      const where = dealsWhere(u, q, finance);
       const [total, rows] = await Promise.all([
         db.lead.count({ where }),
-        db.lead.findMany({ where, orderBy: { lastActivityAt: "desc" }, skip, take, select: { id: true, organizationName: true, contactName: true, stage: true } }),
+        db.lead.findMany({ where, orderBy: { lastActivityAt: "desc" }, skip, take,
+          select: {
+            id: true, organizationName: true, stage: true, heldFromStage: true, ownerId: true, createdById: true, _count: { select: { invoices: true } },
+            handovers: { orderBy: { createdAt: "desc" }, take: 5, select: { title: true, project: { select: { name: true } } } },
+          },
+        }),
       ]);
-      return { total, hits: rows.map((r) => hit(r.id, r.organizationName, joinDetail(r.contactName, humanize(r.stage)))) };
+      return { total, hits: rows.map((r) => hit(r.id, dealHitTitle(u, { ...r, invoiceCount: r._count.invoices }, finance), joinDetail(dealRef(r.id), stageLabel(r.stage)))) };
     }
     case "documents": {
       const where = documentsWhere(u, q);

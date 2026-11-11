@@ -126,7 +126,7 @@ Goal: stalled work becomes visible and escalates.
 
 ### Slice 4.1 — SLA settings (S–M)
 
-- Store thresholds in `AppSetting`: handover acknowledgement hours (already `ackWindowHours()`), days a deal may sit in a stage, days an accepted handover may wait for a project update. Admin page under `app/admin` for the Sales head and Technology head.
+- Store thresholds in `AppSetting`: handover acknowledgement hours (already `ackWindowHours()`), days a deal may sit in a stage, days an accepted handover may wait for a project update. Page for the Sales head and Technology head at `/time-limits` (built outside `app/admin`, which is Administrator-only; see MEMORY section 78).
 - `lib/sla.ts`: pure `isStalled(deal, now, settings)`; tested with fixed dates.
 
 ### Slice 4.2 — Escalation job (M)

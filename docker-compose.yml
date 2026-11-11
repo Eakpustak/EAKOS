@@ -31,6 +31,9 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Administrator}
       HANDOVER_ACK_HOURS: ${HANDOVER_ACK_HOURS:-24}
+      # Escalation job (V3 4.2): how often stalled work is checked, in seconds (5 to 3600), and an off switch (set to off to stop it).
+      ESCALATION_INTERVAL_SECONDS: ${ESCALATION_INTERVAL_SECONDS:-300}
+      ESCALATION_JOB: ${ESCALATION_JOB:-on}
       # Email notifications (all optional; leave SMTP_HOST empty to keep notifications in-app only).
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

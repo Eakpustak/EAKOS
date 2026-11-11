@@ -1587,3 +1587,37 @@ model DocTemplate {
   updatedAt     DateTime @updatedAt
   updatedBy     User     @relation("DocTemplateEditor", fields: [updatedById], references: [id])
 }
+
+/// V3 slice 4.2: one row per escalation notice, per item, per level, per episode (clockStart). The unique key is the idempotency key: a second
+/// insert for the same key fails, so the job cannot notify twice. No relations on purpose: the record outlives the item it describes.
+model Escalation {
+  id           String   @id @default(cuid())
+  /// handover | deal | project (CHECK in the migration)
+  kind         String
+  itemId       String
+  /// 1 = the owner, 2 = the head after twice the limit (CHECK in the migration)
+  level        Int
+  /// When the clock started: the handover's sentAt, or the deal's / project's last activity at that time.
+  clockStart   DateTime
+  recipientIds String[]
+  createdAt    DateTime @default(now())
+
+  @@unique([kind, itemId, level, clockStart])
+  @@index([createdAt])
+}
+
+/// V3 slice 5.1: one row per attempt on the public enquiry form that reached the database, so the throttle does not depend on memory.
+/// Holds only keyed hashes (HMAC with the server secret) of the network address and the email, never the raw values, and no message text.
+/// Throttled requests are not recorded (a block does not extend itself). Rows older than a week are deleted by the form action itself.
+model EnquiryAttempt {
+  id        String   @id @default(cuid())
+  ipHash    String
+  emailHash String?
+  /// accepted | honeypot | invalid | failed (CHECK in the migration).
+  outcome   String
+  createdAt DateTime @default(now())
+
+  @@index([ipHash, createdAt])
+  @@index([emailHash, createdAt])
+  @@index([createdAt])
+}

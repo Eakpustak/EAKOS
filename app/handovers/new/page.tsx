@@ -42,7 +42,7 @@ export default async function NewHandover({ searchParams }: { searchParams: P })
     lead = await db.lead.findUnique({ where: { id: v.leadId } });
     if (!lead || !canAccessLead(user, lead)) redirect("/leads");
     if (!canHandOverLead(user, lead)) {
-      redirect(`/leads/${lead.id}?error=${encodeURIComponent("Only the lead's owner or the Sales head can hand it over, and only once the deal is won.")}`);
+      redirect(`/deals/${lead.id}?error=${encodeURIComponent("Only the lead's owner or the Sales head can hand it over, and only once the deal is won.")}`);
     }
   }
   const salesMembership = lead ? user.memberships.find((m) => m.department.slug === SALES_SLUG) : undefined;
@@ -90,7 +90,7 @@ export default async function NewHandover({ searchParams }: { searchParams: P })
         {lead && <input type="hidden" name="leadId" value={lead.id} />}
         {lead && (
           <p className="hint" style={{ marginBottom: "1rem" }}>
-            Delivery handover for lead <Link href={`/leads/${lead.id}`}>{lead.organizationName}</Link>. The receiver may not be able to open the lead,
+            Delivery handover for lead <Link href={`/deals/${lead.id}`}>{lead.organizationName}</Link>. The receiver may not be able to open the lead,
             so the context below is copied into the handover. Edit it before sending.
           </p>
         )}
