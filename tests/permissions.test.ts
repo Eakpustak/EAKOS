@@ -121,10 +121,10 @@ test("the Access page is admin only, read-only and takes no write path", () => {
 });
 
 test("the nav link sits under Administration only, and the page exists", () => {
-  const shell = read("lib/shell.tsx");
-  const adminBlock = shell.slice(shell.indexOf('label: "Administration"'));
-  assert.ok(adminBlock.includes('href="/admin/access"'));
-  assert.equal(shell.split('href="/admin/access"').length - 1, 1);
+  const shell = read("lib/nav.ts");
+  const adminBlock = shell.slice(shell.indexOf('label: "Admin"'));
+  assert.ok(adminBlock.includes('"/admin/access"'));
+  assert.equal(shell.split('"/admin/access"').length - 1, 1);
   assert.ok(read("lib/shell-client.tsx").includes("access: ShieldCheck"));
 });
 
@@ -160,6 +160,8 @@ const RECORD_LEVEL = new Set([
   "canEditItem", "canManageItem", "canPublishItem", "canPublishTo", "canEditInvoice", "canEditQuotation",
   // V3: decided on a loaded lead (owner or Sales head, and its stage); listed in the catalogue as work.quotations.draft. Send, accept and convert stay finance.records.manage
   "canQuoteLead", "canReadDealQuotation", "canEditDealQuotation",
+  // V3 slice 2.2: the union of the lead, handover, project and invoice rules on a loaded deal; grants nothing of its own
+  "canAccessDeal",
   // helpers that are not permissions
   "canOpen", "canonicalCategory", "canTakeHandover",
 ]);
@@ -212,7 +214,7 @@ test("vendor and renewal pages and actions gate with can(), never a role name, a
 const walkFiles = (d: string, out: string[] = []): string[] => { for (const f of readdirSync(join(process.cwd(), d))) { const p = join(d, f); statSync(join(process.cwd(), p)).isDirectory() ? walkFiles(p, out) : /\.(ts|tsx)$/.test(f) && out.push(p); } return out; };
 
 test("every can(user, \"key\") in app/ and the sidebar names a real catalogue key (a typo would silently deny everyone)", () => {
-  const files = [...walkFiles("app"), "lib/shell.tsx"];
+  const files = [...walkFiles("app"), "lib/shell.tsx", "lib/nav.ts"];
   let found = 0;
   for (const f of files) for (const m of read(f).matchAll(/\bcan\((\w+(?:\.\w+)?), "([^"]+)"\)/g)) {
     found++;
@@ -227,11 +229,11 @@ const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents",
 
 test("app/ and the sidebar no longer call a role-level predicate directly; they ask the catalogue", () => {
   const re = new RegExp(`\\b(${ROLE_PREDICATES.join("|")})\\b`);
-  for (const f of [...walkFiles("app"), "lib/shell.tsx"]) assert.doesNotMatch(read(f), re, `${f} should use can(user, "<permission>")`);
+  for (const f of [...walkFiles("app"), "lib/shell.tsx", "lib/nav.ts"]) assert.doesNotMatch(read(f), re, `${f} should use can(user, "<permission>")`);
 });
 
 test("every role-level permission is used at least once by a page, an action or the sidebar (no dead catalogue rows)", () => {
-  const all = [...walkFiles("app"), "lib/shell.tsx"].map(read).join("\n");
+  const all = [...walkFiles("app"), "lib/shell.tsx", "lib/nav.ts"].map(read).join("\n");
   const unused = PERMISSIONS.filter((p) => p.check !== null && !all.includes(`"${p.key}"`)).map((p) => p.key);
   // Enforced by requireAdmin() on admin pages, or inside lib modules that pages call (hub publish rules, expense queues, record-level checks), so no direct page gate exists for them.
   const OK = new Set(["hr.documents.manage", "tech.incidents.assign", "content.publish_company", "finance.expenses.read_all", "tech.team.member", "admin.users.manage", "admin.audit.read", "admin.backups.read", "admin.email.manage", "admin.project_roles.manage", "admin.access.read", "finance.records.manage"]);

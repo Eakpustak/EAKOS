@@ -165,9 +165,9 @@ test("saveInvoice checks links on create only and stores what the check returned
   assert.match(s, /clientToken: token, leadId, projectId/);
 });
 
-test("the lead page offers the quotation link only to someone who can actually use it", () => {
-  const s = src("app/leads/[id]/page.tsx");
-  assert.match(s, /const quotable = canQuoteLead\(user, lead\)\.ok;/, "the same rule as the form and the save: the deal's owner or the Sales head, at the right stage");
+test("the deal page offers the quotation link only to someone who can actually use it", () => {
+  const s = src("app/deals/[id]/page.tsx");
+  assert.match(s, /const quotable = deal\.access\.lead && canQuoteLead\(user, lead\)\.ok;/, "the same rule as the form and the save: the deal's owner or the Sales head, at the right stage");
 });
 
 test("the quotation and invoice pages never read more of the deal than they need", () => {
@@ -193,7 +193,7 @@ test("schema and migration agree: five nullable columns, SET NULL, indexed, noth
   assert.doesNotMatch(mig, /DROP |DELETE FROM|NOT NULL/i);
   // later than every V2 migration: the only migrations after it are the later V3 slices
   const all = readdirSync("prisma/migrations").filter((d) => !d.endsWith(".toml")).sort();
-  assert.deepEqual(all.slice(all.indexOf("20261220000000_v3_deal_links") + 1), ["20261221000000_lead_stage_values", "20261221000001_lead_lifecycle"]);
+  assert.deepEqual(all.slice(all.indexOf("20261220000000_v3_deal_links") + 1), ["20261221000000_lead_stage_values", "20261221000001_lead_lifecycle", "20261222000000_escalations", "20261223000000_enquiry_intake"]);
 });
 
 // ---- the deal's owner makes the quotation; Finance keeps the rest ----------------------------------------

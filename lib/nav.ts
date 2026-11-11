@@ -1,0 +1,105 @@
+import { can } from "./permissions";
+import type { NavIcon } from "./shell-client";
+
+/**
+ * V3 slice 3.3: the sidebar, grouped by journey (Deals, Delivery, Money, People) instead of by module. Pure: the shell passes the viewer,
+ * whether they head a department, and the counts it already loads; this returns the groups to draw. Moving a link between groups
+ * changes no right: every entry keeps the permission key it had, and a group with nothing in it for this viewer is dropped.
+ *
+ * `tests/nav.test.ts` pins that every link points at a page that exists, no link appears twice, and each restricted link is hidden from
+ * a viewer without the right.
+ */
+export type NavEntry = { key: string; href: string; label: string; icon: NavIcon; count?: number; countLabel?: string };
+export type NavGroup = { label: string | null; items: NavEntry[] };
+export type NavCounts = {
+  unread: number; awaitingHandovers: number; openCaseItems: number; assignedService: number;
+  renewalsAttention: number; openIncidents: number; pulseReview: number; ownDocs: number;
+};
+type Viewer = Parameters<typeof can>[0] & { systemRole: string };
+
+export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] {
+  const e = (key: string, href: string, label: string, icon: NavIcon, extra: Pick<NavEntry, "count" | "countLabel"> = {}): NavEntry => ({ key, href, label, icon, ...extra });
+  const when = (ok: boolean, entry: NavEntry): NavEntry[] => (ok ? [entry] : []);
+  const finance = can(u, "finance.records.read");
+  const tech = can(u, "tech.assets.read");
+
+  const groups: NavGroup[] = [
+    {
+      label: null,
+      items: [
+        e("home", "/", "My work", "work"),
+        e("search", "/search", "Search", "search"),
+        e("tasks", "/tasks", "Tasks", "tasks"),
+        ...when(isHead, e("department", "/department", "My department", "department")),
+      ],
+    },
+    {
+      label: "Deals",
+      items: [
+        ...when(can(u, "sales.leads.read"), e("leads", "/leads", "Leads", "leads")),
+        ...when(can(u, "sales.pipeline.read"), e("pipeline", "/pipeline", "Pipeline summary", "pipeline")),
+        ...when(finance, e("quotations", "/quotations", "Sales quotations", "invoices")),
+        ...when(finance, e("clients", "/clients", "Clients", "people")),
+      ],
+    },
+    {
+      label: "Delivery",
+      items: [
+        e("handovers", "/handovers", "Handovers", "handovers", { count: n.awaitingHandovers, countLabel: "awaiting your response" }),
+        e("projects", "/projects", "Projects", "projects"),
+        e("service", "/service-requests", "Service requests", "service", { count: n.assignedService, countLabel: "assigned to you" }),
+        ...when(tech, e("assets", "/assets", "Technical assets", "assets")),
+        ...when(tech, e("incidents", "/incidents", "Incidents", "incidents", { count: n.openIncidents, countLabel: "need your attention" })),
+        ...when(tech, e("releases", "/releases", "Releases", "releases")),
+      ],
+    },
+    {
+      label: "Money",
+      items: [
+        ...when(finance, e("sales-invoices", "/sales-invoices", "Sales invoices", "invoices")),
+        ...when(finance, e("invoices", "/invoices", "Invoices & quotes", "invoices")),
+        e("expenses", "/expenses", "Expenses", "expenses"),
+        e("purchases", "/purchases", "Purchases", "purchases"),
+        ...when(can(u, "operations.vendors.read"), e("vendors", "/vendors", "Vendors", "vendors")),
+        ...when(can(u, "operations.renewals.read"), e("renewals", "/renewals", "Renewals", "renewals", { count: n.renewalsAttention, countLabel: "due soon or overdue" })),
+        ...when(can(u, "finance.records.manage"), e("doc-templates", "/document-templates", "Document templates", "invoices")),
+      ],
+    },
+    {
+      label: "People",
+      items: [
+        e("leave", "/leave", "Leave", "leave"),
+        e("holidays", "/holidays", "Holidays", "holidays"),
+        e("directory", "/directory", "Directory", "people"),
+        ...when(can(u, "hr.leave.read_all"), e("hr", "/hr", "HR overview", "hr")),
+        ...when(can(u, "hr.documents.read_all") || n.ownDocs > 0, e("docs", "/documents", can(u, "hr.documents.read_all") ? "Employee documents" : "Documents", "documents")),
+        ...when(can(u, "hr.checklists.manage") || n.openCaseItems > 0, e("checklists", "/checklists", "Checklists", "checklists", { count: n.openCaseItems, countLabel: "assigned to you" })),
+      ],
+    },
+    {
+      label: "Company",
+      items: [
+        e("pulse", "/pulse", "Company Pulse", "pulse", { count: n.pulseReview, countLabel: "waiting for review" }),
+        e("hub", "/hub", "Company hub", "hub"),
+        ...when(can(u, "sales.sla.manage") || can(u, "tech.sla.manage"), e("sla", "/time-limits", "Time limits", "settings")),
+        ...when(can(u, "sales.intake.manage"), e("intake", "/intake", "Enquiry assignment", "settings")),
+        e("apps", "/apps", "Applications", "apps"),
+        e("status", "/status", "Service status", "monitoring"),
+        e("notifications", "/notifications", "Notifications", "bell", { count: n.unread }),
+        e("settings", "/settings", "Account settings", "settings"),
+      ],
+    },
+    {
+      label: "Admin",
+      items: u.systemRole === "ADMIN" ? [
+        e("people", "/admin/users", "Manage people", "admin"),
+        e("roles", "/admin/project-roles", "Project roles", "projects"),
+        e("email", "/admin/email", "Email", "email"),
+        e("access", "/admin/access", "Access", "access"),
+        e("audit", "/admin/audit", "Audit log", "audit"),
+        e("backups", "/admin/backups", "Backups", "backups"),
+      ] : [],
+    },
+  ];
+  return groups.filter((g) => g.items.length > 0);
+}

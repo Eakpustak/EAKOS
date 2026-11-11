@@ -44,12 +44,12 @@ export default async function NewQuotation({ searchParams }: { searchParams: Rec
   }
   return (
     <Shell>
-      <PageHeader title="New quotation" crumbs={[isFinance ? { label: "Sales quotations", href: "/quotations" } : { label: "Deal", href: `/leads/${deal!.leadId}` }, { label: "New quotation" }]} description={deal ? `For the deal with ${deal.organizationName}. Saved as a draft. Nothing is sent to the client.` : "Saved as a draft. Nothing is sent to the client."} />
+      <PageHeader title="New quotation" crumbs={[isFinance ? { label: "Sales quotations", href: "/quotations" } : { label: "Deal", href: `/deals/${deal!.leadId}` }, { label: "New quotation" }]} description={deal ? `For the deal with ${deal.organizationName}. Saved as a draft. Nothing is sent to the client.` : "Saved as a draft. Nothing is sent to the client."} />
       <Flash error={searchParams.error} />
       <form action={saveQuotation} className="panel">
         <input type="hidden" name="clientToken" value={searchParams.clientToken || randomUUID()} />
         <QuoteFields v={{ terms: tpl.quoteTerms ?? "", ...(preselect ? { clientId: preselect } : {}), ...searchParams }} clients={clients} today={today} defaultValidUntil={addDaysISO(today, 30)} deal={deal} />
-        <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={isFinance ? "/quotations" : `/leads/${deal!.leadId}`}>Cancel</Link></div>
+        <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={isFinance ? "/quotations" : `/deals/${deal!.leadId}`}>Cancel</Link></div>
       </form>
     </Shell>
   );

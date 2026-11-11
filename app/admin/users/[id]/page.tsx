@@ -9,7 +9,7 @@ import { Flash } from "@/lib/task-ui";
 import { Alert, Avatar, DepartmentTags, Field, PageHeader } from "@/lib/ui";
 import { offboardPerson, reactivatePerson, updateMemberships, updateProfile } from "../actions";
 import { OFFBOARD_REASONS, OFFBOARD_REASON_LABEL, describeWork, needsTakeover, offboardReasonLabel, totalWork } from "@/lib/offboarding";
-import { loadOpenWork } from "@/lib/offboarding-server";
+import { loadOpenRecords, loadOpenWork } from "@/lib/offboarding-server";
 import { fmtDateTime } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
 
@@ -33,6 +33,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
   // Only for someone who can still be offboarded: what open work they hold, and who could take it over.
   const canOffboard = active && !isSelf;
   const work = canOffboard ? await loadOpenWork(person.id) : null;
+  const records = canOffboard ? await loadOpenRecords(person.id) : null;
   const colleagues = canOffboard
     ? await db.user.findMany({ where: { status: "ACTIVE", id: { not: person.id } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, memberships: { select: { department: { select: { name: true } } } } } })
     : [];
@@ -84,6 +85,16 @@ export default async function ManagePerson({ params, searchParams }: { params: {
               <p style={{ margin: "1rem 0 0" }}>
                 <b>Open work they hold:</b> {totalWork(work) === 0 ? "none." : `${describeWork(work)}.`}
               </p>
+              {records && records.rows.length > 0 && (
+                <details style={{ marginTop: ".5rem" }}>
+                  <summary>Deals, handovers and projects that will move</summary>
+                  <ul className="list" aria-label="Records that will move">
+                    {records.rows.map((r) => <li key={`${r.kind}-${r.ref}`}><div className="grow"><b className="num">{r.ref}</b> <span className="muted">{r.kind} · {r.detail}</span></div></li>)}
+                  </ul>
+                  {records.more > 0 && <p className="muted">and {records.more} more. Each gets a history line and the new person is told; the heads of Sales, Technology and the other departments can hand any of them on later.</p>}
+                  {records.more === 0 && <p className="muted">Each gets a history line and the new person is told. No client names are shown here: the Administrator role does not open deals.</p>}
+                </details>
+              )}
               <form action={offboardPerson} className="action-block" style={{ marginTop: "1rem" }}>
                 <input type="hidden" name="id" value={person.id} />
                 <div className="form-grid">

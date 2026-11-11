@@ -16,6 +16,8 @@ import { suggestForProject } from "@/lib/pulse-server";
 import { decideProjectCompletion, financeInvoiceNotice } from "@/lib/workflow";
 import { applyEffects } from "@/lib/workflow-server";
 import { FINANCE_SLUG } from "@/lib/expenses";
+import { currentProjectBlocker, decideProjectBlocker } from "@/lib/blockers";
+import { decideProjectOwnerChange, ownerChangedText } from "@/lib/reassign";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -275,6 +277,79 @@ export async function changeProjectStatus(formData: FormData) {
   revalidatePath("/projects");
   if (ok.completes) { revalidatePath("/pipeline"); revalidatePath("/leads"); }
   back(path, "ok", "Project status updated.");
+}
+
+// ---- blocker (V3 slice 4.3) --------------------------------------------------------------------------
+
+/** Set (or replace) and clear share one path: the rule is `decideProjectBlocker`, the write is one event. No notification: the note is
+ *  read where it is needed (the deal's Delivery tab and the Sales owner's My Work), and free text stays out of notifications (RULES 3). */
+async function writeBlocker(formData: FormData, action: "set" | "clear") {
+  const id = String(formData.get("projectId") ?? "");
+  const path = `/projects/${id}`;
+  const { user, project } = await loadManageable(id);
+  let result: "done" | "none" = "done";
+  try {
+    await db.$transaction(async (tx) => {
+      const events = await tx.projectEvent.findMany({
+        where: { projectId: project.id, type: { in: ["blocker", "blocker_cleared"] } },
+        orderBy: { createdAt: "desc" }, take: 1, select: { type: true, note: true, createdAt: true },
+      });
+      const dec = decideProjectBlocker(user, project, action, formData.get("reason"), currentProjectBlocker(events));
+      if (!dec.ok) {
+        if (dec.code === "NOT_BLOCKED") { result = "none"; return; }
+        throw new Error(`REFUSED:${dec.message}`);
+      }
+      await tx.projectEvent.create({ data: { projectId: project.id, actorId: user.id, type: dec.type, note: dec.note } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: action === "set" ? "project.blocker.set" : "project.blocker.clear", resourceType: "project", resourceId: project.id, outcome: "success" } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("REFUSED:")) back(path, "error", e.message.slice("REFUSED:".length));
+    console.error("writeBlocker failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath(path);
+  revalidatePath("/");
+  if (result === "none") back(path, "ok", "This project has no blocker to clear.");
+  back(path, "ok", action === "set" ? "Blocker saved." : "Blocker cleared.");
+}
+
+export async function setProjectBlocker(formData: FormData) { return writeBlocker(formData, "set"); }
+export async function clearProjectBlocker(formData: FormData) { return writeBlocker(formData, "clear"); }
+
+// ---- owner (V3 slice 4.4) ----------------------------------------------------------------------------
+
+/** Change the delivery owner. Rules in lib/reassign.ts. One transaction: guarded write on the owner as read, an `owner_changed` history line
+ *  naming both people, a notice to the new owner and to the old one (not to whoever did it), and an audit event. */
+export async function reassignProjectOwner(formData: FormData) {
+  const id = String(formData.get("projectId") ?? "");
+  const path = `/projects/${id}`;
+  const { user, project } = await loadManageable(id);
+  const newId = String(formData.get("ownerId") ?? "");
+  const person = newId
+    ? await db.user.findUnique({ where: { id: newId }, select: { id: true, displayName: true, status: true, memberships: { select: { departmentId: true } } } })
+    : null;
+  const dec = decideProjectOwnerChange(user, project, person ? { id: person.id, status: person.status, departmentIds: person.memberships.map((m) => m.departmentId) } : null);
+  if (!dec.ok) back(path, dec.code === "ALREADY" ? "ok" : "error", dec.message);
+  const ok = dec as Extract<typeof dec, { ok: true }>;
+  const before = await db.user.findUnique({ where: { id: ok.from }, select: { displayName: true } });
+  try {
+    await db.$transaction(async (tx) => {
+      const res = await tx.project.updateMany({ where: { id: project.id, ownerId: ok.from, status: project.status }, data: { ownerId: ok.to } });
+      if (res.count !== 1) throw new Error("STALE");
+      await tx.projectEvent.create({ data: { projectId: project.id, actorId: user.id, type: "owner_changed", note: ownerChangedText(before?.displayName ?? "previous owner", person!.displayName) } });
+      await tx.notification.create({ data: { userId: ok.to, type: "project.assigned", title: "You were made delivery owner of a project", projectId: project.id } });
+      if (ok.from !== user.id) await tx.notification.create({ data: { userId: ok.from, type: "project.reassigned", title: "A project you owned was given to someone else", projectId: project.id } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "project.reassign", resourceType: "project", resourceId: project.id, outcome: "success", metadata: { from: ok.from, to: ok.to } } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This project changed since you opened it. Review it and try again.");
+    console.error("reassignProjectOwner failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath(path);
+  revalidatePath("/projects");
+  revalidatePath("/");
+  back(path, "ok", "Project owner changed.");
 }
 
 // ---- members ---------------------------------------------------------------------------------------

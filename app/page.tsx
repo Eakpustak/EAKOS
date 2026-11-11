@@ -5,7 +5,9 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { fmtDate, todayStr, visibleTaskWhere, OPEN_STATUSES, parseDueDate } from "@/lib/tasks";
 import { EmptyState, PageHeader } from "@/lib/ui";
-import { TaskTable } from "@/lib/task-ui";
+import { loadMyWork } from "@/lib/my-work-server";
+import { loadHome } from "@/lib/home-server";
+import { MyWorkSection, RoleBlocks } from "@/lib/home-ui";
 import { OPEN_LEAD_STAGES, approvalQueues, leaveReviewWhere, outstandingLabel, severeNote, visibleWidgets } from "@/lib/dashboard";
 import { visibleProjectWhere, OPEN_PROJECT_STATUSES } from "@/lib/projects";
 import { visibleLeadWhere } from "@/lib/leads";
@@ -43,17 +45,15 @@ export default async function Home() {
   const widgets = visibleWidgets(user);
   const queues = approvalQueues(user);
 
-  const [openN, overdueN, weekN, blockedN, handoverN, unreadN, nextUp] = await Promise.all([
+  const now = new Date();
+  const [myWork, home] = await Promise.all([loadMyWork(user, now), loadHome(user, now)]);
+  const [openN, overdueN, weekN, blockedN, handoverN, unreadN] = await Promise.all([
     db.task.count({ where: open }),
     db.task.count({ where: { AND: [...open.AND, { dueAt: { lt: todayDate } }] } }),
     db.task.count({ where: { AND: [...open.AND, { dueAt: { gte: todayDate, lte: weekEnd } }] } }),
     db.task.count({ where: { AND: [...mine.AND, { status: "BLOCKED" }] } }),
     db.handover.count({ where: { receiverId: user.id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } } }),
     db.notification.count({ where: { userId: user.id, readAt: null } }),
-    db.task.findMany({
-      where: open, take: 5, orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
-      select: { id: true, title: true, status: true, priority: true, dueAt: true, assignee: { select: { displayName: true } } },
-    }),
   ]);
 
   const queueCounts = await Promise.all(queues.map(async (q) => {
@@ -116,6 +116,10 @@ export default async function Home() {
     <Shell>
       <PageHeader title="My work" description={`Hello ${user.displayName.split(" ")[0]}. Here is what needs you today.`} />
 
+      <MyWorkSection items={myWork.items} failed={myWork.failed} today={today} />
+
+      <RoleBlocks data={home} now={now} />
+
       <div className="stats dash-stats">
         <Tile href="/tasks" icon={ListTodo} label="Open tasks" value={openN} note="Assigned to you" />
         <Tile href="/tasks?due=overdue" icon={AlertTriangle} label="Overdue" value={overdueN} tone={overdueN > 0 ? "bad" : undefined} />
@@ -134,11 +138,6 @@ export default async function Home() {
           </div>
         </section>
       )}
-
-      <section className="section" aria-labelledby="next-up">
-        <div className="section-head"><h2 id="next-up">Next up</h2><Link href="/tasks">All tasks</Link></div>
-        <TaskTable rows={nextUp} empty="You have no open tasks. Nice." />
-      </section>
 
       <section className="section" aria-labelledby="pulse-h">
         <div className="section-head"><h2 id="pulse-h">Company Pulse</h2><Link href="/pulse">See all updates</Link></div>

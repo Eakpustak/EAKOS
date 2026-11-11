@@ -41,7 +41,7 @@ export default async function QuotationDetail({ params, searchParams }: { params
   const m = (n: number) => formatMoney(n, x.currency);
   return (
     <Shell>
-      <PageHeader title={x.number} crumbs={[financeRead || !x.lead ? { label: "Quotations", href: "/quotations" } : { label: "Deal", href: `/leads/${x.lead.id}` }, { label: x.number }]}
+      <PageHeader title={x.number} crumbs={[financeRead || !x.lead ? { label: "Quotations", href: "/quotations" } : { label: "Deal", href: `/deals/${x.lead.id}` }, { label: x.number }]}
         actions={<span className="btn-row">
           {(canEditQuotation(user, x) || canEditDealQuotation(user, x, x.lead)) && <Link className="btn ghost" href={`/quotations/${x.id}/edit`}><Pencil className="ic" aria-hidden="true" />Edit draft</Link>}
           {/* Plain anchors: a PDF download must not be prefetched by the router. */}

@@ -14,7 +14,9 @@ import {
   LIFECYCLE_STEPS, acceptsMaintenanceWork, canAccessProject, canAddTask, canChangeMembers, canManageProject, isProjectOpen, milestoneOverdue,
   milestoneProgress, nextProjectStatuses, projectEventText, projectStatusLabel,
 } from "@/lib/projects";
-import { addMember, addMilestone, changeMemberRole, changeProjectStatus, createProjectTask, removeMember, setMilestone } from "../actions";
+import { addMember, addMilestone, changeMemberRole, changeProjectStatus, clearProjectBlocker, createProjectTask, reassignProjectOwner, removeMember, setMilestone, setProjectBlocker } from "../actions";
+import { LIVE_PROJECT_STATUSES } from "@/lib/projects";
+import { BLOCKER_REASON_MAX, blockedFor, currentProjectBlocker } from "@/lib/blockers";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
@@ -45,6 +47,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
   const today = todayStr();
   const prog = milestoneProgress(p.milestones);
   const nextStatuses = manage ? nextProjectStatuses(p.status) : [];
+  const blocker = currentProjectBlocker(p.events.map((e) => ({ type: e.type, note: e.note, createdAt: e.createdAt, actorName: e.actor.displayName })));
 
   const [tasks, deptPeople] = await Promise.all([
     // Only tasks this user may already see (task access rules still apply).
@@ -61,6 +64,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
   const rows = peopleRows(p.owner, p.members);
   const memberIds = new Set(p.members.map((m) => m.userId));
   const addable = deptPeople.filter((x) => x.id !== p.ownerId && !memberIds.has(x.id));
+  const ownerCandidates = manage && (LIVE_PROJECT_STATUSES as string[]).includes(p.status) ? deptPeople.filter((x) => x.id !== p.ownerId) : [];
   const assignable = deptPeople.filter((x) => x.id === p.ownerId || memberIds.has(x.id));
   const handoverVisible = !!p.handover && canAccessHandover(user, p.handover);
   const deliveryTasks = tasks.filter((t) => !t.maintenance);
@@ -94,6 +98,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
         )}
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
+      {blocker && open && <Alert kind="err">{`Blocked${blockedFor(blocker.since, new Date())}${blocker.by ? ` (noted by ${blocker.by})` : ""}: ${blocker.reason}`}</Alert>}
       {p.status === "ON_HOLD" && <Alert kind="info">This project is on hold. Resume it to continue delivery.</Alert>}
       {p.status === "CANCELLED" && <Alert kind="info">This project was cancelled. Its history stays available.</Alert>}
       {p.status === "COMPLETED" && <Alert kind="ok">Delivered {p.completedAt ? fmtDate(p.completedAt) : ""}. The project stays open for support and follow-up work: add a maintenance task, or move it to Maintenance when there is ongoing work.</Alert>}
@@ -209,6 +214,45 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                     <textarea id="p-note" name="note" rows={2} maxLength={1000} />
                   </Field>
                   <SubmitButton className="quiet">Update status</SubmitButton>
+                </form>
+              </div>
+            </section>
+          )}
+
+          {manage && open && (
+            <section className="card" aria-labelledby="bl-h">
+              <div className="card-head"><h2 id="bl-h">Blocker</h2></div>
+              <div className="card-body">
+                <form action={setProjectBlocker} className="action-block">
+                  <input type="hidden" name="projectId" value={p.id} />
+                  <Field id="bl-reason" label={blocker ? "Update the reason" : "What is blocking delivery?"} hint="Sales sees this on the deal, so write it for them: what is in the way and what is needed. Not shown in notifications.">
+                    <textarea id="bl-reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} required />
+                  </Field>
+                  <SubmitButton className="quiet">{blocker ? "Update blocker" : "Mark as blocked"}</SubmitButton>
+                </form>
+                {blocker && (
+                  <form action={clearProjectBlocker} style={{ marginTop: ".75rem" }}>
+                    <input type="hidden" name="projectId" value={p.id} />
+                    <SubmitButton className="quiet">Clear blocker</SubmitButton>
+                  </form>
+                )}
+              </div>
+            </section>
+          )}
+
+          {ownerCandidates.length > 0 && (
+            <section className="card" aria-labelledby="own-h">
+              <div className="card-head"><h2 id="own-h">Change owner</h2></div>
+              <div className="card-body">
+                <form action={reassignProjectOwner} className="action-block">
+                  <input type="hidden" name="projectId" value={p.id} />
+                  <Field id="own-user" label="Hand ownership to" hint={`Members of ${p.department.name} only. Both of you are told; the history keeps who owned it before.`}>
+                    <select id="own-user" name="ownerId" required defaultValue="">
+                      <option value="" disabled>Choose a person…</option>
+                      {ownerCandidates.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <SubmitButton className="quiet">Change owner</SubmitButton>
                 </form>
               </div>
             </section>

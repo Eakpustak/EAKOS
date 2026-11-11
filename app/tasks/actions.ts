@@ -6,6 +6,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { verifyAssignment, verifyReassignment } from "@/lib/assignment-server";
+import { parseBlockerReason } from "@/lib/blockers";
 import { canAccessTask, dueStr, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/tasks";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -106,6 +107,13 @@ export async function updateStatus(formData: FormData) {
   const status = z.enum(STATUSES).safeParse(formData.get("status"));
   if (!status.success) back(path, "error", "Choose a valid status.");
   if (status.data === task.status) back(path, "ok", "Status unchanged.");
+  // V3 slice 4.3: blocked work says why. The reason is kept on the status event; leaving Blocked needs none.
+  let reason: string | null = null;
+  if (status.data === "BLOCKED") {
+    const r = parseBlockerReason(formData.get("reason"));
+    if (!r.ok) back(path, "error", `A blocked task needs a reason. ${r.message}`);
+    reason = r.reason;
+  }
   try {
     await db.$transaction(async (tx) => {
       // Optimistic guard: fails if someone else changed the status since the page loaded.
@@ -114,7 +122,7 @@ export async function updateStatus(formData: FormData) {
         data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null },
       });
       if (res.count !== 1) throw new Error("STALE");
-      await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "status", detail: { from: task.status, to: status.data } } });
+      await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "status", detail: reason ? { from: task.status, to: status.data, reason } : { from: task.status, to: status.data } } });
       const notify = new Set([task.creatorId, task.assigneeId]);
       notify.delete(user.id);
       for (const uid of notify) {

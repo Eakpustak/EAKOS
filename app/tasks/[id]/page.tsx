@@ -5,7 +5,8 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
-import { Avatar, Field, PageHeader, Person, PriorityBadge, StatusBadge } from "@/lib/ui";
+import { Alert, Avatar, Field, PageHeader, Person, PriorityBadge, StatusBadge } from "@/lib/ui";
+import { BLOCKER_REASON_MAX, taskBlockedReason } from "@/lib/blockers";
 import {
   STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue,
 } from "@/lib/tasks";
@@ -51,7 +52,7 @@ export default async function TaskDetail({
     const d = (e.detail ?? {}) as Record<string, unknown>;
     switch (e.type) {
       case "created": return `created the task for ${nm(d.assigneeId)}`;
-      case "status": return `changed status from ${STATUS_LABEL[String(d.from)]} to ${STATUS_LABEL[String(d.to)]}`;
+      case "status": return `changed status from ${STATUS_LABEL[String(d.from)]} to ${STATUS_LABEL[String(d.to)]}${typeof d.reason === "string" && d.reason ? `. Reason: ${d.reason}` : ""}`;
       case "reassigned": return `reassigned from ${nm(d.from)} to ${nm(d.to)}`;
       case "comment": return "added a comment";
       case "edited": return "edited the title, description or due date";
@@ -60,6 +61,8 @@ export default async function TaskDetail({
   }
 
   const overdue = isOverdue(task);
+  // Events are newest first, so the first status event is the one that set the current status.
+  const blockedReason = taskBlockedReason(task.status, task.events.find((e) => e.type === "status")?.detail);
   return (
     <Shell>
       <PageHeader title={task.title} crumbs={[{ label: "Tasks", href: "/tasks" }, { label: "Task" }]}>
@@ -70,6 +73,7 @@ export default async function TaskDetail({
         </div>
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
+      {task.status === "BLOCKED" && <Alert kind="info">{blockedReason ? `Blocked: ${blockedReason}` : "Blocked. No reason was recorded: it was blocked before reasons were required."}</Alert>}
       <div className="layout-2">
         <div className="stack">
           <section className="card" aria-labelledby="desc-h">
@@ -160,6 +164,9 @@ export default async function TaskDetail({
                   <select id="status" name="status" defaultValue={task.status}>
                     {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                   </select>
+                </Field>
+                <Field id="reason" label="Reason (needed when blocked)" hint="Say what is in the way and who or what is needed. Shown in the task history.">
+                  <textarea id="reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} />
                 </Field>
                 <SubmitButton  className="quiet sm">Save status</SubmitButton>
               </form>

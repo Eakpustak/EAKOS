@@ -9,11 +9,12 @@ import { Flash } from "@/lib/task-ui";
 import { canAccessTask, fmtDate, fmtDateTime } from "@/lib/tasks";
 import { canAccessLead } from "@/lib/leads";
 import {
-  MAX_TEXT, ackWindowHours, ageLabel, availableActions, canAccessHandover, isAckOverdue,
+  MAX_TEXT, ageLabel, availableActions, canAccessHandover, isAckOverdue,
 } from "@/lib/handovers";
 import { canCreateFromHandover, canAccessProject } from "@/lib/projects";
-import { actOnHandover } from "../actions";
+import { actOnHandover, reassignReceiver } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { loadSla } from "@/lib/sla-server";
 
 export const dynamic = "force-dynamic";
 
@@ -54,9 +55,18 @@ export default async function HandoverDetail({
   await db.notification.updateMany({ where: { userId: user.id, handoverId: h.id, readAt: null }, data: { readAt: new Date() } });
 
   const actions = availableActions(h, user.id);
+  // V3 slice 4.4: pass a PENDING handover on. The current receiver or a head of the receiving department; the picker holds only people the action would accept.
+  const mayPassOn = h.status === "PENDING" && (h.receiverId === user.id || user.memberships.some((m) => m.type === "HEAD" && m.departmentId === h.toDepartmentId));
+  const passOnTo = mayPassOn
+    ? await db.user.findMany({
+        where: { status: "ACTIVE", id: { notIn: [h.senderId, h.receiverId] }, memberships: { some: { departmentId: h.toDepartmentId } } },
+        orderBy: { displayName: "asc" }, select: { id: true, displayName: true },
+      })
+    : [];
   const isReceiver = h.receiverId === user.id;
   const isSender = h.senderId === user.id;
-  const ackLate = isAckOverdue(h);
+  const { ackHours } = (await loadSla()).values;
+  const ackLate = isAckOverdue(h, new Date(), ackHours);
   const reasonText = (t: string) => {
     const e = h.events.find((x) => x.type === t);
     const d = (e?.detail ?? {}) as { text?: string };
@@ -83,7 +93,7 @@ export default async function HandoverDetail({
       <PageHeader title={h.title} crumbs={[{ label: "Handovers", href: "/handovers" }, { label: "Handover" }]}>
         <div className="meta-row">
           <HandoverStatusBadge status={h.status} />
-          {ackLate && <span className="badge pr-urgent">Not acknowledged in {ackWindowHours()}h</span>}
+          {ackLate && <span className="badge pr-urgent">Not acknowledged in {ackHours}h</span>}
         </div>
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
@@ -214,6 +224,23 @@ export default async function HandoverDetail({
               </div>
             </section>
           )}
+          {passOnTo.length > 0 && (
+            <section className="card" aria-labelledby="pass-h">
+              <div className="card-head"><h2 id="pass-h">Pass to someone else</h2></div>
+              <div className="card-body">
+                <form action={reassignReceiver} className="action-block">
+                  <input type="hidden" name="handoverId" value={h.id} />
+                  <Field id="pass-user" label="New receiver" hint={`Members of ${h.toDepartment.name} only. They get a full acknowledgement window; the history keeps who had it before.`}>
+                    <select id="pass-user" name="receiverId" required defaultValue="">
+                      <option value="" disabled>Choose a person…</option>
+                      {passOnTo.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <SubmitButton className="quiet">Pass on</SubmitButton>
+                </form>
+              </div>
+            </section>
+          )}
           {canStartProject && (
             <section className="card" aria-labelledby="pj-h">
               <div className="card-head"><h2 id="pj-h">Delivery project</h2></div>
@@ -244,7 +271,7 @@ export default async function HandoverDetail({
                 )}
                 {h.lead && (
                   <div><dt>Source lead</dt><dd>
-                    {leadVisible ? <Link href={`/leads/${h.lead.id}`}>{h.lead.organizationName}</Link> : <span className="muted">A sales lead (the details are in the context above)</span>}
+                    {leadVisible ? <Link href={`/deals/${h.lead.id}`}>{h.lead.organizationName}</Link> : <span className="muted">A sales lead (the details are in the context above)</span>}
                   </dd></div>
                 )}
                 {h.linkedTask && (

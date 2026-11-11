@@ -13,6 +13,7 @@ import { canAccessHandover, decide, MAX_TEXT, parseReceiverChoice, type Handover
 import { decideHandoverAcceptance } from "@/lib/workflow";
 import { applyEffects, createProjectFromHandover } from "@/lib/workflow-server";
 import { resolveProjectOwner } from "@/lib/projects";
+import { decideReceiverChange, receiverChangedText } from "@/lib/reassign";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -291,3 +292,52 @@ export async function actOnHandover(formData: FormData) {
   }
   back(path, "ok", SUCCESS[act]);
 }
+
+/**
+ * V3 slice 4.4: pass a PENDING handover to another person in the receiving department. The current receiver or a head of that department
+ * may do it (rules in lib/reassign.ts). One transaction: guarded write (receiver and status as read), `receiver_changed` event naming both
+ * people, a fresh acknowledgement clock, a notice to the new receiver and one to the old one (not to whoever did it), and an audit event.
+ */
+export async function reassignReceiver(formData: FormData) {
+  const id = String(formData.get("handoverId") ?? "");
+  const path = `/handovers/${id}`;
+  const user = await requireUser();
+  const h = await db.handover.findUnique({
+    where: { id },
+    select: { id: true, status: true, senderId: true, receiverId: true, fromDepartmentId: true, toDepartmentId: true, leadId: true, sender: { select: { displayName: true } }, receiver: { select: { displayName: true } } },
+  });
+  // Same reply for missing and forbidden-to-read.
+  if (!h || !canAccessHandover(user, h)) redirect("/handovers");
+  const newId = String(formData.get("receiverId") ?? "");
+  const person = newId
+    ? await db.user.findUnique({ where: { id: newId }, select: { id: true, displayName: true, status: true, memberships: { select: { departmentId: true } } } })
+    : null;
+  const dec = decideReceiverChange(user, h, person ? { id: person.id, status: person.status, departmentIds: person.memberships.map((m) => m.departmentId) } : null);
+  if (!dec.ok) back(path, dec.code === "ALREADY" ? "ok" : "error", dec.message);
+  const ok = dec as Extract<typeof dec, { ok: true }>;
+  const now = new Date();
+  try {
+    await db.$transaction(async (tx) => {
+      const res = await tx.handover.updateMany({ where: { id: h.id, status: "PENDING", receiverId: h.receiverId }, data: { receiverId: ok.to, sentAt: now } });
+      if (res.count !== 1) throw new Error("STALE");
+      await tx.handoverEvent.create({
+        data: { handoverId: h.id, actorId: user.id, type: "receiver_changed", detail: { text: receiverChangedText(h.receiver.displayName, person!.displayName), from: ok.from, to: ok.to } },
+      });
+      await tx.notification.create({ data: { userId: ok.to, type: "handover.received", title: "A handover needs your response", handoverId: h.id } });
+      if (ok.from !== user.id) await tx.notification.create({ data: { userId: ok.from, type: "handover.reassigned", title: "A handover waiting for you was passed to someone else", handoverId: h.id } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "handover.reassign", resourceType: "handover", resourceId: h.id, outcome: "success", metadata: { from: ok.from, to: ok.to } } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This handover changed since you opened it. Review it and try again.");
+    console.error("reassignReceiver failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/");
+  revalidatePath("/handovers");
+  revalidatePath(path);
+  if (h.leadId) revalidatePath(`/deals/${h.leadId}`);
+  // The previous receiver may no longer be allowed to open it.
+  if (ok.from === user.id) redirect("/handovers?ok=" + encodeURIComponent("Handover passed on."));
+  back(path, "ok", "Handover passed on. The new receiver has a full acknowledgement window.");
+}
+

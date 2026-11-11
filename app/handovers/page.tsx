@@ -10,6 +10,7 @@ import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff, visibleHandoverWhe
 import { HandoverTable } from "@/lib/handover-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { loadSla } from "@/lib/sla-server";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
@@ -31,6 +32,7 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
   const where: Prisma.HandoverWhereInput = { AND: [visibleHandoverWhere(user), scopeWhere, ...(status ? [{ status: status as (typeof HANDOVER_STATUSES)[number] }] : [])] };
 
   const base = { AND: [visibleHandoverWhere(user), scopeWhere] };
+  const { ackHours } = (await loadSla()).values;
   const [total, rows, awaiting, notAck, active, done] = await Promise.all([
     db.handover.count({ where }),
     db.handover.findMany({
@@ -42,7 +44,7 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
       },
     }),
     db.handover.count({ where: { AND: [base, { status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } }] } }),
-    db.handover.count({ where: { AND: [base, { status: "PENDING", sentAt: { lt: ackCutoff() } }] } }),
+    db.handover.count({ where: { AND: [base, { status: "PENDING", sentAt: { lt: ackCutoff(new Date(), ackHours) } }] } }),
     db.handover.count({ where: { AND: [base, { status: "ACCEPTED" }] } }),
     db.handover.count({ where: { AND: [base, { status: "COMPLETED" }] } }),
   ]);
@@ -67,7 +69,7 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
         </Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/handovers", { scope })}>Clear</Link></div>
       </form>
-      <HandoverTable rows={rows} empty={status ? "No handovers match this status." : "No handovers here yet."}>
+      <HandoverTable rows={rows} ackHours={ackHours} empty={status ? "No handovers match this status." : "No handovers here yet."}>
         <Pager page={page} total={total} pageSize={PAGE_SIZE} href={href} />
       </HandoverTable>
     </Shell>

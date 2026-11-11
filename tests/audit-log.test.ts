@@ -98,7 +98,7 @@ test("page: admin only, read-only, never prints metadata values", () => {
 });
 
 test("nav: an Administration-only entry", () => {
-  const shell = readFileSync("lib/shell.tsx", "utf8");
-  const i = shell.indexOf('label: "Administration"');
-  assert.ok(i > 0 && shell.indexOf('href="/admin/audit"') > i, "audit link sits inside the Administration group");
+  const shell = readFileSync("lib/nav.ts", "utf8");
+  const i = shell.indexOf('label: "Admin"');
+  assert.ok(i > 0 && shell.indexOf('"/admin/audit"') > i, "audit link sits inside the Administration group");
 });

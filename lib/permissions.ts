@@ -97,6 +97,8 @@ export const PERMISSIONS: readonly Permission[] = [
   P("sales.leads.read", "sales", "Open leads", "record", "Sales members: leads they own or created. The Sales head: all leads", isSalesMember),
   P("sales.leads.read_all", "sales", "See every lead", "department", "The head of Sales & Marketing", isSalesHead),
   P("sales.pipeline.read", "sales", "See the pipeline summary", "company", "The head of Sales & Marketing or of Management", canViewPipelineSummary),
+  P("sales.intake.manage", "sales", "Choose who receives new website enquiries: pause a person or fix an owner", "department", "The head of Sales & Marketing", isSalesHead),
+  P("sales.sla.manage", "sales", "Set how many days a deal may sit without activity before it is stalled", "department", "The head of Sales & Marketing", isSalesHead),
 
   // ---- Human Resources ----
   P("hr.documents.read_all", "hr", "Open every employee document, including private ones", "company", "The head of Human Resources", isDocHrHead),
@@ -131,6 +133,7 @@ export const PERMISSIONS: readonly Permission[] = [
   P("tech.releases.read", "technology", "Read release records", "department", "Any member of Technology", canViewReleases),
   P("tech.releases.create", "technology", "Create release records", "department", "Any member of Technology", canCreateRelease),
   P("tech.team.head", "technology", "Leads Technology", "department", "The head of Technology", isTechHead),
+  P("tech.sla.manage", "technology", "Set the handover acknowledgement time and how long a project may go without an update", "department", "The head of Technology", isTechHead),
   P("tech.team.member", "technology", "Belongs to Technology", "department", "Any member of Technology", isTechMember),
 
   // ---- Everyday work: decided per record, so no role-level answer ----

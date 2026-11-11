@@ -80,8 +80,8 @@ test("wiring: Applications is open to every signed-in person; management is gate
   const a = read("app/apps/actions.ts");
   assert.equal((a.match(/await requireManager\(\)/g) ?? []).length, 3, "create, update and delete are each gated");
   assert.ok(a.includes('"denied"') && a.includes('"app.delete"') && a.includes('"app.create"') && a.includes('"app.update"'));
-  const nav = read("lib/shell.tsx");
-  assert.ok(nav.includes('href="/apps"') && nav.includes('href="/status"') && !nav.includes('href="/monitoring"'));
+  const nav = read("lib/nav.ts");
+  assert.ok(nav.includes('"/apps"') && nav.includes('"/status"') && !nav.includes('"/monitoring"'));
 });
 
 test("wiring: status page is for everyone; only the Administrator saves; the address is validated and never audited", () => {
