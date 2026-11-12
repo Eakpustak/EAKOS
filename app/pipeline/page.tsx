@@ -1,7 +1,7 @@
 import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { AlarmClock, CalendarX, Target, Trophy } from "lucide-react";
+import { AlarmClock, CalendarX, Hourglass, Timer, Target, Trophy } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -12,6 +12,8 @@ import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff } from "@/lib/hando
 import { loadSla } from "@/lib/sla-server";
 import { formatLimit } from "@/lib/sla";
 import { PROJECT_STATUSES, projectStatusLabel } from "@/lib/projects";
+import { loadPipelineInsights } from "@/lib/pipeline-insights-server";
+import { formatSpan } from "@/lib/pipeline-insights";
 import { closedOutcomes, closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent, stageBreakdown, winRatePercent } from "@/lib/pipeline";
 
 export const dynamic = "force-dynamic";
@@ -27,9 +29,10 @@ export default async function PipelineSummary() {
   if (!can(user, "sales.pipeline.read")) redirect("/");
 
   const today = todayStr();
-  const { ackHours } = (await loadSla()).values;
+  const { ackHours, dealStageDays } = (await loadSla()).values;
   const t = new Date(`${today}T00:00:00.000Z`);
-  const [byStage, overdue, none, closedGroups, handoverGroups, unacknowledged, projectGroups] = await Promise.all([
+  const [insights, byStage, overdue, none, closedGroups, handoverGroups, unacknowledged, projectGroups] = await Promise.all([
+    loadPipelineInsights(new Date(), dealStageDays),
     db.lead.groupBy({ by: ["stage"], _count: { _all: true } }),
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: { lt: t } } }),
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: null } }),
@@ -39,6 +42,8 @@ export default async function PipelineSummary() {
     db.project.groupBy({ by: ["status"], where: { handover: { is: { leadId: { not: null } } } }, _count: { _all: true } }),
   ]);
 
+  const { stalled, sources } = insights;
+  const overall = sources.overall;
   const rows = stageBreakdown(byStage.map((g) => ({ stage: g.stage, count: g._count._all })));
   const open = openLeadTotal(rows);
   const closed = closedGroups.map((g) => ({ key: g.stage as string, count: g._count._all }));
@@ -75,6 +80,19 @@ export default async function PipelineSummary() {
         </div>
       </div>
 
+      <div className="stats" style={{ marginBottom: "1.5rem" }}>
+        <div className={`stat${stalled.total > 0 ? " warn" : ""}`}>
+          <span className="stat-top">Stalled deals<Hourglass className="ic" aria-hidden="true" /></span>
+          <span className="stat-num">{stalled.total}</span>
+          <span className="stat-note">{open === 0 ? "No open deals" : `Open, no activity for ${formatLimit(dealStageDays, "days")}`}</span>
+        </div>
+        <div className="stat">
+          <span className="stat-top">Enquiry to project<Timer className="ic" aria-hidden="true" /></span>
+          <span className="stat-num">{overall.medianToProjectMs === null ? "No data yet" : formatSpan(overall.medianToProjectMs)}</span>
+          <span className="stat-note">{overall.medianToProjectMs === null ? "No deal has reached a project" : `Median of ${overall.projects} ${overall.projects === 1 ? "deal" : "deals"}, first project`}</span>
+        </div>
+      </div>
+
       {can(user, "sales.leads.read_all") && <p className="hint" style={{ marginBottom: "1.5rem" }}>You are the Sales head, so you can open the individual leads from the <Link href="/leads">Leads list</Link>.</p>}
 
       <section className="section" aria-labelledby="stage-h">
@@ -93,6 +111,53 @@ export default async function PipelineSummary() {
             </tbody>
           </table>
         </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="stalled-h">
+        <div className="section-head"><h2 id="stalled-h">Stalled deals <span className="muted num">({stalled.total})</span></h2></div>
+        <p className="hint" style={{ marginBottom: ".75rem" }}>Open deals with no activity for {formatLimit(dealStageDays, "days")} or more. Counts only; the Sales head sets the limit on the Time limits page.</p>
+        {open === 0 ? <p className="muted" role="status">No open deals yet.</p> : (
+          <div className="table-wrap"><div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Stage</th><th>Stalled deals</th></tr></thead>
+              <tbody>
+                {stalled.rows.map((r) => (
+                  <tr key={r.stage}><td className="primary">{r.label}</td><td data-label="Stalled deals" className="num">{r.count}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div></div>
+        )}
+      </section>
+
+      <section className="section" aria-labelledby="source-h">
+        <div className="section-head"><h2 id="source-h">Deals by source</h2></div>
+        <p className="hint" style={{ marginBottom: ".75rem" }}>
+          Every deal ever created, by where it came from. Win rate is won out of won plus lost, so deals still open do not count against a source.
+          Time to project is the median from a deal being created to its first project starting.
+        </p>
+        {sources.rows.length === 0 ? <p className="muted" role="status">No data yet. Deals appear here as they are created.</p> : (
+          <div className="table-wrap"><div className="table-scroll">
+            <table className="responsive">
+              <thead><tr><th>Source</th><th>Deals</th><th>Open</th><th>On hold or cancelled</th><th>Won</th><th>Lost</th><th>Win rate</th><th>Projects started</th><th>Median time to project</th></tr></thead>
+              <tbody>
+                {sources.rows.map((r) => (
+                  <tr key={r.source}>
+                    <td className="primary">{r.source}</td>
+                    <td data-label="Deals" className="num">{r.deals}</td>
+                    <td data-label="Open" className="num">{r.open}</td>
+                    <td data-label="On hold or cancelled" className="num">{r.paused}</td>
+                    <td data-label="Won" className="num">{r.won}</td>
+                    <td data-label="Lost" className="num">{r.lost}</td>
+                    <td data-label="Win rate" className="num">{r.winRate === null ? "No data yet" : `${r.winRate}%`}</td>
+                    <td data-label="Projects started" className="num">{r.projects}</td>
+                    <td data-label="Median time to project" className="num">{r.medianToProjectMs === null ? "No data yet" : formatSpan(r.medianToProjectMs)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div></div>
+        )}
       </section>
 
       <section className="section" aria-labelledby="handover-h">

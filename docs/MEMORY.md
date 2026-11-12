@@ -1849,3 +1849,42 @@ Plan: `docs/V3-Phases.md` slice 5.2. Replaces the stand-in owner rule of section
 - NOT run: `tsc` on the project, `next build`, `/intake` in a browser, the queries, the settings writes or the two advisory locks against Postgres, a click-through as Sales head, member and Administrator.
 
 **Next action:** (1) on a machine with network and Docker: `npm ci && npx prisma migrate deploy && npm test && npm run lint && npm run build`. (2) As Sales head open `/intake`; pause one person, save; send three enquiries from three browsers/addresses and see the owners rotate without the paused person; set a fixed owner and see it win; as a Sales member and as the Administrator open `/intake` (sent home). (3) Slice 5.3: management view (deals by stage, stalled deals, conversion by source, enquiry-to-project time; no invented numbers; no access to the records behind it).
+
+## 84. V3 slice 5.3: management view (2026-11-12, WRITTEN; PURE RULES TESTED; QUERIES NOT RUN AGAINST A DB; PAGE NOT RENDERED; NO MIGRATION)
+
+Plan: `docs/V3-Phases.md` slice 5.3. **Last slice of Phase 5.** Phase 1 and Phase 3 gates, the slice 4.2 migration and the 5.1 migration are still not applied.
+
+**Added** (no new route, right, nav entry or migration: the existing Pipeline summary at `/pipeline` already had the right audience and the counts-only rule, so the new numbers went there)
+- `lib/pipeline-insights.ts` (pure): `stalledCutoff` / `stalledByStage`, `firstStarts`, `medianOf`, `formatSpan`, `sourceLabel`, `conversionBySource`.
+- `lib/pipeline-insights-server.ts`: `loadPipelineInsights(now, dealStageDays)`, three reads (stalled open deals grouped by stage; deals grouped by source and stage; projects that came from a deal, with the deal's creation time and source). Selects stage, source and timestamps only.
+- `app/pipeline/page.tsx`: two tiles (Stalled deals, Enquiry to project), a "Stalled deals" table by open stage, a "Deals by source" table (deals, open, on hold or cancelled, won, lost, win rate, projects started, median time to project). "Deals by stage" already existed on the page.
+
+**Decisions (UNCONFIRMED)**
+1. **Same audience as before:** Sales head or Management head (`sales.pipeline.read`). No per-deal link, no names, owners, organisations or reasons; a test fails if the reader selects one.
+2. **Stalled** uses the same limit and the same boundary as `isStalled` (a deal exactly N days quiet is stalled; `lastActivityAt <= now - N days`), read from `loadSla()`. Only open stages (New to Proposal); held deals are never stalled.
+3. **Conversion by source** covers every deal ever created (not a 30-day window like the existing won/lost tile). Win rate = won / (won + lost), won includes Delivery and Completed (D10); open, on-hold and cancelled deals do not count against a source. `null` ("No data yet") until one deal has closed.
+4. **Enquiry-to-project time** = deal creation to the FIRST project made from one of its handovers, as a median (with the count shown), per source and overall. "Enquiry" means the deal's creation, so it covers every source, not only the website form. The overall figure is the median of all deals, not of the per-source medians. A project dated before its deal is left out as a data error rather than shown as zero.
+5. A source value outside the known list (only possible in an old record; creation validates it) is shown as "Other" so totals stay complete.
+6. The projects read is unbounded (one small row per project). Fine at company size; add a cap if it grows.
+
+**Verification (actual)**
+- `tests/pipeline-insights.test.ts` (15): the stalled cut-off against `isStalled` at the exact boundary, stage rows, median, first-project-only and negative spans, span wording, empty input gives no numbers, column totals add up, win rate null until something closes, source order and "Other", overall median not average of medians, orphan project makes no row, access (Sales head and Management head yes; member, other head, Administrator no; check precedes the first query), no identifying field in the reader, no per-deal link, empty-state wording.
+- Seven mutants each failed at least one test: negative spans kept, first project not preferred, paused counted as open, unknown source kept as is, stalled query `<` instead of `<=`, orphan projects in the overall median, owner id selected.
+- `npm ci --ignore-scripts` worked here, so `npm test` ran in full: 879 tests, 879 pass (the two PDF tests that failed in earlier sessions pass now that dependencies are installed). `node scripts/check-home.mjs` exits 0.
+- The three touched files and the test type-check clean against a hand-written typed stub of `db`. Full `tsc` was NOT possible: `prisma generate` cannot download its engine here (binaries.prisma.sh blocked), so the ~500 existing "implicit any" errors from the missing generated client remain in this environment.
+- NOT run: `tsc` with the real generated client, `next build`, the page in a browser, the three queries against Postgres (`groupBy` on `source` + `stage`, `lastActivityAt` filter, the nested `handover.is.leadId` filter), a click-through as Sales head, Management head, a Sales member and the Administrator.
+
+**Next action:** (1) on a machine with network and Docker: `npm ci && npx prisma migrate deploy && npm test && npm run lint && npm run build`. (2) As Sales head open `/pipeline`: with an empty database every new figure reads "No data yet" or 0 stalled with "No open deals"; create deals from two sources, win one, accept a handover and start its project, and check the source table and the median. Backdate a deal's `lastActivityAt` by the limit and see it counted as stalled. (3) Open it as a Sales member and as the Administrator (sent home). (4) Phase 5 gate (V3-Phases.md): submitted test enquiry reaches the owner's notifications, 50 rapid posts throttled, honeypot creates nothing. Still open: Phase 1, 3 and 4 gates, the slice 4.2 and 5.1 migrations, the Finance-cannot-open-a-deal gap (section 74).
+
+## 85. First run against real Postgres (2026-11-12): migrations and the slice 5.3 queries
+
+A Postgres server (the `pgserver` pip package, bundled Postgres binaries) was started in the sandbox; Prisma still cannot run there (engine download blocked), so this was plain SQL, not the app.
+
+**Verified**
+- All 47 migrations in `prisma/migrations` apply cleanly, in order, to an empty database. This includes `20261222000000_escalations` (slice 4.2) and `20261223000000_enquiry_intake` (slice 5.1), which had never been applied. (Applying to a copy of a production-shaped database is still not done.)
+- The database enforces the lifecycle CHECKs as designed: a LOST lead without `lostReason` is refused; an ON_HOLD lead needs `closeReason` and `heldFromStage`; a handover with the same sender and receiver is refused.
+- The SQL equivalent of the three slice 5.3 reads, on seeded rows: stalled grouping (a deal exactly 14 days quiet IS counted, a held deal and a fresh deal are not), deals grouped by source and stage, and the project-to-deal join (3.5 days for the seeded Website deal) all return what the pure rules expect. The column names and enum values the reader relies on exist.
+
+**Not verified:** anything that goes through Prisma (the generated client, `groupBy`, nested `is` filters, transactions, advisory locks), `scripts/journey-smoke.mjs`, `next build`, the browser. Those still need a machine that can download the Prisma engine.
+
+**Next action:** unchanged from section 84, plus: decide the Finance gap (section 74: let Finance read deals in COMPLETED, or add a deal link to `Notification`).
