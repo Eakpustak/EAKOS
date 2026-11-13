@@ -7,10 +7,14 @@ export type NotificationRefs = {
   handoverId?: string | null; contentId?: string | null; leadId?: string | null; projectId?: string | null;
   leaveId?: string | null; caseId?: string | null; expenseId?: string | null; purchaseId?: string | null;
   serviceId?: string | null; taskId?: string | null; incidentId?: string | null;
-  documentId?: string | null; releaseId?: string | null;
+  documentId?: string | null; releaseId?: string | null; meetingId?: string | null; payslipId?: string | null;
+  /** Optional. A `deal.*` notification points at the deal page, not the lead page (see `notificationPath`). */
+  type?: string | null;
 };
 
-export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "document" | "release" | "repository" | "general";
+export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "document" | "release" | "meeting" | "payslip" | "repository" | "general";
+
+export const DEAL_TYPE_PREFIX = "deal.";
 
 const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string; label: string }[] = [
   { key: "handoverId", kind: "handover", base: "/handovers", label: "Handover" },
@@ -26,6 +30,8 @@ const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string
   { key: "incidentId", kind: "incident", base: "/incidents", label: "Incident" },
   { key: "documentId", kind: "document", base: "/documents", label: "Document" },
   { key: "releaseId", kind: "release", base: "/releases", label: "Release" },
+  { key: "meetingId", kind: "meeting", base: "/meetings", label: "Meeting" },
+  { key: "payslipId", kind: "payslip", base: "/salary/payslips", label: "Payslip" },
 ];
 
 function hit(n: NotificationRefs) {
@@ -34,11 +40,15 @@ function hit(n: NotificationRefs) {
 
 /** In-app path of the item, or null for a notification with no target. Ids are encoded defensively. */
 export function notificationPath(n: NotificationRefs): string | null {
+  // A `deal.*` notification (for example Finance told to raise an invoice) carries the deal's id in `leadId`, but its reader may not be
+  // allowed to open the LEAD page. The deal page is the one place every person who can see the deal may open (docs/V3.md section 6).
+  if (n.type?.startsWith(DEAL_TYPE_PREFIX) && n.leadId) return `/deals/${encodeURIComponent(String(n.leadId))}`;
   const t = hit(n);
   return t ? `${t.base}/${encodeURIComponent(String(n[t.key]))}` : null;
 }
 
 export function notificationKind(n: NotificationRefs): { kind: NotificationKind; label: string } {
+  if (n.type?.startsWith(DEAL_TYPE_PREFIX) && n.leadId) return { kind: "lead", label: "Deal" };
   const t = hit(n);
   return t ? { kind: t.kind, label: t.label } : { kind: "general", label: "Notification" };
 }

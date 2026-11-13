@@ -15,6 +15,8 @@ export const PRIORITY_LABEL: Record<string, string> = {
 };
 
 const APP_TZ = process.env.APP_TZ || "Asia/Kolkata";
+/** The company timezone (also read by the meeting form, which is typed in this zone and stored in UTC). */
+export const APP_TIME_ZONE = APP_TZ;
 
 /** Today's calendar date (YYYY-MM-DD) in the company timezone. */
 export function todayStr(): string {

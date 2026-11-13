@@ -64,7 +64,9 @@ test("department heads get their own area and nothing from an unrelated one", ()
   for (const [slug, re] of Object.entries(expect)) {
     const got = grantedKeys(person("MEMBER", dept(slug, "HEAD")));
     assert.ok(got.length > 0, slug);
-    for (const k of got) assert.match(k, re, `${slug} head got ${k}`);
+    // Every department head may read the activity of their own department (people.presence.read); the scope itself is by department id, tested in presence.test.ts.
+    for (const k of got.filter((x) => x !== "people.presence.read")) assert.match(k, re, `${slug} head got ${k}`);
+    assert.ok(got.includes("people.presence.read"), `${slug} head reads own department's activity`);
     assert.ok(!got.some((k) => k.startsWith("admin.")), "no head is an administrator");
   }
 });
@@ -89,12 +91,12 @@ test("specific rules the application depends on", () => {
 
 test("a head of the wrong department is not a head of Technology (slug is what counts)", () => {
   const u = person("MEMBER", { departmentId: "d-technology", type: "HEAD", department: { slug: "other" } });
-  assert.deepEqual(grantedKeys(u), ["content.author"], "head of something, but not Technology");
+  assert.deepEqual(grantedKeys(u).sort(), ["content.author", "people.presence.read"], "head of something, but not Technology");
 });
 
 test("a membership without its department loaded grants nothing (fails closed)", () => {
   const u = person("MEMBER", { departmentId: "d1", type: "HEAD", department: null } as never);
-  assert.deepEqual(grantedKeys(u), ["content.author"]);
+  assert.deepEqual(grantedKeys(u).sort(), ["content.author", "people.presence.read"], "presence scope is by department id, which needs no slug");
   assert.equal(can(u, "tech.assets.read"), false);
 });
 
@@ -141,7 +143,7 @@ test("every admin-only page and action file still calls requireAdmin first", () 
 
 test("catalogue and enforcement agree: each permission's predicate is imported from the module that enforces it", () => {
   const src = read("lib/permissions.ts");
-  for (const mod of ["leads", "documents", "leave", "holidays", "checklists", "hub", "expenses", "finance-records", "doc-template", "vendors", "renewals", "assets", "incidents", "releases", "pipeline", "employees"]) {
+  for (const mod of ["leads", "documents", "leave", "holidays", "checklists", "hub", "expenses", "finance-records", "doc-template", "vendors", "renewals", "assets", "incidents", "releases", "pipeline", "employees", "salary", "presence"]) {
     assert.ok(src.includes(`from "./${mod}"`), mod);
   }
   assert.doesNotMatch(src, /from "\.\/(db|auth)"|prisma/, "the catalogue stays pure");
@@ -152,7 +154,7 @@ test("catalogue and enforcement agree: each permission's predicate is imported f
 
 const RECORD_LEVEL = new Set([
   // Decided per record by the project lifecycle and by the assignment policy (department membership), not by role.
-  "canAddTask", "canChangeMembers", "canAssignInto", "canReassignTask", "canWritePulse", "canEditPulse",
+  "canAccessMeeting", "canManageMeeting", "canRespond", "canEditMeeting", "canCancelMeeting", "canCompleteMeeting", "canMarkMissed", "canAddTask", "canChangeMembers", "canAssignInto", "canReassignTask", "canWritePulse", "canEditPulse",
   // decided on a loaded record (owner, assignee, member), so the catalogue lists them as `work.*` with no role-level answer
   "canAccessLead", "canManageLead", "canHandOverLead", "canAccessProject", "canManageProject", "canCreateFromHandover", "canAccessTask",
   "canAccessHandover", "canReadDocument", "canManageDocuments", "canViewProfile", "canViewLeave", "canViewExpense", "canViewPurchase",
@@ -225,7 +227,7 @@ test("every can(user, \"key\") in app/ and the sidebar names a real catalogue ke
   assert.ok(found >= 100, `expected the whole app to use can(); found ${found}`);
 });
 
-const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents", "canReportIncident", "canViewReleases", "canCreateRelease", "isTechHead", "isTechMember", "canViewRecords", "canManageRecords", "canManageTemplate", "canViewSales", "canManageSales", "canViewQuotes", "canManageQuotes", "isFinanceHead", "isDocHrHead", "isHrHead", "canManageHolidays", "canManageCases", "isSalesMember", "isSalesHead", "canCreateLead", "canViewPipelineSummary", "canAuthor", "canPublishCompanyWide", "canSeeInactive", "canManageLauncher", "canViewVendors", "canManageVendors", "canViewRenewals", "canManageRenewals"];
+const ROLE_PREDICATES = ["canViewAssets", "canManageAssets", "canViewIncidents", "canReportIncident", "canViewReleases", "canCreateRelease", "isTechHead", "isTechMember", "canViewRecords", "canManageRecords", "canManageTemplate", "canViewSales", "canManageSales", "canViewQuotes", "canManageQuotes", "isFinanceHead", "isDocHrHead", "isHrHead", "canManageHolidays", "canManageCases", "isSalesMember", "isSalesHead", "canCreateLead", "canViewPipelineSummary", "canAuthor", "canPublishCompanyWide", "canSeeInactive", "canManageLauncher", "canViewVendors", "canManageVendors", "canViewRenewals", "canManageRenewals", "canManageSalary", "canViewTeamPresence"];
 
 test("app/ and the sidebar no longer call a role-level predicate directly; they ask the catalogue", () => {
   const re = new RegExp(`\\b(${ROLE_PREDICATES.join("|")})\\b`);

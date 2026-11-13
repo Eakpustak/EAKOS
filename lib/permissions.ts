@@ -14,6 +14,8 @@ import { canReportIncident, canViewIncidents } from "./incidents";
 import { canCreateRelease, canViewReleases } from "./releases";
 import { canViewPipelineSummary } from "./pipeline";
 import { canSeeInactive } from "./employees";
+import { canManageSalary } from "./salary";
+import { canViewTeamPresence } from "./presence";
 
 /**
  * V2 3.4 Role-Based Access Control, slice 1: ONE READABLE CATALOGUE of who may do what. Pure: no DB, no session.
@@ -92,6 +94,8 @@ export const PERMISSIONS: readonly Permission[] = [
   // ---- People ----
   P("people.inactive.read", "people", "List and open deactivated people", "company", "Administrator role or the head of Human Resources", canSeeInactive),
 
+  P("people.presence.read", "people", "See when people were last online, their last sign-in and their active and away time (whole company for the heads of Human Resources and Management, otherwise your own department)", "department", "Any department head. Everyone sees their own record", canViewTeamPresence),
+
   // ---- Sales ----
   P("sales.leads.create", "sales", "Create leads", "department", "Any member of Sales & Marketing", canCreateLead),
   P("sales.leads.read", "sales", "Open leads", "record", "Sales members: leads they own or created. The Sales head: all leads", isSalesMember),
@@ -104,6 +108,7 @@ export const PERMISSIONS: readonly Permission[] = [
   P("hr.documents.read_all", "hr", "Open every employee document, including private ones", "company", "The head of Human Resources", isDocHrHead),
   P("hr.documents.manage", "hr", "Add and remove employee documents (never your own)", "company", "The head of Human Resources", isDocHrHead),
   P("hr.leave.read_all", "hr", "See every leave request", "company", "The head of Human Resources", isHrHead),
+  P("hr.salary.manage", "hr", "Maintain salary records and structure, and prepare, publish and mark payslips paid (never your own)", "company", "The head of Human Resources", canManageSalary),
   P("hr.holidays.manage", "hr", "Manage the holiday calendar", "company", "The head of Human Resources", canManageHolidays),
   P("hr.checklists.manage", "hr", "Run onboarding and offboarding checklists", "company", "The head of Human Resources", canManageCases),
 
@@ -145,6 +150,7 @@ export const PERMISSIONS: readonly Permission[] = [
   P("admin.pulse.manage", "admin", "Publish, schedule and archive Company Pulse updates and choose its contributors", "company", "Administrator role", isAdmin),
   P("work.pulse.contribute", "work", "Draft Company Pulse updates", "record", "The Administrator, or a person the Administrator named as contributor (drafts only; they cannot publish)", null),
   P("work.quotations.draft", "work", "Draft a quotation for a deal", "record", "The deal's owner or the Sales head, while the deal is qualified or in proposal. They can also open and print it and edit it while it is a draft. The head of Finance & Administration still sends, accepts and converts it", null),
+  P("work.payslips.read", "work", "Open a salary record or payslip", "record", "The person it is about (published payslips only), or the head of Human Resources", null),
   P("work.leave.review", "work", "Approve a leave request", "record", "The head of the requester's approving department (never the requester)", null),
   P("work.expenses.approve", "work", "Approve an expense", "record", "The head of the approving department (never the submitter)", null),
   P("work.service.handle", "work", "Handle a service request", "record", "The handling department's head, or the person it is assigned to", null),

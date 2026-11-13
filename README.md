@@ -6,7 +6,7 @@
 
 EAK PUSTAK Workspace is an internal company operations portal for coordinating people, work, departments, projects, leads, internal knowledge and approvals from one application.
 
-It is a **modular company workspace**, not a replacement for specialist tools. GitHub remains the source of truth for source code and pull requests; accounting, payroll and statutory filing remain outside the initial release.
+It is a **modular company workspace**, not a replacement for specialist tools. GitHub remains the source of truth for source code and pull requests; accounting, statutory payroll and statutory filing remain outside the initial release. Salary records and payslip tracking (record-keeping only) are covered by `docs/SALARY.md`.
 
 ## Documentation map
 

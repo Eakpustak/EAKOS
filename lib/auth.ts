@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { isSessionStale } from "./account";
+import { recordLogin } from "./presence-server";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
@@ -30,6 +31,8 @@ export const authOptions: NextAuthOptions = {
         await db.auditEvent.create({
           data: { actorUserId: user.id, action: "auth.login", resourceType: "user", resourceId: user.id, outcome: "success" },
         });
+        // Last sign-in time for the activity page. A failure here must never stop someone signing in.
+        try { await recordLogin(user.id); } catch (e) { console.error("presence login record failed", e); }
         return { id: user.id, email: user.email, name: user.displayName };
       },
     }),

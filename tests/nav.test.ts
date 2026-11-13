@@ -5,7 +5,7 @@ import { navGroups, type NavCounts } from "../lib/nav";
 
 const m = (slug: string, type = "MEMBER") => ({ departmentId: `d-${slug}`, type, department: { slug } });
 const v = (systemRole: string, ...ms: ReturnType<typeof m>[]) => ({ id: "u1", systemRole, memberships: ms });
-const none: NavCounts = { unread: 0, awaitingHandovers: 0, openCaseItems: 0, assignedService: 0, renewalsAttention: 0, openIncidents: 0, pulseReview: 0, ownDocs: 0 };
+const none: NavCounts = { unread: 0, awaitingHandovers: 0, openCaseItems: 0, assignedService: 0, renewalsAttention: 0, openIncidents: 0, pulseReview: 0, ownDocs: 0, ownSalary: 0, meetingsNeedOutcome: 0 };
 const links = (u: ReturnType<typeof v>, isHead = false, c: NavCounts = none) => navGroups(u, isHead, c).flatMap((g) => g.items.map((i) => i.href));
 const labels = (u: ReturnType<typeof v>, isHead = false) => navGroups(u, isHead, none).map((g) => g.label);
 

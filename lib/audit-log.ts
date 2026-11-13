@@ -20,7 +20,7 @@ export const OUTCOMES = ["success", "denied", "failed", "missing"] as const;
 /** Action prefixes written today (the text before the first dot), with a plain label. */
 export const CATEGORY_LABEL: Record<string, string> = {
   auth: "Sign-in", user: "People and access", task: "Tasks", handover: "Handovers", content: "Company hub", lead: "Leads", project: "Projects",
-  project_role: "Project roles", leave: "Leave", pulse: "Company Pulse", holiday: "Holidays", case: "Checklists", document: "Employee documents", expense: "Expenses",
+  project_role: "Project roles", leave: "Leave", pulse: "Company Pulse", holiday: "Holidays", meeting: "Meetings", case: "Checklists", document: "Employee documents", salary: "Salary and payslips", presence: "Activity monitoring", expense: "Expenses",
   purchase: "Purchases", service: "Service requests", vendor: "Vendors", record: "Vendor invoices and quotes", renewal: "Renewals",
   "sales-invoice": "Sales invoices", quotation: "Quotations", client: "Clients", sales: "Sales records", "doc-template": "Document templates",
   asset: "Technical assets", incident: "Incidents", monitor: "Monitors", monitoring: "Monitoring events", release: "Releases",
@@ -98,7 +98,7 @@ export function metadataFields(meta: unknown): string[] {
 /** Detail page for a resource type, or null when none exists (the page applies its own access check). */
 const ROUTES: Record<string, string> = {
   user: "/admin/users", task: "/tasks", handover: "/handovers", content: "/hub", lead: "/leads", project: "/projects", leave: "/leave",
-  case: "/checklists", document: "/documents", expense: "/expenses", purchase: "/purchases", service: "/service-requests", vendor: "/vendors",
+  case: "/checklists", document: "/documents", payslip: "/salary/payslips", presence: "/presence/people", expense: "/expenses", purchase: "/purchases", service: "/service-requests", vendor: "/vendors",
   "finance-record": "/invoices", renewal: "/renewals", "sales-invoice": "/sales-invoices", quotation: "/quotations", "tech-asset": "/assets",
   incident: "/incidents", release: "/releases",
 };

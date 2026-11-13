@@ -51,7 +51,7 @@ Baseline these before launch; do not invent current performance.
 ## 4. Non-goals for V1
 
 - Replacing GitHub, GitLab or source-code review tools.
-- Full accounting, GST filing, payroll or statutory compliance.
+- Full accounting, GST filing, statutory payroll (PF, ESI, tax, bank payment files) or statutory compliance. Salary records and payslip tracking are in scope in a narrow form: see `docs/SALARY.md`.
 - Building a complete HRIS or enterprise recruitment suite.
 - Full attendance hardware/biometric integrations.
 - Replacing email, chat, video meetings or calendar providers.

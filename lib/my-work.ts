@@ -11,7 +11,7 @@ import type { Queue } from "./dashboard";
  * Model: `Reminder` in lib/notification-center.ts. Nothing here is stored; items vanish when the work is done.
  * Sort: overdue first, then due today, then everything else newest first. Ties break on key, so the order never flickers.
  */
-export type WorkKind = "handover" | "followup" | "task" | "approval" | "quote" | "invoice" | "incident" | "blocker";
+export type WorkKind = "handover" | "followup" | "task" | "approval" | "quote" | "invoice" | "incident" | "blocker" | "meeting";
 export type WorkItem = {
   key: string; kind: WorkKind; title: string; detail: string; href: string;
   /** Date-only (YYYY-MM-DD) when the item has a due date, else null. */
@@ -75,6 +75,38 @@ export function overdueInvoiceItems(rows: { id: string; number: string; status: 
   return rows.filter((i) => (i.status === "SENT" || i.status === "PARTIALLY_PAID") && day(i.dueDate) < today).map((i) => ({
     key: `iv-${i.id}`, kind: "invoice" as const, title: `${i.number} · ${i.clientName}`, detail: `Payment was due ${day(i.dueDate)}`, href: `/sales-invoices/${enc(i.id)}`, dueAt: day(i.dueDate), overdue: true, at: i.dueDate,
   }));
+}
+
+/**
+ * Deals whose delivery is complete and which have no issued invoice yet: the Finance head's "raise the invoice" queue. It links to the deal
+ * page, which Finance may open exactly because the deal is COMPLETED (`dealAccess`). A deal with only a draft invoice stays here until it is sent.
+ * Overdue once it has waited `INVOICE_WAIT_DAYS` days, so a delivered project cannot sit un-billed unnoticed.
+ */
+export const INVOICE_WAIT_DAYS = 3;
+export function toInvoiceItems(rows: { id: string; organizationName: string; lastActivityAt: Date; draftInvoices: number }[], today: string, days = INVOICE_WAIT_DAYS): WorkItem[] {
+  return rows.map((d) => {
+    const since = day(d.lastActivityAt);
+    const late = since <= addDays(today, -days);
+    return {
+      key: `ti-${d.id}`, kind: "invoice" as const, title: d.organizationName.trim().slice(0, 120) || "A client",
+      detail: d.draftInvoices > 0 ? "Delivery complete: the invoice is still a draft" : "Delivery complete: raise the invoice",
+      href: `/deals/${enc(d.id)}`, dueAt: late ? since : null, overdue: late, at: d.lastActivityAt,
+    };
+  });
+}
+
+/**
+ * Meetings: (1) I organise it and it ended with no outcome recorded (overdue: the organizer decides, nothing closes by itself);
+ * (2) I am invited and have not answered, and it has not ended yet. Both link to the meeting.
+ */
+export function meetingItems(rows: { id: string; title: string; status: string; startsAt: Date; endsAt: Date; organizerId: string; myResponse: string | null }[], viewerId: string, now: Date): WorkItem[] {
+  return rows.flatMap((m): WorkItem[] => {
+    if (m.status !== "SCHEDULED") return [];
+    const ended = m.endsAt.getTime() <= now.getTime();
+    if (m.organizerId === viewerId && ended) return [{ key: `mt-${m.id}`, kind: "meeting", title: m.title, detail: "Meeting ended: record the outcome", href: `/meetings/${enc(m.id)}`, dueAt: day(m.endsAt), overdue: true, at: m.endsAt }];
+    if (m.organizerId !== viewerId && !ended && m.myResponse === "PENDING") return [{ key: `mt-${m.id}`, kind: "meeting", title: m.title, detail: "Invited: tell the organizer if you can attend", href: `/meetings/${enc(m.id)}`, dueAt: day(m.startsAt), overdue: false, at: m.startsAt }];
+    return [];
+  });
 }
 
 export function incidentItems(rows: { id: string; title: string; severity: string; createdAt: Date }[]): WorkItem[] {

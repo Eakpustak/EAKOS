@@ -14,8 +14,9 @@ import { DONE_STATUSES } from "./incidents";
 import { blockerItems, currentProjectBlocker, taskBlockedReason, type BlockedDealRow } from "./blockers";
 import { isProjectOpen } from "./projects";
 import {
-  QUOTE_EXPIRY_DAYS, approvalItems, followUpItems, handoverItems, incidentItems, myWork, overdueInvoiceItems, quoteItems, taskItems, type WorkItem,
+  QUOTE_EXPIRY_DAYS, approvalItems, followUpItems, handoverItems, incidentItems, myWork, overdueInvoiceItems, quoteItems, taskItems, toInvoiceItems, meetingItems, type WorkItem,
 } from "./my-work";
+import { visibleMeetingWhere } from "./meetings";
 
 /**
  * V3 slice 3.1: loads the viewer's My Work. Read-only. Every source uses the filter its own module already uses for the viewer
@@ -107,6 +108,20 @@ export async function loadMyWork(viewer: Viewer, now: Date = new Date()): Promis
         where: { status: { in: ["SENT", "PARTIALLY_PAID"] }, dueDate: { lt: new Date(`${today}T00:00:00Z`) } },
         take: 50, select: { id: true, number: true, status: true, dueDate: true, client: { select: { name: true } } },
       })).map((i) => ({ ...i, clientName: i.client.name })), today)) : Promise.resolve([]),
+
+    part("meetings", async () => meetingItems(
+      (await db.meeting.findMany({
+        where: { AND: [visibleMeetingWhere(viewer), { status: "SCHEDULED" }] }, orderBy: { startsAt: "asc" }, take: 50,
+        select: { id: true, title: true, status: true, startsAt: true, endsAt: true, organizerId: true, participants: { where: { userId: viewer.id }, select: { response: true } } },
+      })).map((m) => ({ ...m, myResponse: m.participants[0]?.response ?? null })), viewer.id, now)),
+
+    // Deals finished by Technology and waiting for their first issued invoice. Same readers as the invoice list above.
+    finance ? part("to-invoice", async () => toInvoiceItems(
+      (await db.lead.findMany({
+        where: { stage: "COMPLETED", invoices: { none: { status: { in: ["SENT", "PARTIALLY_PAID", "PAID"] } } } },
+        orderBy: { lastActivityAt: "asc" }, take: 50,
+        select: { id: true, organizationName: true, lastActivityAt: true, invoices: { where: { status: "DRAFT" }, select: { id: true } } },
+      })).map((d) => ({ id: d.id, organizationName: d.organizationName, lastActivityAt: d.lastActivityAt, draftInvoices: d.invoices.length })), today)) : Promise.resolve([]),
 
     canViewAssets(viewer) ? part("incidents", async () => incidentItems(
       await db.incident.findMany({

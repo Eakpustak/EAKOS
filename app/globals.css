@@ -372,6 +372,13 @@ select { appearance: none; color-scheme: inherit; padding-right: 2rem; cursor: p
 .badge.head { color: var(--link); background: var(--primary-soft); border-color: transparent; }
 .badge.ok { color: var(--success); background: var(--success-soft); border-color: transparent; }
 .badge.off { color: var(--text-3); }
+/* Presence (docs/PRESENCE.md): the shape of the dot differs per state, so colour is never the only signal. */
+.badge.pres-active { color: var(--success); background: var(--success-soft); border-color: transparent; }
+.badge.pres-away { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
+.badge.pres-away::before { border-radius: 1px; transform: rotate(45deg); }
+.badge.pres-offline { color: var(--text-3); }
+.badge.pres-offline::before { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
+.badge.pres-leave { color: var(--info); background: var(--info-soft); border-color: transparent; }
 .tag { display: inline-flex; margin: 0 .3rem .25rem 0; padding: .1rem .55rem; border: 1px solid var(--border); background: var(--surface-muted); border-radius: 99px; font-size: .8rem; color: var(--text-2); }
 
 .avatar {

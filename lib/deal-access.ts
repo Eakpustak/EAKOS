@@ -15,11 +15,14 @@ import { canAccessProject } from "./projects";
  */
 export type DealViewer = LeadViewer;
 
+/** The one stage in which Finance may open a deal that has no invoice yet. */
+export const FINANCE_VISIBLE_STAGE = "COMPLETED" as const;
+
 export type DealAccessInput = {
   lead: { ownerId: string; createdById: string; stage: string; heldFromStage?: string | null };
   handovers: { senderId: string; receiverId: string; fromDepartmentId: string; toDepartmentId: string }[];
   projects: { ownerId: string; createdById: string; departmentId: string; status: string; members?: { userId: string }[] }[];
-  /** How many invoices the deal has. Finance readers see a deal through its invoices; a deal with none gives them nothing. */
+  /** How many invoices the deal has. Finance readers see a deal through its invoices, or because it is COMPLETED and waiting to be invoiced. */
   invoiceCount: number;
 };
 
@@ -29,7 +32,10 @@ export function dealAccess(u: DealViewer, d: DealAccessInput, viewerCanReadFinan
   const lead = canAccessLead(u, d.lead);
   const handover = d.handovers.some((h) => canAccessHandover(u, h));
   const project = d.projects.some((p) => canAccessProject(u, p));
-  const invoice = viewerCanReadFinance && d.invoiceCount > 0;
+  // Finance opens a deal once it has an invoice, OR once delivery is complete (stage COMPLETED): that is the moment it must raise the first
+  // invoice, and before this fix a deal with no invoice yet could not be opened by the one person who has to invoice it.
+  // Earlier stages stay closed to Finance: a deal still in sales or delivery is not its business.
+  const invoice = viewerCanReadFinance && (d.invoiceCount > 0 || d.lead.stage === FINANCE_VISIBLE_STAGE);
   return { lead, handover, project, invoice, any: lead || handover || project || invoice };
 }
 

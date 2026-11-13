@@ -1888,3 +1888,48 @@ A Postgres server (the `pgserver` pip package, bundled Postgres binaries) was st
 **Not verified:** anything that goes through Prisma (the generated client, `groupBy`, nested `is` filters, transactions, advisory locks), `scripts/journey-smoke.mjs`, `next build`, the browser. Those still need a machine that can download the Prisma engine.
 
 **Next action:** unchanged from section 84, plus: decide the Finance gap (section 74: let Finance read deals in COMPLETED, or add a deal link to `Notification`).
+
+
+## 86. V3 slice 6.1: Finance reads completed deals, and meetings with Google Meet (2026-11-12, WRITTEN; PURE RULES + FAKE-GOOGLE TESTED; NOT RUN AGAINST POSTGRES, GOOGLE OR A BROWSER)
+
+**Decision (closes the open item in section 84 / 74):** Finance (finance.records.read) may open a deal when it is COMPLETED even with no invoice yet (`FINANCE_VISIBLE_STAGE`, `lib/deal-access.ts`); earlier stages with no invoice stay closed, the lead door stays closed. `lib/deal-search.ts` mirrors it. The `deal.delivered` notification now stores `leadId`; `notificationPath` sends any `deal.*` type to `/deals/<id>`. Finance's My Work has a "raise the invoice" queue (`toInvoiceItems`, late after 3 days). Opening the deal marks the viewer's own notifications about it read.
+
+**Meetings:** tables Meeting, MeetingParticipant, MeetingEvent, `Notification.meetingId` (migration `20261224000000_meetings`, additive, CHECKs for end after start, outcome required to complete, syncedVersion <= version). Rules in `lib/meetings.ts` (visibility: organizer and invited colleagues only; only the organizer manages; a colleague answers only for themselves; edit before the end, complete after the start, "not held" after the end, nothing closes automatically). Google in `lib/google-calendar.ts` (no SDK: service-account JWT with node:crypto, domain-wide delegation, event id derived from the meeting id so a retry finds the same event, `sendUpdates=all`). Worker `lib/meeting-worker.ts` started in `instrumentation.ts`: `runMeetingSync` (outbox by `version`/`syncedVersion`, claimed with a conditional update, back-off 1 min doubling to 1 h, 8 tries then the organizer is notified) and `runMeetingReminders` (once, `MEETING_REMINDER_MINUTES`). Every action that changes a meeting sets `syncStatus` PENDING and clears the attempt counters: that is what the worker reads. Pages `/meetings`, `/new`, `/[id]`, `/[id]/edit`; sidebar entry with a count of meetings needing an outcome; My Work items; Meetings card on the deal page (only meetings the viewer organises or is invited to). A held deal meeting adds a MEETING interaction and restarts the quiet-time clock.
+
+**Verified here:** 869 tests, 867 pass (the 2 failures need `@pdf-lib/fontkit`, no node_modules). Google is tested against a fake fetch only.
+
+**Not verified:** the migration SQL and the Prisma schema were not run through Prisma or Postgres in this session (no engine); no `next build`; no browser; nothing against real Google. Run `prisma migrate deploy`, `prisma validate`, `npm run build`, then DEPLOY.md "Meetings and Google Meet".
+
+**Known gaps:** RSVPs given inside Google Calendar do not come back to the portal; a meeting outcome does not yet create a follow-up task; the form has no recurring meetings; no Finance escalation if a delivered deal stays un-invoiced.
+
+
+## 87. Slice 7.1: salary maintenance, salary structure and payslips (2026-11-13, WRITTEN; PURE RULES + MIGRATION TESTED; PRISMA, BUILD AND BROWSER NOT RUN)
+
+Requested as "salary maintenance and other things": built as one slice covering (1) per-person salary records with revision history, (2) salary structure (basic, allowance and deduction lines), (3) monthly payslips with publish / paid tracking, tied to approved Unpaid leave. Full description, rules and access table: `docs/SALARY.md`.
+
+**Decisions made without stakeholders (all UNCONFIRMED):** HR head only manages, never for themselves; employees read only their own record and published/paid payslips; Administrator and Finance get nothing; payslip uses the revision in force on the 1st, no proration; loss of pay = gross x unpaid calendar days / days in month, half up; a paid payslip cannot be voided. This reverses the PRD "payroll out of scope" line only for record-keeping; PRD and README were edited to say so.
+
+**Built:** `lib/salary.ts` (pure), `lib/salary-ui.tsx`, `app/salary/**` (overview, person, new revision, payroll month, payslip, actions), models `SalaryRevision`, `SalaryComponent`, `Payslip`, `Notification.payslipId`, migration `20261225000000_salary`, catalogue keys `hr.salary.manage` and `work.payslips.read`, sidebar entry (People group), audit labels, notification link and email select, `tests/salary.test.ts`. `tests/nav.test.ts`, `tests/permissions.test.ts` and `tests/deal-links.test.ts` were touched only to know about the new count, module and migration.
+
+**Verified here:** 925 tests, all pass. All 49 migrations apply in order to an empty Postgres (pgserver, errors stop the run), and the new constraints were exercised with real rows: one live payslip per person and month, voided frees the month, figure identity, paid/void/published who-when checks, bad currency/kind/period refused, a person with salary history cannot be deleted, deleting a payslip removes its notifications.
+
+**Not verified:** Prisma generate/validate and `tsc` over the pages and actions (engine download blocked, so the generated client is missing and most Prisma types show as `any`); `next build`; the browser; anything through Prisma (`createMany skipDuplicates` against the partial unique index, nested selects, transactions). Run `prisma validate`, `npm run lint`, `npm run build` first.
+
+**Known gaps:** see "Not built" in `docs/SALARY.md`. The first HR head's own salary can only be handled by a second HR head.
+
+
+## 88. Slice 7.2: presence tracking, last login and active/away status (2026-11-13, WRITTEN; PURE RULES + MIGRATION TEXT TESTED; PRISMA, BUILD, BROWSER AND REAL POSTGRES NOT RUN)
+
+Requested as employee monitoring for a remote team: time online, last login, active status and away, "to see whether they are working or not". Built as portal-presence only. Full description, access table and limits: `docs/PRESENCE.md`.
+
+**Decisions made without stakeholders (all UNCONFIRMED):** presence is measured only inside this portal (a heartbeat every 30 s saying `active` or `away`; no keystrokes, screenshots, other apps or location, and none can be added without changing the client); readers are any department head for their own department, the HR head and Management head for everyone, each person for themselves, the Administrator role alone for no one else (RULES 2.7); every view of someone else is audited (deduplicated per 10 minutes); day totals kept 180 days; a 90 s gap credits nothing; leave is marked but weekends and holidays are not.
+
+**Built:** `lib/presence.ts` (pure: beat planning, status, access, day helpers), `lib/presence-server.ts` (recordBeat with a conditional-update claim so two tabs cannot double count, recordLogin, auditView, readTeam, readPerson), `lib/presence-client.tsx` (PresenceBeat, AutoRefresh), `lib/presence-ui.tsx`, `app/api/presence/route.ts`, `app/presence/page.tsx`, `app/presence/people/[id]/page.tsx`, models `PresenceStatus` and `PresenceDay`, migration `20261226000000_presence`, catalogue key `people.presence.read`, sidebar entry, audit category "Activity monitoring", `recordLogin` call in `lib/auth.ts`, `<PresenceBeat />` in `lib/shell.tsx`, `tests/presence.test.ts` (30). Touched existing tests only to know the new key and migration: `tests/permissions.test.ts` (heads now also hold `people.presence.read`), `tests/deal-links.test.ts`, `tests/salary.test.ts` (its migration-order assertion compared against "the last migration", which is no longer salary).
+
+**Verified here:** 880 tests, 877 pass; the 3 failures (`doc-logo`, `pdf`: no `@pdf-lib/fontkit`; `enquiry`: no `zod`) need node_modules this sandbox lacks and are not related to this slice. `lib/presence.ts` and its test type-check clean apart from the missing generated Prisma client.
+
+**Not verified:** `prisma generate/validate`, `tsc` over the route, server file and pages (no Prisma client, no Next types), `next build`, the migration SQL against Postgres, the beat in a real browser (idle detection, hidden-tab behaviour, background-tab timer throttling), anything through Prisma (`updateMany` claim on a null `lastSeenAt`, `upsert` with `increment`, nested selects).
+
+**Risks to check first:** `updateMany({ where: { lastSeenAt: prev.lastSeenAt } })` with a null value must match `IS NULL` (it does in Prisma 5, unproven here); a browser that throttles background tabs below one beat per 90 s will show that person Offline rather than Away; `/presence` for a non-head redirects, so the sidebar link "My activity" is the same URL as "Team activity".
+
+**Next action:** `npx prisma migrate deploy && npx prisma validate && npm run lint && npm run build && npm test`; sign in, leave the portal idle 6 minutes (status Away, then close the tab: Offline after 90 s), open two tabs and confirm the day's total is not doubled; as the HR head open `/presence`; as a Sales head confirm only Sales people appear and another department's id in the URL redirects; as the Administrator confirm nothing of others. Then decide: weekends and holidays, working hours per person, and a written notice to staff.
