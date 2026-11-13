@@ -4,6 +4,7 @@ import { visibleLeadWhere } from "./leads";
 import { searchWhere as leadTermWhere } from "./lead-search";
 import { visibleHandoverWhere } from "./handovers";
 import { visibleProjectWhere } from "./projects";
+import { FINANCE_VISIBLE_STAGE } from "./deal-access";
 
 /**
  * V3 slice 3.3: find a DEAL (a lead and everything linked to it) by client, deal number, project name or invoice number. Pure: query text in,
@@ -50,8 +51,9 @@ export function dealsWhere(u: DealSearchViewer, q: string, viewerCanReadFinance:
     ] },
   ];
   if (viewerCanReadFinance) {
-    // Invoice door: Finance readers reach a deal through its invoices (a deal with none gives them nothing).
-    branches.push({ AND: [{ invoices: { some: {} } }, { OR: [{ invoices: { some: { number: ci(q) } } }, { client: { name: ci(q) } }, { organizationName: ci(q) }, ...ref] }] });
+    // Invoice door: Finance readers reach a deal through its invoices, or because it is COMPLETED and waiting for its first invoice
+    // (the same rule as `dealAccess`). A deal in any other stage with no invoice gives them nothing.
+    branches.push({ AND: [{ OR: [{ invoices: { some: {} } }, { stage: FINANCE_VISIBLE_STAGE }] }, { OR: [{ invoices: { some: { number: ci(q) } } }, { client: { name: ci(q) } }, { organizationName: ci(q) }, ...ref] }] });
   }
   return { OR: branches };
 }
@@ -67,7 +69,7 @@ export type DealHitRow = {
  * a Technology receiver gets the handover title, then the project name, exactly like the deal page header.
  */
 export function dealHitTitle(u: DealSearchViewer, row: DealHitRow, viewerCanReadFinance: boolean): string {
-  const nameVisible = canAccessLead(u, row) || (viewerCanReadFinance && row.invoiceCount > 0);
+  const nameVisible = canAccessLead(u, row) || (viewerCanReadFinance && (row.invoiceCount > 0 || row.stage === FINANCE_VISIBLE_STAGE));
   if (nameVisible) return row.organizationName;
   return row.handovers[0]?.title ?? row.handovers.find((h) => h.project)?.project?.name ?? "Delivery";
 }

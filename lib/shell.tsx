@@ -6,6 +6,7 @@ import { db } from "./db";
 import SignOutButton from "./signout";
 import { headDepartmentIdsOf } from "./assignment";
 import { NavItem, ShellFrame } from "./shell-client";
+import { PresenceBeat } from "./presence-client";
 import { navGroups } from "./nav";
 
 
@@ -33,13 +34,17 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   // Company Pulse: the Administrator is told how many updates wait for review.
   const pulseReview = can(user, "admin.pulse.manage") ? await db.pulseUpdate.count({ where: { status: "IN_REVIEW" } }) : 0;
   const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
+  // Anyone with a salary record sees "My salary"; the HR head always sees the section.
+  const ownSalary = await db.salaryRevision.count({ where: { employeeId: user.id } });
+  // Meetings I organise that ended with no outcome recorded (never closed automatically; the organizer decides).
+  const meetingsNeedOutcome = await db.meeting.count({ where: { organizerId: user.id, status: "SCHEDULED", endsAt: { lte: new Date() } } });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
   const departments = sortForDisplay(user.memberships);
   const others = departments.filter((m) => m !== primary);
 
   // Navigation grouped by journey (V3 3.3); the rules and permission keys live in lib/nav.ts. Empty groups are dropped there.
-  const groups = navGroups(user, headDepartmentIdsOf(user).length > 0, { unread, awaitingHandovers, openCaseItems, assignedService, renewalsAttention, openIncidents, pulseReview, ownDocs });
+  const groups = navGroups(user, headDepartmentIdsOf(user).length > 0, { unread, awaitingHandovers, openCaseItems, assignedService, renewalsAttention, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome });
 
   const sidebar = (
     <>
@@ -73,5 +78,5 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       <DepartmentTags memberships={user.memberships} />
     </>
   );
-  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName}>{children}</ShellFrame>;
+  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName}><PresenceBeat />{children}</ShellFrame>;
 }

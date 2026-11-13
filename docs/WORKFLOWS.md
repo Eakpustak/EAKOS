@@ -172,3 +172,12 @@ It must not expose private HR documents, sensitive employee fields, private note
 - User changes a record ID in a URL/API request; unauthorized access is denied.
 - A notification fails to deliver; the underlying task/handover remains intact.
 - A policy draft is not visible to employees until published to their audience.
+
+
+## Meetings (V3 slice 6.1)
+
+Schedule (organizer, people, time, purpose; optional link to a deal or project) -> invitations by Google Calendar with a Meet link -> reminder -> held: the organizer records the outcome (added to the deal's history) / cancelled with a reason / did not take place. An ended meeting with no outcome waits in the organizer's My Work; it is never closed automatically. Being invited is not an acknowledgement and an answer does not prove attendance. A failed calendar call never loses the meeting: it is retried, then the organizer is told.
+
+## Finance and a completed deal
+
+When Technology completes a project the deal becomes COMPLETED and the Finance head is told. The Finance head may open that deal, sees it in "raise the invoice" on My Work, and creates the invoice from the deal page. The deal is not "done" until an invoice is issued and paid.

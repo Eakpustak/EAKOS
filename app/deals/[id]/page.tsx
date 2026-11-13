@@ -9,7 +9,7 @@ import { FollowUp, StageBadge } from "@/lib/lead-ui";
 import { Flash } from "@/lib/task-ui";
 import { Alert, EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
-import { fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr } from "@/lib/tasks";
+import { APP_TIME_ZONE, fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr } from "@/lib/tasks";
 import {
   INTERACTION_LABEL, MANUAL_INTERACTIONS, MAX_REASON, MAX_SUMMARY, SALES_SLUG, STAGE_LABEL,
   allowedNextStages, canHandOverLead, canManageLead, isOpenStage, validEmail, validPhone,
@@ -20,6 +20,8 @@ import { HandoverStatusBadge } from "@/lib/handover-ui";
 import { ProjectStatusBadge } from "@/lib/project-ui";
 import { SalesStatusBadge } from "@/lib/sales-invoice-ui";
 import { formatMoney } from "@/lib/sales-invoices";
+import { formatMeetingRange, visibleMeetingWhere } from "@/lib/meetings";
+import { MeetingStatusBadge } from "@/lib/meeting-ui";
 import { can } from "@/lib/permissions";
 import { FINANCIAL_LABEL, dealTotals } from "@/lib/deal-finance";
 import { DEAL_TAB_LABEL, dealRef, parseDealTab, visibleDealTabs } from "@/lib/deal-access";
@@ -44,7 +46,8 @@ export default async function DealPage({
   const requested = parseDealTab(searchParams.tab);
   const tab = tabs.includes(requested) ? requested : "overview";
 
-  if (access.lead) await db.notification.updateMany({ where: { userId: user.id, leadId: lead.id, readAt: null }, data: { readAt: new Date() } });
+  // Own notifications about this deal are read once the deal is opened: by its Sales people, or by Finance (told to raise the invoice).
+  if (access.lead || access.invoice) await db.notification.updateMany({ where: { userId: user.id, leadId: lead.id, readAt: null }, data: { readAt: new Date() } });
 
   const manage = access.lead && canManageLead(user, lead);
   const open = isOpenStage(lead.stage);
@@ -101,6 +104,8 @@ export default async function DealPage({
           </div>
         </section>
       )}
+
+      {access.lead && <MeetingsCard userId={user.id} leadId={lead.id} />}
 
       <nav aria-label="Deal sections">
         <ul className="deal-tabs">
@@ -503,6 +508,24 @@ async function ActivityTab({ user, deal }: { user: User; deal: Deal }) {
               </li>
             ))}
           </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ---- Meetings: only the ones this viewer organises or is invited to (a deal meeting is not visible to the whole Sales team) ----------
+async function MeetingsCard({ userId, leadId }: { userId: string; leadId: string }) {
+  const rows = await db.meeting.findMany({
+    where: { AND: [visibleMeetingWhere({ id: userId }), { leadId }] }, orderBy: { startsAt: "desc" }, take: 5,
+    select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
+  });
+  return (
+    <section className="card" aria-labelledby="mtg-h" style={{ marginBottom: "1rem" }}>
+      <div className="card-head"><h2 id="mtg-h">Meetings</h2><Link className="btn sm" href={`/meetings/new?leadId=${encodeURIComponent(leadId)}`}>Schedule meeting</Link></div>
+      <div className="card-body">
+        {rows.length === 0 ? <p className="muted">No meeting is linked to this deal that you organise or are invited to.</p> : (
+          <ul className="list">{rows.map((m) => <li key={m.id}><div className="grow"><Link href={`/meetings/${m.id}`}>{m.title}</Link><span className="sub-line muted">{formatMeetingRange(m.startsAt, m.endsAt, APP_TIME_ZONE)}</span></div><MeetingStatusBadge status={m.status} /></li>)}</ul>
         )}
       </div>
     </section>

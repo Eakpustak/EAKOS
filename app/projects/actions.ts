@@ -259,9 +259,9 @@ export async function changeProjectStatus(formData: FormData) {
           if (done.kind === "complete") {
             await applyEffects(tx, done.decision.effects, user.id, new Date());
             const finance = await tx.departmentMembership.findMany({ where: { type: "HEAD", department: { slug: FINANCE_SLUG }, user: { status: "ACTIVE" }, userId: { not: user.id } }, select: { userId: true } });
-            // No link: Finance cannot open the lead or the project, so the title says what to do and for whom.
+            // Links to the deal page (notificationPath maps `deal.*` + leadId to /deals/<id>). Finance may open a COMPLETED deal there.
             for (const f of new Set(finance.map((m) => m.userId))) {
-              await tx.notification.create({ data: { userId: f, type: "deal.delivered", title: financeInvoiceNotice(lead.organizationName) } });
+              await tx.notification.create({ data: { userId: f, type: "deal.delivered", title: financeInvoiceNotice(lead.organizationName), leadId: lead.id } });
             }
           }
         }

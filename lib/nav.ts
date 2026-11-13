@@ -13,7 +13,7 @@ export type NavEntry = { key: string; href: string; label: string; icon: NavIcon
 export type NavGroup = { label: string | null; items: NavEntry[] };
 export type NavCounts = {
   unread: number; awaitingHandovers: number; openCaseItems: number; assignedService: number;
-  renewalsAttention: number; openIncidents: number; pulseReview: number; ownDocs: number;
+  renewalsAttention: number; openIncidents: number; pulseReview: number; ownDocs: number; ownSalary: number; meetingsNeedOutcome: number;
 };
 type Viewer = Parameters<typeof can>[0] & { systemRole: string };
 
@@ -30,6 +30,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("home", "/", "My work", "work"),
         e("search", "/search", "Search", "search"),
         e("tasks", "/tasks", "Tasks", "tasks"),
+        e("meetings", "/meetings", "Meetings", "meetings", { count: n.meetingsNeedOutcome, countLabel: "need an outcome" }),
         ...when(isHead, e("department", "/department", "My department", "department")),
       ],
     },
@@ -71,8 +72,11 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("leave", "/leave", "Leave", "leave"),
         e("holidays", "/holidays", "Holidays", "holidays"),
         e("directory", "/directory", "Directory", "people"),
+        // /presence sends anyone who leads no department straight to their own page, so one link serves both.
+        e("presence", "/presence", can(u, "people.presence.read") ? "Team activity" : "My activity", "monitoring"),
         ...when(can(u, "hr.leave.read_all"), e("hr", "/hr", "HR overview", "hr")),
         ...when(can(u, "hr.documents.read_all") || n.ownDocs > 0, e("docs", "/documents", can(u, "hr.documents.read_all") ? "Employee documents" : "Documents", "documents")),
+        ...when(can(u, "hr.salary.manage") || n.ownSalary > 0, e("salary", "/salary", can(u, "hr.salary.manage") ? "Salary & payslips" : "My salary", "expenses")),
         ...when(can(u, "hr.checklists.manage") || n.openCaseItems > 0, e("checklists", "/checklists", "Checklists", "checklists", { count: n.openCaseItems, countLabel: "assigned to you" })),
       ],
     },

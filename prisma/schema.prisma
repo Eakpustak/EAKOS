@@ -53,6 +53,10 @@ model User {
   taskComments      TaskComment[]
   taskEvents        TaskEvent[]
   notifications     Notification[]
+  meetingsOrganized Meeting[]              @relation("MeetingOrganizer")
+  presenceStatus    PresenceStatus?
+  presenceDays      PresenceDay[]
+  meetingParticipations MeetingParticipant[]
   handoversSent     Handover[]             @relation("HandoverSender")
   handoversReceived Handover[]             @relation("HandoverReceiver")
   handoverEvents    HandoverEvent[]
@@ -85,6 +89,13 @@ model User {
   expensesDecided   Expense[]              @relation("ExpenseDecider")
   expensesPaid      Expense[]              @relation("ExpensePayer")
   expenseEvents     ExpenseEvent[]
+  salaryRevisions        SalaryRevision[]       @relation("SalaryEmployee")
+  salaryRevisionsEntered SalaryRevision[]       @relation("SalaryRevisionCreator")
+  payslips               Payslip[]              @relation("PayslipEmployee")
+  payslipsCreated        Payslip[]              @relation("PayslipCreator")
+  payslipsPublished      Payslip[]              @relation("PayslipPublisher")
+  payslipsPaid           Payslip[]              @relation("PayslipPayer")
+  payslipsVoided         Payslip[]              @relation("PayslipVoider")
   vendorsCreated    Vendor[]               @relation("VendorCreator")
   purchasesRequested PurchaseRequest[]     @relation("PurchaseRequester")
   purchasesDecided  PurchaseRequest[]      @relation("PurchaseDecider")
@@ -253,6 +264,8 @@ model Notification {
   incidentId String?
   documentId String?
   releaseId  String?
+  meetingId  String?
+  payslipId  String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
   /// Email outbox: PENDING -> SENDING -> SENT | FAILED | SKIPPED. Rows are created PENDING by default, so no call site needs to change.
@@ -275,6 +288,8 @@ model Notification {
   incident   Incident?    @relation(fields: [incidentId], references: [id], onDelete: Cascade)
   document   EmployeeDocument? @relation(fields: [documentId], references: [id], onDelete: Cascade)
   release    Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
+  meeting    Meeting?     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  payslip    Payslip?     @relation(fields: [payslipId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
@@ -480,6 +495,7 @@ model Lead {
   quotations       Quotation[]
   invoices         SalesInvoice[]
   notifications    Notification[]
+  meetings         Meeting[]
 
   @@index([clientId])
   @@index([ownerId, stage])
@@ -541,6 +557,7 @@ model Project {
   milestones    Milestone[]
   tasks         Task[]
   notifications Notification[]
+  meetings      Meeting[]
   events        ProjectEvent[]
   pulseUpdates  PulseUpdate[]
   invoices      SalesInvoice[]
@@ -1620,4 +1637,208 @@ model EnquiryAttempt {
   @@index([ipHash, createdAt])
   @@index([emailHash, createdAt])
   @@index([createdAt])
+}
+
+
+// ---- V3 slice 6.1: meetings with Google Meet ----------------------------------------------------------------------------------------
+
+enum MeetingStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  /// The meeting time passed and the organizer recorded that it did not take place.
+  MISSED
+}
+
+enum MeetingResponse {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+/// PENDING: Google has not heard about the latest version yet. SYNCED: it has. FAILED: the last try failed (retried with back-off).
+/// SKIPPED: Google Calendar is not configured, so the meeting exists in the portal only.
+enum CalendarSyncStatus {
+  PENDING
+  SYNCED
+  FAILED
+  SKIPPED
+}
+
+model Meeting {
+  id              String             @id @default(cuid())
+  title           String
+  agenda          String?
+  /// UTC instants. The form is read in APP_TZ and converted once, on the server.
+  startsAt        DateTime
+  endsAt          DateTime
+  status          MeetingStatus      @default(SCHEDULED)
+  organizerId     String
+  leadId          String?
+  projectId       String?
+  /// What was decided. Required to complete a meeting; optional for MISSED.
+  outcome         String?
+  /// Bumped by every change Google must hear about (time, title, agenda, people, cancel). The sync job is done when syncedVersion = version.
+  version         Int                @default(1)
+  syncedVersion   Int                @default(0)
+  syncStatus      CalendarSyncStatus @default(PENDING)
+  syncAttempts    Int                @default(0)
+  syncAttemptedAt DateTime?
+  syncError       String?
+  googleEventId   String?
+  meetUrl         String?
+  reminderSentAt  DateTime?
+  clientToken     String?            @unique
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  organizer       User               @relation("MeetingOrganizer", fields: [organizerId], references: [id], onDelete: Restrict)
+  lead            Lead?              @relation(fields: [leadId], references: [id], onDelete: SetNull)
+  project         Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  participants    MeetingParticipant[]
+  events          MeetingEvent[]
+  notifications   Notification[]
+
+  @@index([organizerId, startsAt])
+  @@index([startsAt])
+  @@index([leadId])
+  @@index([projectId])
+  @@index([syncStatus, syncAttemptedAt])
+}
+
+model MeetingParticipant {
+  id          String          @id @default(cuid())
+  meetingId   String
+  /// Set for a colleague; NULL for an outside guest (a client contact). Guests are invited by email only and never see the portal.
+  userId      String?
+  email       String
+  name        String
+  response    MeetingResponse @default(PENDING)
+  respondedAt DateTime?
+  meeting     Meeting         @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user        User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([meetingId, email])
+  @@index([userId])
+}
+
+/// Append-only history: scheduled, rescheduled, people changed, cancelled, completed, missed, responses, calendar failures.
+model MeetingEvent {
+  id        String   @id @default(cuid())
+  meetingId String
+  actorId   String?
+  type      String
+  note      String?
+  createdAt DateTime @default(now())
+  meeting   Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+
+  @@index([meetingId, createdAt])
+}
+
+/// One salary setting for one person, effective from a date. Append-only: a change is a NEW revision, never an edit (docs/SALARY.md).
+model SalaryRevision {
+  id            String   @id @default(cuid())
+  employeeId    String
+  effectiveFrom DateTime
+  currency      String
+  basicMinor    Int
+  reason        String
+  createdById   String
+  clientToken   String?  @unique
+  createdAt     DateTime @default(now())
+  employee      User     @relation("SalaryEmployee", fields: [employeeId], references: [id])
+  createdBy     User     @relation("SalaryRevisionCreator", fields: [createdById], references: [id])
+  components    SalaryComponent[]
+  payslips      Payslip[]
+
+  @@index([employeeId, effectiveFrom])
+}
+
+/// An allowance or deduction line of one revision.
+model SalaryComponent {
+  id          String         @id @default(cuid())
+  revisionId  String
+  kind        String
+  name        String
+  amountMinor Int
+  position    Int
+  revision    SalaryRevision @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+
+  @@index([revisionId, position])
+}
+
+enum PayslipStatus {
+  DRAFT
+  PUBLISHED
+  PAID
+  VOID
+}
+
+/// One person's pay for one month (`period` = YYYY-MM). A snapshot: the figures and lines are copied from the revision in force and never recomputed.
+/// At most one non-voided payslip per person and month (partial unique index in the migration).
+model Payslip {
+  id              String        @id @default(cuid())
+  employeeId      String
+  period          String
+  status          PayslipStatus @default(DRAFT)
+  currency        String
+  basicMinor      Int
+  allowancesMinor Int
+  deductionsMinor Int
+  grossMinor      Int
+  unpaidLeaveDays Int
+  daysInMonth     Int
+  lopMinor        Int
+  netMinor        Int
+  lines           Json
+  revisionId      String?
+  createdById     String
+  publishedById   String?
+  publishedAt     DateTime?
+  paidById        String?
+  paidAt          DateTime?
+  paymentRef      String?
+  voidedById      String?
+  voidedAt        DateTime?
+  voidReason      String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  employee        User          @relation("PayslipEmployee", fields: [employeeId], references: [id])
+  createdBy       User          @relation("PayslipCreator", fields: [createdById], references: [id])
+  publishedBy     User?         @relation("PayslipPublisher", fields: [publishedById], references: [id])
+  paidBy          User?         @relation("PayslipPayer", fields: [paidById], references: [id])
+  voidedBy        User?         @relation("PayslipVoider", fields: [voidedById], references: [id])
+  revision        SalaryRevision? @relation(fields: [revisionId], references: [id])
+  notifications   Notification[]
+
+  @@index([employeeId, period])
+  @@index([period, status])
+}
+
+
+/// Slice 7.2 (docs/PRESENCE.md): where a person was last seen in this portal, and when they last signed in. One row per person.
+/// `lastState` is what the browser reported on the last heartbeat (ACTIVE = input in the last few minutes in a visible tab; AWAY = not).
+model PresenceStatus {
+  userId       String    @id
+  lastSeenAt   DateTime?
+  lastState    String    @default("AWAY")
+  lastActiveAt DateTime?
+  lastLoginAt  DateTime?
+  loginCount   Int       @default(0)
+  updatedAt    DateTime  @updatedAt
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Time in this portal for one person on one calendar day (company timezone, APP_TZ). Seconds are credited from heartbeats, never typed in.
+model PresenceDay {
+  id            String   @id @default(cuid())
+  userId        String
+  day           String
+  firstSeenAt   DateTime
+  lastSeenAt    DateTime
+  activeSeconds Int      @default(0)
+  awaySeconds   Int      @default(0)
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@index([day])
 }

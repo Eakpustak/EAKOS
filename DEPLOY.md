@@ -60,3 +60,13 @@ Notes
 - Emails carry a generic message and a link, never the task, leave request or document itself. A person can switch them off in **Account settings**.
 - A failed send is retried 5 times (1, 2, 4, 8 minutes), then marked failed. Notifications older than a day are never emailed. Existing notifications at upgrade time are not emailed.
 - Deliverability: send from a domain you control and add SPF and DKIM records for it at your DNS provider, or messages will land in spam.
+
+## Meetings and Google Meet
+
+1. In Google Cloud, create a project, enable the **Google Calendar API**, create a **service account** and download its JSON key.
+2. In the Google Workspace Admin console: Security, API controls, **Domain-wide delegation**. Add the service account's client id with the scope `https://www.googleapis.com/auth/calendar.events`.
+3. Pick (or create) a Workspace user such as `meetings@yourcompany.com`. Its calendar owns every event.
+4. Put `GOOGLE_SERVICE_ACCOUNT_EMAIL` (`client_email`), `GOOGLE_PRIVATE_KEY` (`private_key`, on one line with `\n`) and `GOOGLE_CALENDAR_USER` in `.env`, then restart. The log shows `[meetings] Google Calendar on`.
+5. Schedule a test meeting with your own and one outside address. Expect the Meet link on the meeting page within about a minute and an email from Google.
+
+A personal @gmail.com account cannot do this. If Google refuses (permissions), the meeting stays in the portal, the organizer is notified and can press "Send to Google Calendar again" after the setup is fixed.
