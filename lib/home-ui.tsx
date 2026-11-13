@@ -10,7 +10,7 @@ import { fmtDate } from "./tasks";
 /** V3 slice 3.2: the Home sections. Presentation only; every rule is in lib/home.ts and every query in lib/home-server.ts. */
 
 const KIND_LABEL: Record<WorkItem["kind"], string> = {
-  handover: "Handover", followup: "Follow-up", task: "Task", approval: "Approval", quote: "Quotation", invoice: "Invoice", incident: "Incident", blocker: "Blocked delivery",
+  handover: "Handover", followup: "Follow-up", task: "Task", approval: "Approval", quote: "Quotation", invoice: "Invoice", incident: "Incident", blocker: "Blocked delivery", meeting: "Meeting",
 };
 
 function WorkRow({ item, today }: { item: WorkItem; today: string }) {
