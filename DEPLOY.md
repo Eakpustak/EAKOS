@@ -63,10 +63,28 @@ Notes
 
 ## Meetings and Google Meet
 
-1. In Google Cloud, create a project, enable the **Google Calendar API**, create a **service account** and download its JSON key.
-2. In the Google Workspace Admin console: Security, API controls, **Domain-wide delegation**. Add the service account's client id with the scope `https://www.googleapis.com/auth/calendar.events`.
-3. Pick (or create) a Workspace user such as `meetings@yourcompany.com`. Its calendar owns every event.
-4. Put `GOOGLE_SERVICE_ACCOUNT_EMAIL` (`client_email`), `GOOGLE_PRIVATE_KEY` (`private_key`, on one line with `\n`) and `GOOGLE_CALENDAR_USER` in `.env`, then restart. The log shows `[meetings] Google Calendar on`.
-5. Schedule a test meeting with your own and one outside address. Expect the Meet link on the meeting page within about a minute and an email from Google.
+One company Google account creates every meeting's calendar event and Meet link; Google emails the invitations. A free Gmail account is enough, no Workspace and no payment. Use a dedicated account such as `meetings.yourcompany@gmail.com`, not someone's personal one.
 
-A personal @gmail.com account cannot do this. If Google refuses (permissions), the meeting stays in the portal, the organizer is notified and can press "Send to Google Calendar again" after the setup is fixed.
+### Recommended: connect the account from inside the portal
+
+1. Create the Gmail account. Go to https://console.cloud.google.com and create a project (e.g. `EAK-OS-Meetings`).
+2. **APIs & Services, Library**: enable **Google Calendar API**.
+3. **OAuth consent screen / Google Auth Platform**: user type **External**. Add the scope `https://www.googleapis.com/auth/calendar.events` (plus `openid` and `email`). Add the Gmail as a **Test user**.
+4. **Publish the app** (to "In production"). Do not stay in Testing: in Testing mode Google expires the refresh token after 7 days. Publishing is not Google verification; for your own account you only see an "unverified app" warning once (Advanced, Go to app).
+5. **Credentials, Create credentials, OAuth client ID, Web application**. Under *Authorized redirect URIs* add exactly these two: `https://YOUR-DOMAIN/api/google/callback` (company calendar connect) and `https://YOUR-DOMAIN/api/google/signin-callback` (employees' Sign in with Google). Under *Authorized JavaScript origins* add `https://YOUR-DOMAIN`. Copy the client id and secret.
+6. In `.env` on the server set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_URL=https://YOUR-DOMAIN`, then `docker compose up -d`.
+7. Sign in to the portal as an administrator, open **Admin, Google Calendar**, press **Connect Google account**, sign in with the dedicated Gmail and allow calendar access. The page shows "Connected".
+8. Schedule a test meeting with your own and one outside address. Expect the Meet link on the meeting page within about a minute.
+
+How it is protected: the client secret stays in the server environment; the refresh token is stored AES-256-GCM encrypted in the database (key from `GOOGLE_TOKEN_KEY`, or `NEXTAUTH_SECRET`) and never sent to a browser. The sign-in uses a one-time `state` and PKCE and only works for the administrator who started it. Connecting, failing and disconnecting are in the audit log.
+
+If Google refuses the saved token (`invalid_grant`: revoked, or expired in Testing mode) the page shows "Needs reconnecting" and meetings wait; press **Reconnect**, then **Send waiting meetings to Google**. Meetings made while nothing is connected are saved in the portal and sent once you connect.
+
+Free-account limits still apply: Google Meet's own limits for free accounts (for example meeting length and size) and Gmail's daily invitation quota.
+
+### Fallbacks
+
+- **Pasted refresh token** (no portal connect): get one from https://developers.google.com/oauthplayground using your own OAuth credentials and the calendar scope, then set `GOOGLE_REFRESH_TOKEN` and `GOOGLE_ACCOUNT_EMAIL`. A portal connection wins if both exist.
+- **Google Workspace**: a service account with domain-wide delegation (scope `https://www.googleapis.com/auth/calendar.events`), with `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` (one line, `\n` for newlines) and `GOOGLE_CALENDAR_USER`. Not possible with a personal Gmail.
+
+If Google refuses a meeting for another reason, it stays in the portal, the organizer is notified and can press "Send to Google Calendar again".

@@ -102,7 +102,8 @@ test("range wording uses the company zone", () => {
 
 // ---- Google: against a fake ----------------------------------------------------------------------------------------------------
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
-const cfg = loadGoogleConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: "svc@p.iam.gserviceaccount.com", GOOGLE_PRIVATE_KEY: privateKey.replace(/\n/g, "\\n"), GOOGLE_CALENDAR_USER: "meetings@co.com" })!;
+const cfg = loadGoogleConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: "svc@p.iam.gserviceaccount.com", GOOGLE_PRIVATE_KEY: privateKey.replace(/\n/g, "\\n"), GOOGLE_CALENDAR_USER: "meetings@co.com" })! as Extract<NonNullable<ReturnType<typeof loadGoogleConfig>>, { mode: "service" }>;
+const oauthCfg = loadGoogleConfig({ GOOGLE_CLIENT_ID: "cid", GOOGLE_CLIENT_SECRET: "sec", GOOGLE_REFRESH_TOKEN: "1//refresh", GOOGLE_ACCOUNT_EMAIL: "me@gmail.com" })!;
 const input = { meetingId: "cm1abc", title: "Kick-off", agenda: "Scope", startsAt: new Date("2026-11-13T10:00Z"), endsAt: new Date("2026-11-13T10:30Z"), timeZone: IST, attendees: [{ email: "a@co.com", name: "A" }, { email: "c@client.com", name: "c" }], portalUrl: "https://w.co/meetings/cm1abc", status: "SCHEDULED", googleEventId: null, meetUrl: null };
 type Call = { url: string; method: string; body?: string };
 function fake(handler: (c: Call) => { status: number; json?: unknown }) {
@@ -118,6 +119,26 @@ test("config is off unless all three settings exist; the key's \\n are restored"
   assert.equal(loadGoogleConfig({}), null);
   assert.equal(loadGoogleConfig({ GOOGLE_SERVICE_ACCOUNT_EMAIL: "a", GOOGLE_PRIVATE_KEY: "k" }), null);
   assert.ok(cfg.privateKey.includes("\n"));
+});
+test("Gmail OAuth: config reads the three settings and wins over a service account", () => {
+  assert.equal(oauthCfg.mode, "oauth");
+  assert.equal(loadGoogleConfig({ GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b" }), null);
+  assert.equal(loadGoogleConfig({ GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b", GOOGLE_REFRESH_TOKEN: "c", GOOGLE_SERVICE_ACCOUNT_EMAIL: "x", GOOGLE_PRIVATE_KEY: "k", GOOGLE_CALENDAR_USER: "u" })!.mode, "oauth");
+});
+test("Gmail OAuth: exchanges the refresh token, creates the event with Meet, never signs a JWT", async () => {
+  resetTokenCache();
+  const { f, calls } = fake(() => ({ status: 200, json: { id: "evt", hangoutLink: "https://meet.google.com/abc-defg-hij" } }));
+  const r = await syncEvent(oauthCfg, f, input, 1_000);
+  assert.equal(r.meetUrl, "https://meet.google.com/abc-defg-hij");
+  const tok = calls.find((c) => c.url.includes("oauth2"))!;
+  const p = new URLSearchParams(tok.body!);
+  assert.equal(p.get("grant_type"), "refresh_token"); assert.equal(p.get("refresh_token"), "1//refresh"); assert.equal(p.get("client_id"), "cid");
+  assert.equal(p.get("assertion"), null);
+});
+test("Gmail OAuth: an expired or revoked refresh token is a clear, non-retryable error", async () => {
+  resetTokenCache();
+  const f: FetchLike = async () => ({ ok: false, status: 400, text: async () => JSON.stringify({ error: "invalid_grant", error_description: "Token has been expired or revoked." }) });
+  await assert.rejects(() => syncEvent(oauthCfg, f, input, 1_000), (e: any) => e.retryable === false && /invalid_grant/.test(e.message) && !/1\/\/refresh|sec/.test(e.message));
 });
 test("the JWT is RS256, names the delegated user and the calendar scope, and verifies", () => {
   const jwt = signJwt(cfg, 1_700_000_000), [h, c, sig] = jwt.split(".");
@@ -140,7 +161,7 @@ test("create: POST with the fixed id, Meet requested, invites sent; the Meet lin
   resetTokenCache();
   const { f, calls } = fake(() => ({ status: 200, json: { id: "evt", hangoutLink: "https://meet.google.com/abc-defg-hij" } }));
   const r = await syncEvent(cfg, f, input, 1_000);
-  assert.deepEqual(r, { googleEventId: "evt", meetUrl: "https://meet.google.com/abc-defg-hij", cancelled: false });
+  assert.deepEqual(r, { googleEventId: "evt", meetUrl: "https://meet.google.com/abc-defg-hij", cancelled: false, organizerEmail: null });
   const post = calls.find((c) => c.method === "POST" && c.url.includes("/events"))!;
   assert.match(post.url, /conferenceDataVersion=1&sendUpdates=all/);
   assert.equal(JSON.parse(post.body!).id, googleEventId("cm1abc"));
@@ -193,4 +214,170 @@ test("source checks: actions gate on the server, in the right order, and the wor
   assert.match(readFileSync("instrumentation.ts", "utf8"), /startMeetingWorker/);
   assert.match(readFileSync("prisma/migrations/20261224000000_meetings/migration.sql", "utf8"), /"endsAt" > "startsAt"/);
   assert.doesNotMatch(readFileSync("prisma/migrations/20261224000000_meetings/migration.sql", "utf8"), /DROP |DELETE FROM/i);
+});
+
+// ---- Slice 6.2: Connect Google account (OAuth code flow, PKCE, encrypted token) ----------------------------------------------------
+import { seal, open, secretKey } from "../lib/secret-box";
+import { buildAuthUrl, exchangeCode, loadOAuthClient, newPkce, readPending, signPending, stateMatches, revokeToken } from "../lib/google-oauth";
+import { createHash } from "node:crypto";
+const oc = loadOAuthClient({ GOOGLE_CLIENT_ID: "cid", GOOGLE_CLIENT_SECRET: "sec", APP_URL: "https://eak.example.com/" })!;
+test("secret box: round-trips, is random per value, rejects tampering and a different key, and refuses a placeholder key", () => {
+  const k = secretKey({ NEXTAUTH_SECRET: "a-real-secret" });
+  const a = seal("1//tok", k), b = seal("1//tok", k);
+  assert.notEqual(a, b); assert.ok(!a.includes("1//tok"));
+  assert.equal(open(a, k), "1//tok");
+  assert.equal(open(a.slice(0, -2) + "xx", k), null);
+  assert.equal(open(a, secretKey({ GOOGLE_TOKEN_KEY: "other" })), null);
+  assert.throws(() => secretKey({ NEXTAUTH_SECRET: "change-me" }));
+  assert.throws(() => secretKey({}));
+});
+test("OAuth client needs id, secret and APP_URL; redirect is /api/google/callback", () => {
+  assert.equal(oc.redirectUri, "https://eak.example.com/api/google/callback");
+  assert.equal(loadOAuthClient({ GOOGLE_CLIENT_ID: "a", GOOGLE_CLIENT_SECRET: "b" }), null);
+});
+test("auth URL: code flow, offline + consent, least scopes, PKCE S256 challenge, state", () => {
+  const { verifier, challenge } = newPkce();
+  assert.equal(challenge, createHash("sha256").update(verifier).digest("base64url"));
+  const u = new URL(buildAuthUrl(oc, "st8", challenge));
+  assert.equal(u.origin + u.pathname, "https://accounts.google.com/o/oauth2/v2/auth");
+  const p = u.searchParams;
+  assert.equal(p.get("response_type"), "code"); assert.equal(p.get("access_type"), "offline"); assert.equal(p.get("prompt"), "consent");
+  assert.equal(p.get("state"), "st8"); assert.equal(p.get("code_challenge_method"), "S256"); assert.equal(p.get("code_challenge"), challenge);
+  assert.equal(p.get("scope"), "openid email https://www.googleapis.com/auth/calendar.events");
+  assert.equal(p.get("client_secret"), null);
+});
+test("pending cookie: valid, then rejected when tampered, expired, or signed with another secret; state compare is exact", () => {
+  const c = signPending({ state: "s", verifier: "v", userId: "u1", exp: 5_000 }, "sec");
+  assert.equal(readPending(c, "sec", 1_000)?.userId, "u1");
+  assert.equal(readPending(c, "sec", 6_000), null);
+  assert.equal(readPending(c, "other", 1_000), null);
+  assert.equal(readPending(c.replace(/^./, "Z"), "sec", 1_000), null);
+  assert.equal(readPending(undefined, "sec", 1_000), null);
+  assert.equal(stateMatches("abc", "abc"), true); assert.equal(stateMatches("abd", "abc"), false); assert.equal(stateMatches(null, "abc"), false);
+});
+const idTok = (email: string) => `h.${Buffer.from(JSON.stringify({ email })).toString("base64url")}.s`;
+test("code exchange: sends the PKCE verifier and secret, returns refresh token and the account email", async () => {
+  let sent = "";
+  const f: FetchLike = async (_u, init) => { sent = init!.body!; return { ok: true, status: 200, text: async () => JSON.stringify({ refresh_token: "1//r", scope: "openid email https://www.googleapis.com/auth/calendar.events", id_token: idTok("Me@Gmail.com") }) }; };
+  const t = await exchangeCode(oc, f, "code1", "ver1");
+  assert.deepEqual(t, { refreshToken: "1//r", scope: "openid email https://www.googleapis.com/auth/calendar.events", email: "me@gmail.com" });
+  const p = new URLSearchParams(sent);
+  assert.equal(p.get("code_verifier"), "ver1"); assert.equal(p.get("grant_type"), "authorization_code"); assert.equal(p.get("redirect_uri"), oc.redirectUri);
+});
+test("code exchange: no refresh token, missing calendar scope, or a Google refusal are clear errors that never echo secrets", async () => {
+  const mk = (status: number, j: unknown): FetchLike => async () => ({ ok: status < 400, status, text: async () => JSON.stringify(j) });
+  await assert.rejects(() => exchangeCode(oc, mk(200, { scope: "x", id_token: idTok("a@b.c") }), "c", "v"), /refresh token/);
+  await assert.rejects(() => exchangeCode(oc, mk(200, { refresh_token: "r", scope: "openid email", id_token: idTok("a@b.c") }), "c", "v"), /Calendar access/);
+  await assert.rejects(() => exchangeCode(oc, mk(400, { error: "invalid_grant" }), "c", "v"), (e: any) => /invalid_grant/.test(e.message) && !/sec|c\b.*v/.test(e.message.replace(/invalid_grant|Google refused the sign-in/g, "")));
+});
+test("revoke is best effort and never throws", async () => {
+  assert.equal(await revokeToken(async () => { throw new Error("net"); }, "t"), false);
+  assert.equal(await revokeToken(async () => ({ ok: true, status: 200, text: async () => "" }), "t"), true);
+});
+test("source checks: connect/callback are admin-only, callback checks state and user, token is sealed before saving, page is admin-only", () => {
+  const read = (p: string) => readFileSync(p, "utf8");
+  const conn = read("app/api/google/connect/route.ts"), cb = read("app/api/google/callback/route.ts");
+  for (const s of [conn, cb]) assert.match(s, /systemRole !== "ADMIN"/);
+  assert.match(conn, /httpOnly: true/); assert.match(conn, /signPending/);
+  assert.match(cb, /stateMatches/); assert.match(cb, /pending\.userId !== user\.id/); assert.match(cb, /seal\(t\.refreshToken/);
+  assert.doesNotMatch(cb, /refreshToken: t\.refreshToken/);
+  assert.match(read("app/admin/google/page.tsx"), /requireAdmin/);
+  assert.doesNotMatch(read("app/admin/google/page.tsx"), /refreshTokenEnc/);
+  assert.match(read("app/admin/google/actions.ts"), /requireAdmin/);
+});
+
+// ---- Slice 6.3: company-owned meetings (owner vs creator, admin manage, audit) ---------------------------------------------------
+test("company-owned: creator or an administrator manages; a colleague or another user does not", () => {
+  const m = { organizerId: "creator", participants: [{ userId: "creator" }, { userId: "u2" }] };
+  assert.equal(canManageMeeting({ id: "creator" }, m), true);
+  assert.equal(canManageMeeting({ id: "admin1", systemRole: "ADMIN" }, m), true);
+  assert.equal(canManageMeeting({ id: "u2", systemRole: "MEMBER" }, m), false);
+  assert.equal(canManageMeeting({ id: "x" }, m), false);
+  assert.equal(canAccessMeeting({ id: "admin1", systemRole: "ADMIN" }, m), true);
+  assert.equal(canAccessMeeting({ id: "x", systemRole: "MEMBER" }, m), false);
+});
+test("Google organizer email is read from Google's event, so it is what Google really says", async () => {
+  resetTokenCache();
+  const { f } = fake(() => ({ status: 200, json: { id: "evt", organizer: { email: "Company@Gmail.com" }, hangoutLink: "https://meet.google.com/a-b-c" } }));
+  const r = await syncEvent(oauthCfg, f, input, 1_000);
+  assert.equal(r.organizerEmail, "company@gmail.com");
+});
+test("source checks: owner and creator are both shown; an admin edit keeps the creator; actions audit who acted", () => {
+  const read = (p: string) => readFileSync(p, "utf8");
+  const page = read("app/meetings/[id]/page.tsx");
+  assert.match(page, /Meeting owner/); assert.match(page, /Created by/); assert.match(page, /MEETING_OWNER_NAME/); assert.match(page, /actors\.get/);
+  const act = read("app/meetings/actions.ts");
+  const edit = act.slice(act.indexOf("export async function editMeeting"), act.indexOf("export async function cancelMeeting"));
+  assert.match(edit, /creator\.id/); assert.doesNotMatch(edit, /email: user\.email\.toLowerCase\(\), name: user\.displayName/);
+  assert.match(act, /onBehalfOfCreator/);
+  assert.match(read("lib/meeting-sync-server.ts"), /googleOrganizerEmail/);
+});
+
+// ---- Slice 6.3: Sign in with Google ----------------------------------------------------------------------------------------------
+import { buildSignInUrl, completeSignIn, hashTicket, loadSignInClient, newTicket, readSignInPending, signSignInPending, verifyIdToken, type Jwk } from "../lib/google-signin";
+import { googleLoginError } from "../lib/account";
+const sc = loadSignInClient({ GOOGLE_CLIENT_ID: "cid", GOOGLE_CLIENT_SECRET: "sec", APP_URL: "https://eak.example.com" })!;
+const kp = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwk = { ...(kp.publicKey.export({ format: "jwk" }) as object), kid: "k1", alg: "RS256" } as Jwk;
+function idToken(over: Record<string, unknown> = {}, key = kp.privateKey, kid = "k1") {
+  const h = Buffer.from(JSON.stringify({ alg: "RS256", kid })).toString("base64url");
+  const claims = { iss: "https://accounts.google.com", aud: "cid", exp: 2_000_000, iat: 1_000_000, nonce: "n1", sub: "sub-1", email: "Me@Gmail.com", email_verified: true, ...over };
+  const b = Buffer.from(JSON.stringify(claims)).toString("base64url");
+  const sig = createSign("RSA-SHA256").update(`${h}.${b}`).sign(key).toString("base64url");
+  return `${h}.${b}.${sig}`;
+}
+const exp = { clientId: "cid", nonce: "n1", nowMs: 1_500_000_000 };
+import { createSign } from "node:crypto";
+test("sign-in: a valid ID token gives the Google sub and lowercased email", () => {
+  assert.deepEqual(verifyIdToken(idToken(), [jwk], exp), { sub: "sub-1", email: "me@gmail.com" });
+  assert.deepEqual(verifyIdToken(idToken({ iss: "accounts.google.com" }), [jwk], exp).sub, "sub-1");
+});
+test("sign-in: every bad ID token is refused (signature, key, issuer, audience, expiry, nonce, unverified email, algorithm)", () => {
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+  const cases: [string, string, RegExp][] = [
+    ["forged signature", idToken({}, other), /bad signature/],
+    ["unknown key id", idToken({}, kp.privateKey, "zz"), /unknown signing key/],
+    ["wrong issuer", idToken({ iss: "https://evil.example" }), /issuer/],
+    ["wrong audience", idToken({ aud: "someone-else" }), /audience/],
+    ["expired", idToken({ exp: 1 }), /expired/],
+    ["wrong nonce", idToken({ nonce: "other" }), /nonce/],
+    ["no nonce", idToken({ nonce: undefined }), /nonce/],
+    ["unverified email", idToken({ email_verified: false }), /not verified/],
+    ["not a token", "abc", /malformed/],
+  ];
+  for (const [name, tok, re] of cases) assert.throws(() => verifyIdToken(tok, [jwk], exp), (e: any) => re.test(e.message) && e.retryable === false, name);
+  const none = Buffer.from(JSON.stringify({ alg: "none" })).toString("base64url");
+  assert.throws(() => verifyIdToken(`${none}.${idToken().split(".")[1]}.`, [jwk], exp), /algorithm/);
+});
+test("sign-in: auth URL asks for identity only, with PKCE, state and nonce, and no offline access", () => {
+  const u = new URL(buildSignInUrl(sc, "st", "no", "ch")).searchParams;
+  assert.equal(u.get("scope"), "openid email"); assert.equal(u.get("nonce"), "no"); assert.equal(u.get("code_challenge_method"), "S256");
+  assert.equal(u.get("redirect_uri"), "https://eak.example.com/api/google/signin-callback"); assert.equal(u.get("access_type"), null);
+});
+test("sign-in: code exchange fetches Google's keys, verifies the token, and a Google error is non-retryable", async () => {
+  const tok = idToken();
+  const f: FetchLike = async (url) => url.includes("/certs") ? { ok: true, status: 200, text: async () => JSON.stringify({ keys: [jwk] }) } : { ok: true, status: 200, text: async () => JSON.stringify({ id_token: tok }) };
+  assert.equal((await completeSignIn(sc, f, "code", "ver", "n1", 1_500_000_000)).sub, "sub-1");
+  const bad: FetchLike = async () => ({ ok: false, status: 400, text: async () => "{}" });
+  await assert.rejects(() => completeSignIn(sc, bad, "c", "v", "n1", 1), (e: any) => e.retryable === false);
+});
+test("sign-in: pending cookie is signed, expires, and carries the link target; tickets are random and stored hashed", () => {
+  const c = signSignInPending({ state: "s", nonce: "n", verifier: "v", mode: "link", userId: "u1", exp: 5_000 }, "k");
+  assert.equal(readSignInPending(c, "k", 1_000)?.userId, "u1");
+  assert.equal(readSignInPending(c, "k", 9_000), null); assert.equal(readSignInPending(c, "other", 1_000), null);
+  const a = newTicket(), b = newTicket();
+  assert.notEqual(a, b); assert.match(hashTicket(a), /^[0-9a-f]{64}$/); assert.notEqual(hashTicket(a), a);
+  assert.equal(googleLoginError("unlinked")?.includes("link Google"), true); assert.equal(googleLoginError("<script>"), null);
+});
+test("source checks: sign-in never auto-links or registers, redeems tickets once, public routes are exempt only where intended", () => {
+  const read = (p: string) => readFileSync(p, "utf8");
+  const cb = read("app/api/google/signin-callback/route.ts");
+  assert.match(cb, /findUnique\(\{ where: \{ googleSubject: who\.sub \}/);
+  assert.doesNotMatch(cb, /user\.create|where: \{ email/);
+  assert.match(cb, /pending\.mode === "link"/); assert.match(cb, /sid !== pending\.userId/);
+  assert.match(read("lib/auth.ts"), /usedAt: null, expiresAt: \{ gt: new Date\(\) \}/);
+  assert.match(read("middleware.ts"), /api\/google\/signin\|api\/google\/status/);
+  assert.doesNotMatch(read("middleware.ts"), /api\/google\/callback|api\/google\/connect/);
+  assert.doesNotMatch(read("app/login/page.tsx"), /google-signin"/); // node:crypto must not reach the browser bundle
+  assert.match(read("app/settings/actions.ts"), /Set a password first/);
 });

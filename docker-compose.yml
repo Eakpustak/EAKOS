@@ -49,6 +49,19 @@ services:
       KUMA_WEBHOOK_SECRET: ${KUMA_WEBHOOK_SECRET:-}
       # Optional fallback for the Service status page address (the setting saved in the app wins).
       KUMA_STATUS_PAGE_URL: ${KUMA_STATUS_PAGE_URL:-}
+      # Meetings with Google Meet (optional; see DEPLOY.md). Option A: GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET, then connect the account in Admin, Google Calendar.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_TOKEN_KEY: ${GOOGLE_TOKEN_KEY:-}
+      GOOGLE_CALENDAR_ID: ${GOOGLE_CALENDAR_ID:-}
+      # Fallbacks: a pasted refresh token, or a Workspace service account.
+      GOOGLE_REFRESH_TOKEN: ${GOOGLE_REFRESH_TOKEN:-}
+      GOOGLE_ACCOUNT_EMAIL: ${GOOGLE_ACCOUNT_EMAIL:-}
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: ${GOOGLE_SERVICE_ACCOUNT_EMAIL:-}
+      GOOGLE_PRIVATE_KEY: ${GOOGLE_PRIVATE_KEY:-}
+      GOOGLE_CALENDAR_USER: ${GOOGLE_CALENDAR_USER:-}
+      MEETING_JOB: ${MEETING_JOB:-on}
+      MEETING_REMINDER_MINUTES: ${MEETING_REMINDER_MINUTES:-30}
       DOCUMENTS_DIR: /data/documents
       # Read-only view of the backup folder, so Administration -> Backups can show status.json.
       BACKUPS_DIR: /backups

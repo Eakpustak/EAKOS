@@ -34,6 +34,11 @@ model User {
   mustChangePassword Boolean              @default(false)
   /// Send an email copy of in-app notifications (only when SMTP is configured). Users can turn this off in Account settings.
   emailNotifications Boolean              @default(true)
+  /// Sign in with Google (slice 6.3): the Google account's stable id ("sub") once the person links it in Account settings. Never matched by email alone.
+  googleSubject     String?                @unique
+  googleEmail       String?
+  googleLinkedAt    DateTime?
+  googleTickets     GoogleLoginTicket[]
   /// Job title shown in the directory. Free text, optional.
   designation       String?
   /// Date the person joined the company (date only, midnight UTC). Optional.
@@ -1686,6 +1691,8 @@ model Meeting {
   syncAttemptedAt DateTime?
   syncError       String?
   googleEventId   String?
+  /// The Google account Google reports as the event's organizer (event.organizer.email). Always the company account, never the employee: organizerId above is the EAK OS person who CREATED the meeting.
+  googleOrganizerEmail String?
   meetUrl         String?
   reminderSentAt  DateTime?
   clientToken     String?            @unique
@@ -1841,4 +1848,31 @@ model PresenceDay {
 
   @@unique([userId, day])
   @@index([day])
+}
+
+/// V3 slice 6.2: the one company Google account that owns meeting events (Connect Google account, /admin/google). One row, id "default".
+/// The refresh token is stored ENCRYPTED (AES-256-GCM, lib/secret-box.ts) and never leaves the server. CONNECTED, or ERROR when Google refused it (revoked or expired).
+model GoogleConnection {
+  id              String   @id @default("default")
+  accountEmail    String
+  refreshTokenEnc String
+  scope           String
+  status          String   @default("CONNECTED")
+  lastError       String?
+  connectedById   String?
+  connectedAt     DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+/// One-time hand-off from the Google callback to the sign-in form: only the SHA-256 of the ticket is stored, it lives 60 seconds and works once.
+model GoogleLoginTicket {
+  id         String    @id @default(cuid())
+  ticketHash String    @unique
+  userId     String
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
 }

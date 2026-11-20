@@ -112,3 +112,19 @@ export async function setEmailNotifications(formData: FormData) {
   revalidatePath("/settings");
   back("ok", on ? "You will now get an email for new notifications." : "Email notifications are off. You will still see them in the workspace.");
 }
+
+/**
+ * Unlink Google. The account and the password stay; only Google sign-in stops working. Refused when there is no password to fall back on,
+ * so nobody can lock themselves out.
+ */
+export async function unlinkGoogle() {
+  const user = await requireUser({ allowPasswordChange: true });
+  if (!user.googleSubject) back("ok", "No Google account is linked.");
+  if (!user.passwordHash) back("error", "Set a password first: Google is your only way to sign in.");
+  await db.$transaction([
+    db.user.update({ where: { id: user.id }, data: { googleSubject: null, googleEmail: null, googleLinkedAt: null } }),
+    db.auditEvent.create({ data: { actorUserId: user.id, action: "google.unlink", resourceType: "user", resourceId: user.id, outcome: "success", metadata: { email: user.googleEmail ?? "" } } }),
+  ]);
+  revalidatePath("/settings");
+  back("ok", "Google account unlinked. You can still sign in with your password.");
+}

@@ -123,7 +123,7 @@ export async function editMeeting(formData: FormData) {
   const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
-  if (!canManageMeeting(user, m)) back(path, "error", "Only the organizer can change this meeting.");
+  if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can change it.");
   const now = new Date();
   if (!canEditMeeting(m, now)) back(path, "error", "This meeting can no longer be changed.");
   const editPath = `${path}/edit`;
@@ -132,13 +132,16 @@ export async function editMeeting(formData: FormData) {
 
   const v = validateMeeting(readForm(formData), now, APP_TIME_ZONE, { isEdit: true });
   if (!v.ok) return fail(v.error);
-  const colleagues = await loadColleagues(v.value.colleagueIds, user.id);
+  // An administrator may edit someone else's meeting: the people list is always built around the CREATOR, never the editor.
+  const creator = await db.user.findUnique({ where: { id: m.organizerId }, select: { id: true, email: true, displayName: true } });
+  if (!creator) return fail("The person who created this meeting no longer exists.");
+  const colleagues = await loadColleagues(v.value.colleagueIds, creator.id);
   if (colleagues.missing > 0) return fail("One of the people you chose is no longer available. Review the list and try again.");
-  const guests = v.value.guests.filter((x) => x.email !== user.email.toLowerCase() && !colleagues.rows.some((c) => c.email.toLowerCase() === x.email));
+  const guests = v.value.guests.filter((x) => x.email !== creator.email.toLowerCase() && !colleagues.rows.some((c) => c.email.toLowerCase() === x.email));
   if (colleagues.rows.length + guests.length === 0) return fail("Invite at least one other person.");
 
   const after = [
-    { userId: user.id as string | null, email: user.email.toLowerCase(), name: user.displayName },
+    { userId: creator.id as string | null, email: creator.email.toLowerCase(), name: creator.displayName },
     ...colleagues.rows.map((c) => ({ userId: c.id as string | null, email: c.email.toLowerCase(), name: c.displayName })),
     ...guests.map((x) => ({ userId: null as string | null, email: x.email, name: x.name })),
   ];
@@ -163,10 +166,10 @@ export async function editMeeting(formData: FormData) {
         await tx.meetingParticipant.create({ data: { meetingId: m.id, userId: p.userId, email: p.email, name: p.name } });
       }
       // A move voids earlier answers: everyone except the organizer confirms the new time.
-      if (ch.time) await tx.meetingParticipant.updateMany({ where: { meetingId: m.id, userId: { not: user.id }, email: { in: diff.kept } }, data: { response: "PENDING", respondedAt: null } });
+      if (ch.time) await tx.meetingParticipant.updateMany({ where: { meetingId: m.id, userId: { not: creator.id }, email: { in: diff.kept } }, data: { response: "PENDING", respondedAt: null } });
 
       const range = when(v.value);
-      const notes = [ch.time ? `moved to ${range}` : "", ch.title ? "title changed" : "", ch.agenda ? "agenda changed" : "", diff.added.length ? `${diff.added.length} added` : "", diff.removed.length ? `${diff.removed.length} removed` : ""].filter(Boolean).join(", ");
+      const notes = [user.id !== m.organizerId ? "by an administrator" : "", ch.time ? `moved from ${when(m)} to ${range}` : "", ch.title ? "title changed" : "", ch.agenda ? "agenda changed" : "", diff.added.length ? `${diff.added.length} added` : "", diff.removed.length ? `${diff.removed.length} removed` : ""].filter(Boolean).join(", ");
       await tx.meetingEvent.create({ data: { meetingId: m.id, actorId: user.id, type: ch.time ? "rescheduled" : "changed", note: notes } });
       const idOf = (email: string) => after.find((x) => x.email === email)?.userId ?? m.participants.find((x) => x.email === email)?.userId ?? null;
       for (const email of diff.added) { const u = idOf(email); if (u && u !== user.id) await tx.notification.create({ data: { userId: u, type: "meeting.invited", title: meetingNotice.invited(v.value.title, range), meetingId: m.id } }); }
@@ -176,7 +179,7 @@ export async function editMeeting(formData: FormData) {
         if (!u || u === user.id || !ch.any) continue;
         await tx.notification.create({ data: { userId: u, type: ch.time ? "meeting.rescheduled" : "meeting.changed", title: ch.time ? meetingNotice.rescheduled(v.value.title, range) : meetingNotice.changed(v.value.title), meetingId: m.id } });
       }
-      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "meeting.update", resourceType: "meeting", resourceId: m.id, outcome: "success", metadata: { time: ch.time, title: ch.title, agenda: ch.agenda, added: diff.added.length, removed: diff.removed.length } } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "meeting.update", resourceType: "meeting", resourceId: m.id, outcome: "success", metadata: { onBehalfOfCreator: user.id !== m.organizerId, time: ch.time, from: ch.time ? m.startsAt.toISOString() : undefined, to: ch.time ? v.value.startsAt.toISOString() : undefined, title: ch.title, agenda: ch.agenda, added: diff.added.length, removed: diff.removed.length } } });
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") fail("This meeting changed since you opened it. Review it and try again.");
@@ -192,7 +195,7 @@ export async function cancelMeeting(formData: FormData) {
   const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
-  if (!canManageMeeting(user, m)) back(path, "error", "Only the organizer can cancel this meeting.");
+  if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can cancel it.");
   if (!canCancelMeeting(m)) back(path, "error", "This meeting is already closed.");
   const reason = validateReason(g(formData, "reason"), "a reason for cancelling");
   if (!reason.ok) back(path, "error", reason.error);
@@ -203,9 +206,9 @@ export async function cancelMeeting(formData: FormData) {
         data: { status: "CANCELLED", outcome: reason.value, version: { increment: 1 }, syncStatus: "PENDING", syncAttempts: 0, syncAttemptedAt: null, syncError: null },
       });
       if (upd.count !== 1) throw new Error("STALE");
-      await tx.meetingEvent.create({ data: { meetingId: m.id, actorId: user.id, type: "cancelled", note: reason.value } });
+      await tx.meetingEvent.create({ data: { meetingId: m.id, actorId: user.id, type: "cancelled", note: `${user.id !== m.organizerId ? "By an administrator. " : ""}${reason.value}` } });
       for (const p of m.participants) if (p.userId && p.userId !== user.id) await tx.notification.create({ data: { userId: p.userId, type: "meeting.cancelled", title: meetingNotice.cancelled(m.title), meetingId: m.id } });
-      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "meeting.cancel", resourceType: "meeting", resourceId: m.id, outcome: "success" } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "meeting.cancel", resourceType: "meeting", resourceId: m.id, outcome: "success", metadata: { onBehalfOfCreator: user.id !== m.organizerId } } });
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This meeting changed since you opened it.");
@@ -222,7 +225,7 @@ export async function completeMeeting(formData: FormData) {
   const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
-  if (!canManageMeeting(user, m)) back(path, "error", "Only the organizer can record the outcome.");
+  if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can record the outcome.");
   if (!canCompleteMeeting(m, new Date())) back(path, "error", "The outcome can be recorded once the meeting has started.");
   const o = validateOutcome(g(formData, "outcome"), true);
   if (!o.ok) back(path, "error", o.error);
@@ -252,7 +255,7 @@ export async function markMeetingMissed(formData: FormData) {
   const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
-  if (!canManageMeeting(user, m)) back(path, "error", "Only the organizer can do this.");
+  if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can do this.");
   if (!canMarkMissed(m, new Date())) back(path, "error", "A meeting can be marked as not held only after its planned end.");
   const o = validateOutcome(g(formData, "outcome"), false);
   if (!o.ok) back(path, "error", o.error);
@@ -304,7 +307,7 @@ export async function retryCalendar(formData: FormData) {
   const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
-  if (!canManageMeeting(user, m)) back(path, "error", "Only the organizer can do this.");
+  if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can do this.");
   await db.meeting.updateMany({ where: { id: m.id, syncStatus: { not: "SYNCED" } }, data: { syncStatus: "PENDING", syncAttempts: 0, syncAttemptedAt: null, syncError: null } });
   await db.meetingEvent.create({ data: { meetingId: m.id, actorId: user.id, type: "calendar_retry" } });
   revalidatePath(path);

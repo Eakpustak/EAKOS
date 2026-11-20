@@ -90,3 +90,16 @@ export function loginNotice(key: string | null | undefined): string | null {
   if (!key || !Object.prototype.hasOwnProperty.call(LOGIN_NOTICES, key)) return null;
   return LOGIN_NOTICES[key as keyof typeof LOGIN_NOTICES];
 }
+
+/** Plain messages for /login?gerror=KEY (Google sign-in). Only these keys are ever shown. Kept here, not in google-signin.ts, because the sign-in page is a client component and that file uses node:crypto. */
+export const GOOGLE_LOGIN_ERRORS = {
+  unlinked: "That Google account is not linked to an EAK OS account. Sign in with your password, then link Google in Account settings.",
+  inactive: "That account is not active. Ask an administrator.",
+  failed: "Google sign-in did not complete. Try again, or use your email and password.",
+  expired: "That Google sign-in link expired. Try again.",
+  config: "Google sign-in is not set up on this server.",
+} as const;
+export function googleLoginError(key: string | null | undefined): string | null {
+  if (!key || !Object.prototype.hasOwnProperty.call(GOOGLE_LOGIN_ERRORS, key)) return null;
+  return GOOGLE_LOGIN_ERRORS[key as keyof typeof GOOGLE_LOGIN_ERRORS];
+}

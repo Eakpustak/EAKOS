@@ -7,7 +7,7 @@ import { ConfirmSubmit } from "@/lib/confirm";
 import { APP_TIME_ZONE, fmtDateTime } from "@/lib/tasks";
 import {
   canAccessMeeting, canCancelMeeting, canCompleteMeeting, canEditMeeting, canManageMeeting, canMarkMissed, canRespond, formatMeetingRange, syncGaveUp, syncLabel,
-  MAX_OUTCOME, MAX_REASON,
+  MAX_OUTCOME, MAX_REASON, MEETING_OWNER_NAME,
 } from "@/lib/meetings";
 import { canAccessLead as canAccessDealLink } from "@/lib/lead-stages";
 import { MeetingStatusBadge } from "@/lib/meeting-ui";
@@ -26,12 +26,14 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
     include: {
       organizer: { select: { displayName: true } },
       participants: { orderBy: [{ userId: "asc" }, { name: "asc" }], select: { userId: true, email: true, name: true, response: true } },
-      events: { orderBy: { createdAt: "desc" }, take: 30, select: { id: true, type: true, note: true, createdAt: true } },
+      events: { orderBy: { createdAt: "desc" }, take: 30, select: { id: true, type: true, note: true, createdAt: true, actorId: true } },
       lead: { select: { id: true, organizationName: true, ownerId: true, createdById: true, stage: true, heldFromStage: true } },
     },
   });
   // A missing meeting and one the viewer may not open look the same.
   if (!m || !canAccessMeeting(user, m)) notFound();
+  const actorIds = Array.from(new Set(m.events.map((e) => e.actorId).filter((x): x is string => !!x)));
+  const actors = new Map((actorIds.length ? await db.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, displayName: true } }) : []).map((a) => [a.id, a.displayName]));
   const now = new Date();
   const manage = canManageMeeting(user, m);
   const mine = m.participants.find((p) => p.userId === user.id);
@@ -45,7 +47,8 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
         <section className="card" aria-labelledby="mt-h">
           <div className="card-head"><h2 id="mt-h">Meeting</h2><MeetingStatusBadge status={m.status} /></div>
           <dl className="kv">
-            <dt>Organiser</dt><dd>{m.organizerId === user.id ? "You" : m.organizer.displayName}</dd>
+            <dt>Meeting owner</dt><dd>{MEETING_OWNER_NAME}{m.googleOrganizerEmail ? <span className="sub-line muted">Google Calendar organizer: {m.googleOrganizerEmail}</span> : null}</dd>
+            <dt>Created by</dt><dd>{m.organizerId === user.id ? "You" : m.organizer.displayName}</dd>
             <dt>Google Meet</dt>
             <dd>{m.status === "CANCELLED" ? "Cancelled" : m.meetUrl ? <a href={m.meetUrl} target="_blank" rel="noopener noreferrer">Join the meeting</a> : m.syncStatus === "SKIPPED" ? "Not available: Google Calendar is not set up for the company yet" : "The link appears here when Google has created it"}</dd>
             <dt>Calendar</dt><dd>{syncLabel(m.syncStatus, gaveUp)}{manage && m.syncError && m.syncStatus === "FAILED" ? <span className="sub-line muted">{m.syncError}</span> : null}</dd>
@@ -62,10 +65,10 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
           <div className="card-head"><h2 id="pp-h">People</h2></div>
           <ul className="list">
             {m.participants.map((p) => (
-              <li key={p.email}><div className="grow">{p.name}<span className="sub-line muted">{p.userId ? (p.userId === m.organizerId ? "Organiser" : "Colleague") : `Outside guest · ${p.email}`}</span></div><span className="muted">{p.userId === m.organizerId ? "Organiser" : p.userId ? RESP[p.response] : "Invited by email"}</span></li>
+              <li key={p.email}><div className="grow">{p.name}<span className="sub-line muted">{p.userId ? (p.userId === m.organizerId ? "Created the meeting" : "Colleague") : `Outside guest · ${p.email}`}</span></div><span className="muted">{p.userId === m.organizerId ? "Host" : p.userId ? RESP[p.response] : "Invited by email"}</span></li>
             ))}
           </ul>
-          <p className="muted">Answers are a courtesy to the organiser. They do not prove attendance.</p>
+          <p className="muted">Answers are a courtesy to whoever created the meeting. They do not prove attendance.</p>
           {canRespond(user, m) && m.status === "SCHEDULED" && (
             <form action={respondToMeeting} className="btn-row">
               <input type="hidden" name="id" value={m.id} />
@@ -112,7 +115,7 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
       <section aria-labelledby="hist-h">
         <div className="section-head"><h2 id="hist-h">History</h2></div>
         <div className="table-wrap"><ul className="list">{m.events.map((e) => (
-          <li key={e.id}><div className="grow">{EVENT_LABEL[e.type] ?? e.type}{e.note ? <span className="sub-line muted">{e.note}</span> : null}<span className="sub-line muted">{fmtDateTime(e.createdAt)}</span></div></li>
+          <li key={e.id}><div className="grow">{EVENT_LABEL[e.type] ?? e.type}{e.note ? <span className="sub-line muted">{e.note}</span> : null}<span className="sub-line muted">{e.actorId ? `${actors.get(e.actorId) ?? "Someone"} · ` : "Automatic · "}{fmtDateTime(e.createdAt)}</span></div></li>
         ))}</ul></div>
       </section>
     </Shell>
@@ -121,6 +124,6 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
 
 const EVENT_LABEL: Record<string, string> = {
   scheduled: "Scheduled", rescheduled: "Moved", changed: "Changed", cancelled: "Cancelled", completed: "Outcome recorded", missed: "Recorded as not held",
-  accepted: "A colleague will attend", declined: "A colleague cannot attend", calendar_failed: "Google Calendar failed", calendar_retry: "Sent to Google Calendar again",
+  accepted: "A colleague will attend", declined: "A colleague cannot attend", calendar_created: "Added to the company Google Calendar", calendar_failed: "Google Calendar failed", calendar_retry: "Sent to Google Calendar again",
 };
 
