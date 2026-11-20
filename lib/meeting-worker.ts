@@ -1,4 +1,5 @@
-import { describeGoogle, loadGoogleConfig } from "./google-calendar";
+import { describeGoogle } from "./google-calendar";
+import { loadGoogleConfigAsync } from "./google-config-server";
 import { runMeetingReminders, runMeetingSync } from "./meeting-sync-server";
 
 /**
@@ -14,8 +15,8 @@ export function startMeetingWorker() {
     console.log("[meetings] Job is off (MEETING_JOB=off). Meetings are kept in the portal only, with no calendar invites or reminders.");
     return;
   }
-  const d = describeGoogle(loadGoogleConfig());
-  console.log(d.on ? `[meetings] Google Calendar on: events are created on ${d.calendarUser} by ${d.account}.` : "[meetings] Google Calendar is not set up (GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_CALENDAR_USER). Meetings stay in the portal, with no Meet link or invites.");
+  loadGoogleConfigAsync().then((c) => describeGoogle(c)).then((d) => console.log(d.on ? `[meetings] Google Calendar on: events are created on ${d.calendarUser} via ${d.account}.` : "[meetings] Google Calendar is not set up. Meetings stay in the portal, with no Meet link or invites. An administrator can connect an account at Admin, Google Calendar."))
+    .catch(() => undefined);
   let running = false;
   const tick = async () => {
     if (running) return;

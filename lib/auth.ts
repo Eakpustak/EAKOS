@@ -6,6 +6,7 @@ import bcrypt from "bcryptjs";
 import { db } from "./db";
 import { isSessionStale } from "./account";
 import { recordLogin } from "./presence-server";
+import { hashTicket } from "./google-signin";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
@@ -32,6 +33,28 @@ export const authOptions: NextAuthOptions = {
           data: { actorUserId: user.id, action: "auth.login", resourceType: "user", resourceId: user.id, outcome: "success" },
         });
         // Last sign-in time for the activity page. A failure here must never stop someone signing in.
+        try { await recordLogin(user.id); } catch (e) { console.error("presence login record failed", e); }
+        return { id: user.id, email: user.email, name: user.displayName };
+      },
+    }),
+    // Sign in with Google: the callback route verified the Google identity and issued a single-use 60-second ticket. Redeemed here, exactly once.
+    CredentialsProvider({
+      id: "google-ticket",
+      name: "Google",
+      credentials: { ticket: {} },
+      async authorize(creds) {
+        const ticket = String(creds?.ticket ?? "");
+        if (ticket.length < 20 || ticket.length > 200) return null;
+        const hash = hashTicket(ticket);
+        const claimed = await db.googleLoginTicket.updateMany({ where: { ticketHash: hash, usedAt: null, expiresAt: { gt: new Date() } }, data: { usedAt: new Date() } });
+        if (claimed.count !== 1) return null;
+        const row = await db.googleLoginTicket.findUnique({ where: { ticketHash: hash }, select: { userId: true } });
+        const user = row ? await db.user.findUnique({ where: { id: row.userId } }) : null;
+        if (!user || user.status !== "ACTIVE" || !user.googleSubject) {
+          await db.auditEvent.create({ data: { action: "auth.google", resourceType: "user", outcome: "denied", metadata: { reason: "ticket" } } });
+          return null;
+        }
+        await db.auditEvent.create({ data: { actorUserId: user.id, action: "auth.google", resourceType: "user", resourceId: user.id, outcome: "success" } });
         try { await recordLogin(user.id); } catch (e) { console.error("presence login record failed", e); }
         return { id: user.id, email: user.email, name: user.displayName };
       },

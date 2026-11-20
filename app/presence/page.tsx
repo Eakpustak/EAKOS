@@ -1,106 +1,75 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Activity } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { can } from "@/lib/permissions";
-import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
-import { SubmitButton } from "@/lib/submit-button";
-import { param } from "@/lib/list-ui";
-import { todayStr } from "@/lib/tasks";
-import {
-  activeShare, addDays, averageActiveSeconds, dayLabel, formatDuration, lastDays, pickDay, presenceScope, statusOf,
-} from "@/lib/presence";
-import { auditView, readTeam } from "@/lib/presence-server";
-import { AutoRefresh } from "@/lib/presence-client";
+import { EmptyState, PageHeader } from "@/lib/ui";
+import { fmtDateTime, todayStr } from "@/lib/tasks";
+import { activeShare, dayLabel, formatDuration, maySeePresenceOf, statusOf } from "@/lib/presence";
+import { auditView, readPerson } from "@/lib/presence-server";
 import { LastSeen, PresenceBadge, PresenceNotice, fmtClock } from "@/lib/presence-ui";
 
 export const dynamic = "force-dynamic";
-type SP = Record<string, string | string[] | undefined>;
 
-export default async function TeamActivity({ searchParams }: { searchParams: SP }) {
+export default async function PersonActivity({ params }: { params: { id: string } }) {
   const user = await requireUser();
-  // Everyone who leads nothing has one place to look: their own record. The gate comes before any query.
-  if (!can(user, "people.presence.read")) redirect(`/presence/people/${encodeURIComponent(user.id)}`);
+  const own = params.id === user.id;
+  // Who this is about, and which departments they are in: only what the access rule needs, read before the rule is applied.
+  const subject = await db.user.findUnique({ where: { id: params.id }, select: { id: true, displayName: true, designation: true, memberships: { select: { departmentId: true, department: { select: { name: true } } } } } });
+  // A missing person and a forbidden one look the same to the caller.
+  if (!subject || !maySeePresenceOf(user, subject)) {
+    if (subject) await auditView(user.id, "presence.view_person", params.id, "denied");
+    redirect(can(user, "people.presence.read") ? "/presence" : `/presence/people/${encodeURIComponent(user.id)}`);
+  }
+  if (!own) await auditView(user.id, "presence.view_person", subject.id);
 
   const today = todayStr();
-  const day = pickDay(param(searchParams.day, 10), today);
-  const isToday = day === today;
-  const scope = presenceScope(user);
-  const departments = await db.department.findMany({ where: scope.all ? {} : { id: { in: scope.departmentIds } }, orderBy: { name: "asc" }, select: { id: true, name: true } });
-  const wanted = param(searchParams.dept, 40);
-  const departmentId = departments.some((d) => d.id === wanted) ? wanted : "";
-
-  await auditView(user.id, "presence.view_team", null);
-  const { people, onLeave } = await readTeam(user, day, departmentId);
   const now = new Date();
-  const week = lastDays(day, 7);
-
-  const rows = people.map((p) => {
-    const dayRow = p.presenceDays.find((r) => r.day === day) ?? null;
-    const live = isToday ? statusOf(p.presenceStatus, now) : null;
-    return { p, dayRow, live, leave: onLeave.get(p.id) ?? null, avg: averageActiveSeconds(p.presenceDays, week) };
-  });
-  const count = (s: string) => rows.filter((r) => r.live === s).length;
-  const seenThatDay = rows.filter((r) => r.dayRow).length;
+  const { days, status, rows, logins, leave } = await readPerson(subject.id, today);
+  const live = statusOf(status, now);
+  const byDay = new Map(rows.map((r) => [r.day, r]));
+  const leaveOn = (day: string) => leave.find((l) => l.startDate.toISOString().slice(0, 10) <= day && l.endDate.toISOString().slice(0, 10) >= day)?.leaveType ?? null;
+  const depts = subject.memberships.map((m) => m.department.name).join(", ");
 
   return (
     <Shell>
-      {isToday && <AutoRefresh seconds={60} />}
-      <PageHeader title="Team activity" description={scope.all ? "Everyone in the company. Time with the portal open and in use." : "The people in the departments you lead. Time with the portal open and in use."} />
-      <PresenceNotice own={false} />
-
-      <form method="get" action="/presence" className="filters card" aria-label="Choose a day and department">
-        <Field id="day" label="Day"><input id="day" name="day" type="date" max={today} min={addDays(today, -180)} defaultValue={day} /></Field>
-        {departments.length > 1 && (
-          <Field id="dept" label="Department">
-            <select id="dept" name="dept" defaultValue={departmentId}><option value="">{scope.all ? "Everyone" : "All my departments"}</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
-          </Field>
-        )}
-        <div className="btn-row"><SubmitButton className="btn">Show</SubmitButton>{(!isToday || departmentId) && <Link className="btn quiet" href="/presence">Today, everyone</Link>}</div>
-      </form>
+      <PageHeader
+        title={own ? "My activity" : `${subject.displayName}: activity`}
+        description={[own ? null : subject.designation, depts || null].filter(Boolean).join(" · ") || undefined}
+        crumbs={own ? undefined : [{ label: "Team activity", href: "/presence" }, { label: subject.displayName }]}
+      />
+      <PresenceNotice own={own} />
 
       <div className="stats" style={{ margin: "1rem 0" }}>
-        {isToday ? (
-          <>
-            <div className="stat"><span className="stat-top">Active now</span><span className="stat-num">{count("ACTIVE")}</span></div>
-            <div className="stat"><span className="stat-top">Away</span><span className="stat-num">{count("AWAY")}</span></div>
-            <div className="stat"><span className="stat-top">Offline</span><span className="stat-num">{count("OFFLINE")}</span><span className="stat-note">{rows.filter((r) => r.live === "OFFLINE" && r.leave).length} of them on approved leave</span></div>
-          </>
-        ) : (
-          <>
-            <div className="stat"><span className="stat-top">Seen on {dayLabel(day)}</span><span className="stat-num">{seenThatDay}</span></div>
-            <div className="stat"><span className="stat-top">Not seen</span><span className="stat-num">{rows.length - seenThatDay}</span><span className="stat-note">{rows.filter((r) => !r.dayRow && r.leave).length} of them on approved leave</span></div>
-          </>
-        )}
+        <div className="stat"><span className="stat-top">Right now</span><span className="stat-num" style={{ fontSize: "1.1rem" }}><PresenceBadge status={live} /></span></div>
+        <div className="stat"><span className="stat-top">Last seen</span><span className="stat-num" style={{ fontSize: "1.1rem" }}><LastSeen at={status?.lastSeenAt} now={now} /></span></div>
+        <div className="stat"><span className="stat-top">Last sign-in</span><span className="stat-num" style={{ fontSize: "1.1rem" }}><LastSeen at={status?.lastLoginAt} now={now} /></span></div>
+        <div className="stat"><span className="stat-top">Sign-ins recorded</span><span className="stat-num">{status?.loginCount ?? 0}</span><span className="stat-note">Counted from when this feature started</span></div>
       </div>
 
-      <div className="table-wrap">
+      <section className="card" style={{ marginBottom: "1rem" }} aria-labelledby="days-h">
+        <div className="card-head"><h2 id="days-h">Last 14 days</h2></div>
         {rows.length === 0 ? (
-          <EmptyState icon={Activity} title="No people to show">There is nobody in this view.</EmptyState>
+          <EmptyState icon={Activity} title="Nothing recorded yet">Time is recorded while the portal is open in a browser. It will appear here from the next time {own ? "you use" : "they use"} it.</EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="responsive">
-              <thead><tr><th>Person</th><th>{isToday ? "Status" : "Day"}</th><th>First seen</th><th>Last seen</th><th className="num">Active</th><th className="num">Away</th><th className="num">Active share</th><th className="num">7-day average active</th><th>Last sign-in</th></tr></thead>
+              <thead><tr><th>Day</th><th>First seen</th><th>Last seen</th><th className="num">Active</th><th className="num">Away</th><th className="num">Active share</th><th>Note</th></tr></thead>
               <tbody>
-                {rows.map(({ p, dayRow, live, leave, avg }) => {
-                  const share = dayRow ? activeShare(dayRow) : null;
-                  const depts = p.memberships.map((m) => m.department.name).join(", ");
+                {days.map((d) => {
+                  const r = byDay.get(d);
+                  const l = leaveOn(d);
+                  const share = r ? activeShare(r) : null;
                   return (
-                    <tr key={p.id}>
-                      <td className="primary"><Link className="row-link" href={`/presence/people/${p.id}`}><Person name={p.displayName} sub={depts || undefined} /></Link></td>
-                      <td data-label="Status">
-                        {live ? <PresenceBadge status={live} /> : dayRow ? <span>Seen</span> : <span className="muted">Not seen</span>}
-                        {leave && <span className="sub-line"><PresenceBadge status="LEAVE" /> {leave}</span>}
-                      </td>
-                      <td data-label="First seen">{dayRow ? fmtClock(dayRow.firstSeenAt) : <span className="muted">—</span>}</td>
-                      <td data-label="Last seen">{isToday ? <LastSeen at={p.presenceStatus?.lastSeenAt} now={now} /> : dayRow ? fmtClock(dayRow.lastSeenAt) : <span className="muted">—</span>}</td>
-                      <td data-label="Active" className="num">{dayRow ? formatDuration(dayRow.activeSeconds) : "—"}</td>
-                      <td data-label="Away" className="num">{dayRow ? formatDuration(dayRow.awaySeconds) : "—"}</td>
+                    <tr key={d}>
+                      <td className="primary">{dayLabel(d)}{d === today && <span className="sub-line">Today</span>}</td>
+                      <td data-label="First seen">{r ? fmtClock(r.firstSeenAt) : <span className="muted">—</span>}</td>
+                      <td data-label="Last seen">{r ? fmtClock(r.lastSeenAt) : <span className="muted">—</span>}</td>
+                      <td data-label="Active" className="num">{r ? formatDuration(r.activeSeconds) : "—"}</td>
+                      <td data-label="Away" className="num">{r ? formatDuration(r.awaySeconds) : "—"}</td>
                       <td data-label="Active share" className="num">{share === null ? "—" : `${share}%`}</td>
-                      <td data-label="7-day average active" className="num">{avg === null ? <span className="muted">No data</span> : formatDuration(avg)}</td>
-                      <td data-label="Last sign-in"><LastSeen at={p.presenceStatus?.lastLoginAt} now={now} /></td>
+                      <td data-label="Note">{l ? <><PresenceBadge status="LEAVE" /> <span className="sub-line">{l}</span></> : !r ? <span className="muted">Not seen</span> : null}</td>
                     </tr>
                   );
                 })}
@@ -108,7 +77,18 @@ export default async function TeamActivity({ searchParams }: { searchParams: SP 
             </table>
           </div>
         )}
-      </div>
+      </section>
+
+      <section className="card" aria-labelledby="logins-h">
+        <div className="card-head"><h2 id="logins-h">Recent sign-ins</h2></div>
+        {logins.length === 0 ? (
+          <div className="card-body"><span className="muted">No sign-ins recorded.</span></div>
+        ) : (
+          <ul className="card-body" style={{ margin: 0, paddingLeft: "2.25rem" }}>
+            {logins.map((t) => <li key={t.toISOString()}><time dateTime={t.toISOString()}>{fmtDateTime(t)}</time></li>)}
+          </ul>
+        )}
+      </section>
     </Shell>
   );
 }

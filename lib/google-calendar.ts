@@ -5,39 +5,44 @@ import { createHash, createSign } from "node:crypto";
  * No SDK and no new dependency: a service-account JWT is signed with node:crypto and the Calendar REST API is called with `fetch`.
  * `fetch` is injected so the whole thing is tested against a fake Google (no network is used in tests).
  *
- * ONE-TIME SETUP (Google Workspace, done by the company's Google admin; see DEPLOY.md):
- *  1. A service account with a JSON key; keep the key out of the repository and put it in the server's environment.
- *  2. Domain-wide delegation for that service account with the scope https://www.googleapis.com/auth/calendar.events
- *  3. GOOGLE_CALENDAR_USER = a real Workspace user (for example meetings@yourcompany.com) whose calendar owns the events.
- * A personal @gmail.com account cannot be used: only Workspace delegation lets a server create Meet links without a person signing in.
+ * TWO WAYS TO SIGN IN (see DEPLOY.md):
+ *  A. Personal / free @gmail.com (OAuth refresh token): set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN. Events live on that Gmail's calendar.
+ *  B. Google Workspace (service account + domain-wide delegation): set GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_CALENDAR_USER.
+ * If both are set, OAuth (A) wins.
  *
  * What Google is told: the title, the agenda, the time and the invitees' email addresses. Never the deal, its value, call notes or outcome.
  */
 
-export type GoogleConfig = { serviceAccountEmail: string; privateKey: string; calendarUser: string; calendarId: string; tokenUri: string; apiBase: string };
+type Common = { calendarId: string; tokenUri: string; apiBase: string };
+export type GoogleConfig =
+  | (Common & { mode: "oauth"; clientId: string; clientSecret: string; refreshToken: string; account: string })
+  | (Common & { mode: "service"; serviceAccountEmail: string; privateKey: string; calendarUser: string });
 
 export function loadGoogleConfig(env: Record<string, string | undefined> = process.env): GoogleConfig | null {
+  const common: Common = {
+    calendarId: (env.GOOGLE_CALENDAR_ID ?? "").trim() || "primary",
+    tokenUri: "https://oauth2.googleapis.com/token",
+    apiBase: "https://www.googleapis.com/calendar/v3",
+  };
+  const clientId = (env.GOOGLE_CLIENT_ID ?? "").trim(), clientSecret = (env.GOOGLE_CLIENT_SECRET ?? "").trim(), refreshToken = (env.GOOGLE_REFRESH_TOKEN ?? "").trim();
+  if (clientId && clientSecret && refreshToken) return { ...common, mode: "oauth", clientId, clientSecret, refreshToken, account: (env.GOOGLE_ACCOUNT_EMAIL ?? "").trim() || "your Google account" };
   const email = (env.GOOGLE_SERVICE_ACCOUNT_EMAIL ?? "").trim();
   // Environment files keep a private key on one line with literal \n; turn them back into newlines.
   const key = (env.GOOGLE_PRIVATE_KEY ?? "").replace(/\\n/g, "\n").trim();
   const user = (env.GOOGLE_CALENDAR_USER ?? "").trim();
   if (!email || !key || !user) return null;
-  return {
-    serviceAccountEmail: email, privateKey: key, calendarUser: user,
-    calendarId: (env.GOOGLE_CALENDAR_ID ?? "").trim() || "primary",
-    tokenUri: "https://oauth2.googleapis.com/token",
-    apiBase: "https://www.googleapis.com/calendar/v3",
-  };
+  return { ...common, mode: "service", serviceAccountEmail: email, privateKey: key, calendarUser: user };
 }
 
-/** Safe to log and to show on a settings page: never the key. */
+/** Safe to log and to show on a settings page: never the key or the token. */
 export function describeGoogle(cfg: GoogleConfig | null): { on: boolean; account: string | null; calendarUser: string | null } {
-  return cfg ? { on: true, account: cfg.serviceAccountEmail, calendarUser: cfg.calendarUser } : { on: false, account: null, calendarUser: null };
+  if (!cfg) return { on: false, account: null, calendarUser: null };
+  return cfg.mode === "oauth" ? { on: true, account: "OAuth sign-in", calendarUser: cfg.account } : { on: true, account: cfg.serviceAccountEmail, calendarUser: cfg.calendarUser };
 }
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 
-export function signJwt(cfg: GoogleConfig, nowSec: number): string {
+export function signJwt(cfg: Extract<GoogleConfig, { mode: "service" }>, nowSec: number): string {
   const header = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = b64url(JSON.stringify({
     iss: cfg.serviceAccountEmail, sub: cfg.calendarUser, scope: "https://www.googleapis.com/auth/calendar.events",
@@ -66,12 +71,18 @@ let cached: { token: string; expiresAt: number; key: string } | null = null;
 export function resetTokenCache() { cached = null; }
 
 export async function accessToken(cfg: GoogleConfig, f: FetchLike, nowMs: number): Promise<string> {
-  const key = `${cfg.serviceAccountEmail}|${cfg.calendarUser}`;
+  const key = cfg.mode === "oauth" ? `oauth|${cfg.clientId}|${cfg.refreshToken.slice(-8)}` : `${cfg.serviceAccountEmail}|${cfg.calendarUser}`;
   if (cached && cached.key === key && cached.expiresAt - 60_000 > nowMs) return cached.token;
-  const body = new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: signJwt(cfg, Math.floor(nowMs / 1000)) }).toString();
+  const body = (cfg.mode === "oauth"
+    ? new URLSearchParams({ grant_type: "refresh_token", client_id: cfg.clientId, client_secret: cfg.clientSecret, refresh_token: cfg.refreshToken })
+    : new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: signJwt(cfg, Math.floor(nowMs / 1000)) })).toString();
   const res = await f(cfg.tokenUri, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body });
   const text = await res.text();
-  if (!res.ok) throw classify(res.status, text);
+  if (!res.ok) {
+    const e = classify(res.status, text);
+    // invalid_grant = the refresh token was revoked or expired (Testing-mode tokens last 7 days): waiting will not fix it.
+    throw /invalid_grant/.test(text) ? new GoogleError("Google refused the saved sign-in (invalid_grant). Create a new GOOGLE_REFRESH_TOKEN; see DEPLOY.md", res.status, false) : e;
+  }
   const j = JSON.parse(text) as { access_token?: string; expires_in?: number };
   if (!j.access_token) throw new GoogleError("Google did not return an access token", res.status, false);
   cached = { token: j.access_token, expiresAt: nowMs + (j.expires_in ?? 3600) * 1000, key };
@@ -110,7 +121,7 @@ export function meetUrlOf(event: { hangoutLink?: string; conferenceData?: { entr
 }
 
 export type SyncInput = EventInput & { status: string; googleEventId: string | null; meetUrl: string | null };
-export type SyncResult = { googleEventId: string | null; meetUrl: string | null; cancelled: boolean };
+export type SyncResult = { googleEventId: string | null; meetUrl: string | null; cancelled: boolean; organizerEmail?: string | null };
 
 /**
  * Bring the Google event in line with the meeting. Safe to repeat:
@@ -135,7 +146,7 @@ export async function syncEvent(cfg: GoogleConfig, f: FetchLike, m: SyncInput, n
   const parse = async (res: { ok: boolean; status: number; text(): Promise<string> }) => {
     const text = await res.text();
     if (!res.ok) throw classify(res.status, text);
-    return JSON.parse(text) as { id?: string; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
+    return JSON.parse(text) as { id?: string; organizer?: { email?: string }; hangoutLink?: string; conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] } };
   };
   const patch = async (withMeet: boolean) => parse(await f(`${one}?conferenceDataVersion=1&sendUpdates=all`, { method: "PATCH", headers: auth, body: JSON.stringify(buildEventBody(m, { withMeet })) }));
 
@@ -154,5 +165,5 @@ export async function syncEvent(cfg: GoogleConfig, f: FetchLike, m: SyncInput, n
     url = meetUrlOf(ev);
   }
   if (!url) throw new GoogleError("Google has not returned a Meet link yet", 202, true);
-  return { googleEventId: ev.id ?? id, meetUrl: url, cancelled: false };
+  return { googleEventId: ev.id ?? id, meetUrl: url, cancelled: false, organizerEmail: ev.organizer?.email?.toLowerCase() ?? null };
 }

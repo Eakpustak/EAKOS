@@ -143,19 +143,24 @@ export function validateOutcome(v: string, required: boolean): Checked<string | 
 
 // ---- Access ---------------------------------------------------------------------------------------------------------------------------
 
-export type MeetingViewer = { id: string };
+export type MeetingViewer = { id: string; systemRole?: string };
 export type MeetingLike = { organizerId: string; participants: { userId: string | null }[] };
 
 export function isOrganizer(u: MeetingViewer, m: Pick<MeetingLike, "organizerId">): boolean {
   return m.organizerId === u.id;
 }
 export function canAccessMeeting(u: MeetingViewer, m: MeetingLike): boolean {
-  return m.organizerId === u.id || m.participants.some((p) => p.userId === u.id);
+  return m.organizerId === u.id || u.systemRole === "ADMIN" || m.participants.some((p) => p.userId === u.id);
 }
-/** Change, reschedule, cancel, record the outcome, retry the calendar: the organizer only. */
+/**
+ * Change, reschedule, cancel, record the outcome, retry the calendar: the person who CREATED the meeting in EAK OS (`organizerId` is the creator;
+ * the real Google organizer is always the company account) or an administrator. Everyone else is refused on the server.
+ */
 export function canManageMeeting(u: MeetingViewer, m: Pick<MeetingLike, "organizerId">): boolean {
-  return m.organizerId === u.id;
+  return m.organizerId === u.id || u.systemRole === "ADMIN";
 }
+/** The company that owns every meeting in Google Calendar. */
+export const MEETING_OWNER_NAME = (process.env.COMPANY_NAME || "EAK PUSTAK").trim() || "EAK PUSTAK";
 /** Answer an invitation: a colleague answers for themselves only; the organizer never answers for someone else. */
 export function canRespond(u: MeetingViewer, m: MeetingLike): boolean {
   return m.organizerId !== u.id && m.participants.some((p) => p.userId === u.id);
