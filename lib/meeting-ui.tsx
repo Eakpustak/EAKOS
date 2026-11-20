@@ -1,4 +1,5 @@
 import { Field } from "./ui";
+import { PeoplePicker } from "./people-picker";
 import { MAX_AGENDA, MAX_TITLE, meetingStatusLabel } from "./meetings";
 
 export function MeetingStatusBadge({ status }: { status: string }) {
@@ -12,8 +13,6 @@ export const DURATIONS = [15, 30, 45, 60, 90, 120, 180];
 
 /** The shared fields of the schedule and edit forms. Colleagues are chosen from the list (the server checks every id); guests are typed as email addresses. */
 export function MeetingFields({ v, people, minLocal, timeZone }: { v: MeetingValues; people: PersonOption[]; minLocal: string; timeZone: string }) {
-  const chosen = new Set(v.colleagueIds ?? []);
-  const groups = [...new Set(people.map((p) => p.group))].sort((a, b) => a.localeCompare(b));
   const duration = v.durationMinutes || "30";
   return (
     <div className="form-grid">
@@ -33,22 +32,10 @@ export function MeetingFields({ v, people, minLocal, timeZone }: { v: MeetingVal
         </Field>
       </div>
       <div className="full">
-        <fieldset className="field" style={{ border: "1px solid var(--border)", borderRadius: "var(--radius, 8px)", padding: ".75rem" }}>
-          <legend>Colleagues to invite</legend>
-          <div style={{ maxHeight: "16rem", overflow: "auto" }}>
-            {people.length === 0 && <p className="muted">There is nobody else to invite yet.</p>}
-            {groups.map((g) => (
-              <div key={g}>
-                <p className="muted" style={{ margin: ".5rem 0 .25rem" }}>{g}</p>
-                {people.filter((p) => p.group === g).map((p) => (
-                  <label key={p.id} style={{ display: "flex", gap: ".5rem", alignItems: "center", padding: ".15rem 0" }}>
-                    <input type="checkbox" name="colleagueIds" value={p.id} defaultChecked={chosen.has(p.id)} />{p.name}
-                  </label>
-                ))}
-              </div>
-            ))}
-          </div>
-        </fieldset>
+        <div className="field">
+          <span className="label">Colleagues to invite</span>
+          <PeoplePicker people={people} initial={v.colleagueIds ?? []} />
+        </div>
       </div>
       <div className="full">
         <Field id="guests" label="Outside guests (email addresses)" hint="For example a client's contact. They get the Google Calendar invite with the Meet link, and nothing else from this portal.">
