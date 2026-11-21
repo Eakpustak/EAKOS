@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stateMatches } from "@/lib/google-oauth";
 import { completeSignIn, hashTicket, loadSignInClient, newTicket, readSignInPending, SIGNIN_COOKIE, TICKET_TTL_MS } from "@/lib/google-signin";
+import { appBase } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function GET(req: Request) {
   const audit = (action: string, outcome: string, actorUserId: string | null, metadata?: Record<string, string>) =>
     db.auditEvent.create({ data: { actorUserId, action, resourceType: "user", resourceId: actorUserId, outcome, metadata } }).catch(() => undefined);
   const go = (to: string, params: Record<string, string>) => {
-    const res = NextResponse.redirect(new URL(`${to}?${new URLSearchParams(params)}`, req.url));
+    const res = NextResponse.redirect(new URL(`${to}?${new URLSearchParams(params)}`, appBase(req.url)));
     res.cookies.set(SIGNIN_COOKIE, "", { path: "/api/google", maxAge: 0 }); // one use only
     return res;
   };
