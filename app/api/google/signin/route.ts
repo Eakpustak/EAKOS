@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { buildSignInUrl, loadSignInClient, newNonce, newPkce, newState, SIGNIN_COOKIE, SIGNIN_TTL_SEC, signSignInPending, type SignInMode } from "@/lib/google-signin";
+import { appBase } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
@@ -13,11 +14,11 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const mode: SignInMode = url.searchParams.get("mode") === "link" ? "link" : "login";
   const client = loadSignInClient(), secret = process.env.NEXTAUTH_SECRET ?? "";
-  const fail = (key: string, to = "/login") => NextResponse.redirect(new URL(`${to}?${new URLSearchParams(to === "/login" ? { gerror: key } : { error: key })}`, req.url));
+  const fail = (key: string, to = "/login") => NextResponse.redirect(new URL(`${to}?${new URLSearchParams(to === "/login" ? { gerror: key } : { error: key })}`, appBase(req.url)));
   if (mode === "link") {
     const session = await getServerSession(authOptions);
     const id = (session?.user as { id?: string } | undefined)?.id;
-    if (!id) return NextResponse.redirect(new URL("/login", req.url));
+    if (!id) return NextResponse.redirect(new URL("/login", appBase(req.url)));
     if (!client || !secret || secret === "change-me") return fail("Google sign-in is not set up on this server.", "/settings");
     return start(req, client, secret, mode, id);
   }

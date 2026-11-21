@@ -4,11 +4,12 @@ import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { exchangeCode, loadOAuthClient, OAUTH_COOKIE, readPending, stateMatches } from "@/lib/google-oauth";
 import { seal, secretKey } from "@/lib/secret-box";
+import { appBase } from "@/lib/app-url";
 
 export const dynamic = "force-dynamic";
 
 function done(req: Request, kind: "ok" | "error", msg: string) {
-  const res = NextResponse.redirect(new URL(`/admin/google?${new URLSearchParams({ [kind]: msg })}`, req.url));
+  const res = NextResponse.redirect(new URL(`/admin/google?${new URLSearchParams({ [kind]: msg })}`, appBase(req.url)));
   res.cookies.set(OAUTH_COOKIE, "", { path: "/api/google", maxAge: 0 }); // one use only
   return res;
 }
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
   const session = await getServerSession(authOptions);
   const id = (session?.user as { id?: string } | undefined)?.id;
   const user = id ? await db.user.findUnique({ where: { id }, select: { id: true, systemRole: true, status: true } }) : null;
-  if (!user || user.status !== "ACTIVE" || user.systemRole !== "ADMIN") return NextResponse.redirect(new URL("/", req.url));
+  if (!user || user.status !== "ACTIVE" || user.systemRole !== "ADMIN") return NextResponse.redirect(new URL("/", appBase(req.url)));
 
   const cookie = req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${OAUTH_COOKIE}=`))?.slice(OAUTH_COOKIE.length + 1);
   const pending = readPending(cookie, process.env.NEXTAUTH_SECRET ?? "", Date.now());
