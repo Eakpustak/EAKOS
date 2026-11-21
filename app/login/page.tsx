@@ -58,7 +58,7 @@ export default function LoginPage() {
             <li><ShieldCheck className="ic" aria-hidden="true" />You only see the work you are involved in</li>
           </ul>
         </div>
-        <small>© EAK PUSTAK</small>
+        <small>© EAK PUSTAK<a className="legal-link" href="/privacy">Privacy policy</a></small>
       </aside>
       <main className="auth-main" id="main">
         <div className="auth-card">

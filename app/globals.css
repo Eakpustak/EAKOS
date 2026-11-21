@@ -827,3 +827,15 @@ button.linkish:focus-visible { outline: 2px solid var(--focus); border-radius: v
 section.card + section.card, .grid-2 + section.card, section.card + section[aria-labelledby] { margin-top: 1.25rem; }
 section[aria-labelledby="hist-h"] { margin-top: 2rem; }
 .card form.btn-row { padding-top: 0; }
+
+/* Public legal pages (/privacy). Long-form text on the page background, readable line length. */
+.legal { max-width: 46rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; color: var(--text); line-height: 1.65; }
+.legal-head { margin-bottom: 2rem; padding-bottom: 1.25rem; border-bottom: 1px solid var(--border); }
+.legal-brand { display: inline-flex; align-items: center; gap: .6rem; font-weight: 700; color: var(--text); text-decoration: none; margin-bottom: 1.5rem; }
+.legal h1 { font-size: 2rem; letter-spacing: -.02em; margin: 0 0 .35rem; }
+.legal h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+.legal p, .legal ul { margin: 0 0 .85rem; }
+.legal ul { padding-left: 1.25rem; display: grid; gap: .45rem; }
+.legal a { color: var(--link); }
+.legal-meta { color: var(--text-2, var(--text)); margin: 0; font-size: .9rem; }
+.auth-aside .legal-link { color: #cbd5e1; font-size: .85rem; margin-left: .75rem; }
