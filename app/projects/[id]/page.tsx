@@ -71,6 +71,26 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
   const maintenanceTasks = tasks.filter((t) => t.maintenance);
   const maintenanceSince = p.status === "MAINTENANCE" ? p.events.find((e) => e.toStatus === "MAINTENANCE")?.createdAt ?? null : null;
   const stepIndex = LIFECYCLE_STEPS.indexOf(p.status === "ON_HOLD" ? "ACTIVE" : (p.status as (typeof LIFECYCLE_STEPS)[number]));
+  // Long descriptions show the first few lines; the rest opens in place instead of stretching the page.
+  const descCut = (() => {
+    const d = p.description ?? "";
+    let nl = -1;
+    for (let k = 0; k < 5; k++) { nl = d.indexOf("\n", nl + 1); if (nl === -1) break; }
+    const cut = nl === -1 ? d.length : nl;
+    return Math.min(cut, 420);
+  })();
+  const descHead = (p.description ?? "").slice(0, descCut);
+  const descRest = (p.description ?? "").slice(descCut);
+  const HISTORY_SHOWN = 5;
+  const eventsShown = p.events.slice(0, HISTORY_SHOWN);
+  const eventsMore = p.events.slice(HISTORY_SHOWN);
+  const historyItem = (e: (typeof p.events)[number]) => (
+    <li key={e.id}>
+      <b>{projectEventText(e)}</b> by {e.actor.displayName}
+      <time dateTime={e.createdAt.toISOString()}>{fmtDateTime(e.createdAt)}</time>
+      {e.note && <span className="note">{e.note}</span>}
+    </li>
+  );
   const taskRow = (t: (typeof tasks)[number]) => (
     <li key={t.id}>
       <div className="grow">
@@ -109,15 +129,26 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
           {p.description && (
             <section className="card" aria-labelledby="desc-h">
               <div className="card-head"><h2 id="desc-h">About</h2></div>
-              <div className="card-body"><p className="desc">{p.description}</p></div>
+              <div className="card-body">
+                <p className="desc">{descHead}</p>
+                {descRest.trim() && (
+                  <details className="more">
+                    <summary><span className="more-l">Show the rest</span><span className="less">Show less</span></summary>
+                    <p className="desc">{descRest}</p>
+                  </details>
+                )}
+              </div>
             </section>
           )}
 
           <section className="card" aria-labelledby="ms-h">
-            <div className="card-head"><h2 id="ms-h">Milestones</h2></div>
+            <div className="card-head">
+              <h2 id="ms-h">Milestones</h2>
+              {p.milestones.length > 0 && <span className="head-note num">{prog.done} of {prog.total} done</span>}
+            </div>
             <div className="card-body">
               {p.milestones.length === 0 ? <p className="muted">No milestones yet.</p> : (
-                <ul className="list" style={{ margin: "-.5rem -1rem 0" }}>
+                <ul className="list scroll-list">
                   {p.milestones.map((m) => (
                     <li key={m.id}>
                       <div className="grow">
@@ -127,11 +158,11 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                         </span>
                       </div>
                       {manage && open && (
-                        <form action={setMilestone} className="btn-row">
+                        <form action={setMilestone} className="row-actions">
                           <input type="hidden" name="projectId" value={p.id} />
                           <input type="hidden" name="milestoneId" value={m.id} />
-                          <SubmitButton  name="to" value={m.status === "DONE" ? "OPEN" : "DONE"} className="quiet">{m.status === "DONE" ? "Reopen" : "Mark done"}</SubmitButton>
-                          <SubmitButton  name="to" value="REMOVE" className="quiet danger-text" aria-label={`Remove milestone ${m.title}`}>Remove</SubmitButton>
+                          <SubmitButton name="to" value={m.status === "DONE" ? "OPEN" : "DONE"} className="quiet sm">{m.status === "DONE" ? "Reopen" : "Mark done"}</SubmitButton>
+                          <SubmitButton name="to" value="REMOVE" className="quiet sm danger-text" aria-label={`Remove milestone ${m.title}`}>Remove</SubmitButton>
                         </form>
                       )}
                     </li>
@@ -139,59 +170,86 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                 </ul>
               )}
               {manage && open && (
-                <form action={addMilestone} className="action-block" style={{ marginTop: "1rem" }}>
-                  <input type="hidden" name="projectId" value={p.id} />
-                  <Field id="m-title" label="Add a milestone" required><input id="m-title" name="title" maxLength={200} required /></Field>
-                  <Field id="m-due" label="Due"><input id="m-due" name="dueAt" type="date" min={today} /></Field>
-                  <SubmitButton >Add milestone</SubmitButton>
-                </form>
+                <details className="add-more">
+                  <summary>Add a milestone</summary>
+                  <div className="disclosure-body">
+                    <form action={addMilestone} className="action-block">
+                      <input type="hidden" name="projectId" value={p.id} />
+                      <div className="field-pair">
+                        <Field id="m-title" label="Milestone" required><input id="m-title" name="title" maxLength={200} required /></Field>
+                        <Field id="m-due" label="Due"><input id="m-due" name="dueAt" type="date" min={today} /></Field>
+                      </div>
+                      <div><SubmitButton>Add milestone</SubmitButton></div>
+                    </form>
+                  </div>
+                </details>
               )}
             </div>
           </section>
 
           <section className="card" aria-labelledby="tk-h">
-            <div className="card-head"><h2 id="tk-h">{delivered ? "Delivery tasks" : "Tasks"}</h2></div>
+            <div className="card-head">
+              <h2 id="tk-h">{delivered ? "Delivery tasks" : "Tasks"}</h2>
+              {deliveryTasks.length > 0 && <span className="head-note num">{deliveryTasks.length}</span>}
+            </div>
             <div className="card-body">
               {deliveryTasks.length === 0 ? <p className="muted">No tasks you can see are linked to this project.</p> : (
-                <ul className="list" style={{ margin: "-.5rem -1rem 0" }}>{deliveryTasks.map(taskRow)}</ul>
+                <ul className="list scroll-list">{deliveryTasks.map(taskRow)}</ul>
               )}
               {manage && open && (
-                <form action={createProjectTask} className="action-block" style={{ marginTop: "1rem" }}>
-                  <input type="hidden" name="projectId" value={p.id} />
-                  <input type="hidden" name="clientToken" value={randomUUID()} />
-                  <Field id="t-title" label="New task" required><input id="t-title" name="title" maxLength={200} required /></Field>
-                  <Field id="t-assignee" label="Who will do it" required hint={`Only the owner and project members from ${p.department.name} are listed.`}>
-                    <select id="t-assignee" name="assigneeId" defaultValue={p.ownerId} required>
-                      {assignable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                    </select>
-                  </Field>
-                  <Field id="t-due" label="Due"><input id="t-due" name="dueAt" type="date" min={today} /></Field>
-                  <SubmitButton>Create task</SubmitButton>
-                </form>
+                <details className="add-more">
+                  <summary>New task</summary>
+                  <div className="disclosure-body">
+                    <form action={createProjectTask} className="action-block">
+                      <input type="hidden" name="projectId" value={p.id} />
+                      <input type="hidden" name="clientToken" value={randomUUID()} />
+                      <Field id="t-title" label="What needs doing" required><input id="t-title" name="title" maxLength={200} required /></Field>
+                      <div className="field-pair">
+                        <Field id="t-assignee" label="Who will do it" required hint={`Owner and project members from ${p.department.name}.`}>
+                          <select id="t-assignee" name="assigneeId" defaultValue={p.ownerId} required autoComplete="off">
+                            {assignable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                          </select>
+                        </Field>
+                        <Field id="t-due" label="Due"><input id="t-due" name="dueAt" type="date" min={today} /></Field>
+                      </div>
+                      <div><SubmitButton>Create task</SubmitButton></div>
+                    </form>
+                  </div>
+                </details>
               )}
             </div>
           </section>
 
           {(delivered || maintenanceTasks.length > 0) && (
             <section className="card" aria-labelledby="mt-h">
-              <div className="card-head"><h2 id="mt-h">Maintenance and support</h2></div>
+              <div className="card-head">
+                <h2 id="mt-h">Maintenance and support</h2>
+                {maintenanceTasks.length > 0 && <span className="head-note num">{maintenanceTasks.length}</span>}
+              </div>
               <div className="card-body">
                 {maintenanceTasks.length === 0 ? <p className="muted">No maintenance work yet. Support requests, small changes, renewals and follow-ups are added here and stay with this project.</p> : (
-                  <ul className="list" style={{ margin: "-.5rem -1rem 0" }}>{maintenanceTasks.map(taskRow)}</ul>
+                  <ul className="list scroll-list">{maintenanceTasks.map(taskRow)}</ul>
                 )}
                 {manage && delivered && taskOk && (
-                  <form action={createProjectTask} className="action-block" style={{ marginTop: "1rem" }}>
-                    <input type="hidden" name="projectId" value={p.id} />
-                    <input type="hidden" name="clientToken" value={randomUUID()} />
-                    <Field id="mt-title" label="New maintenance task" required><input id="mt-title" name="title" maxLength={200} required placeholder="e.g. Client reported a login issue" /></Field>
-                    <Field id="mt-assignee" label="Who will do it" required hint={`Only the owner and project members from ${p.department.name} are listed.`}>
-                      <select id="mt-assignee" name="assigneeId" defaultValue={p.ownerId} required>
-                        {assignable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                      </select>
-                    </Field>
-                    <Field id="mt-due" label="Due"><input id="mt-due" name="dueAt" type="date" min={today} /></Field>
-                    <SubmitButton>Add maintenance task</SubmitButton>
-                  </form>
+                  <details className="add-more">
+                    <summary>New maintenance task</summary>
+                    <div className="disclosure-body">
+                      <form action={createProjectTask} className="action-block">
+                        <input type="hidden" name="projectId" value={p.id} />
+                        <input type="hidden" name="clientToken" value={randomUUID()} />
+                        <Field id="mt-title" label="What needs doing" required><input id="mt-title" name="title" maxLength={200} required placeholder="e.g. Client reported a login issue" /></Field>
+                        <div className="field-pair">
+                          <Field id="mt-assignee" label="Who will do it" required hint={`Owner and project members from ${p.department.name}.`}>
+                            <select id="mt-assignee" name="assigneeId" defaultValue={p.ownerId} required autoComplete="off">
+                              {assignable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                            </select>
+                          </Field>
+                          <Field id="mt-due" label="Due"><input id="mt-due" name="dueAt" type="date" min={today} /></Field>
+                        </div>
+                        <div><SubmitButton>Add maintenance task</SubmitButton></div>
+                      </form>
+                    </div>
+                  </details>
                 )}
               </div>
             </section>
@@ -199,127 +257,16 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
         </div>
 
         <aside className="stack" aria-label="Project details and actions">
-          {nextStatuses.length > 0 && (
-            <section className="card" aria-labelledby="st-h">
-              <div className="card-head"><h2 id="st-h">Status</h2></div>
-              <div className="card-body">
-                <form action={changeProjectStatus} className="action-block">
-                  <input type="hidden" name="projectId" value={p.id} />
-                  <Field id="p-status" label="Move to" hint={p.status === "COMPLETED" ? "Maintenance keeps the project, its history and its completion date." : p.status === "MAINTENANCE" ? "Back to Completed when support work is finished. History is kept." : "Completing needs every milestone done. Only cancelling is final."}>
-                    <select id="p-status" name="status" defaultValue={nextStatuses[0]}>
-                      {nextStatuses.map((s) => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
-                    </select>
-                  </Field>
-                  <Field id="p-note" label="Note (optional)" hint="Shown in the project history.">
-                    <textarea id="p-note" name="note" rows={2} maxLength={1000} />
-                  </Field>
-                  <SubmitButton className="quiet">Update status</SubmitButton>
-                </form>
-              </div>
-            </section>
-          )}
-
-          {manage && open && (
-            <section className="card" aria-labelledby="bl-h">
-              <div className="card-head"><h2 id="bl-h">Blocker</h2></div>
-              <div className="card-body">
-                <form action={setProjectBlocker} className="action-block">
-                  <input type="hidden" name="projectId" value={p.id} />
-                  <Field id="bl-reason" label={blocker ? "Update the reason" : "What is blocking delivery?"} hint="Sales sees this on the deal, so write it for them: what is in the way and what is needed. Not shown in notifications.">
-                    <textarea id="bl-reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} required />
-                  </Field>
-                  <SubmitButton className="quiet">{blocker ? "Update blocker" : "Mark as blocked"}</SubmitButton>
-                </form>
-                {blocker && (
-                  <form action={clearProjectBlocker} style={{ marginTop: ".75rem" }}>
-                    <input type="hidden" name="projectId" value={p.id} />
-                    <SubmitButton className="quiet">Clear blocker</SubmitButton>
-                  </form>
-                )}
-              </div>
-            </section>
-          )}
-
-          {ownerCandidates.length > 0 && (
-            <section className="card" aria-labelledby="own-h">
-              <div className="card-head"><h2 id="own-h">Change owner</h2></div>
-              <div className="card-body">
-                <form action={reassignProjectOwner} className="action-block">
-                  <input type="hidden" name="projectId" value={p.id} />
-                  <Field id="own-user" label="Hand ownership to" hint={`Members of ${p.department.name} only. Both of you are told; the history keeps who owned it before.`}>
-                    <select id="own-user" name="ownerId" required defaultValue="">
-                      <option value="" disabled>Choose a person…</option>
-                      {ownerCandidates.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                    </select>
-                  </Field>
-                  <SubmitButton className="quiet">Change owner</SubmitButton>
-                </form>
-              </div>
-            </section>
-          )}
-
-          <section className="card" aria-labelledby="mem-h">
-            <div className="card-head"><h2 id="mem-h">People</h2></div>
+          <section className="card" aria-labelledby="det-h">
+            <div className="card-head"><h2 id="det-h">Details</h2></div>
             <div className="card-body">
-              <ul className="list" style={{ margin: "-.5rem -1rem 0" }}>
-                {rows.map((r) => {
-                  const m = p.members.find((x) => x.userId === r.userId);
-                  return (
-                    <li key={r.userId}>
-                      <div className="grow"><Person name={r.name} sub={r.deactivated ? `${r.label} (deactivated)` : r.label} /></div>
-                      {manage && membersOk && m && (
-                        <>
-                          <form action={changeMemberRole} className="inline-form">
-                            <input type="hidden" name="projectId" value={p.id} />
-                            <input type="hidden" name="userId" value={m.userId} />
-                            <select name="roleId" defaultValue={m.roleId} aria-label={`Role for ${r.name}`}>
-                              {!roles.some((x) => x.id === m.roleId) && <option value={m.roleId} disabled>{m.role.name} (retired)</option>}
-                              {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                            </select>
-                            <SubmitButton className="quiet">Save</SubmitButton>
-                          </form>
-                          <form action={removeMember}>
-                            <input type="hidden" name="projectId" value={p.id} />
-                            <input type="hidden" name="userId" value={m.userId} />
-                            <SubmitButton className="quiet danger-text" aria-label={`Remove ${r.name}`}>Remove</SubmitButton>
-                          </form>
-                        </>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-              {manage && membersOk && addable.length > 0 && (
-                <form action={addMember} className="action-block" style={{ marginTop: "1rem" }}>
-                  <input type="hidden" name="projectId" value={p.id} />
-                  <Field id="a-user" label="Add a member" hint="Members of the department only. They are notified.">
-                    <select id="a-user" name="userId" required defaultValue="">
-                      <option value="" disabled>Choose a person…</option>
-                      {addable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                    </select>
-                  </Field>
-                  <Field id="a-role" label="Project role">
-                    <select id="a-role" name="roleId" required defaultValue="">
-                      <option value="" disabled>Choose a role…</option>
-                      {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                    </select>
-                  </Field>
-                  <SubmitButton  className="quiet">Add</SubmitButton>
-                </form>
-              )}
-            </div>
-          </section>
-
-          <section className="card">
-            <div className="card-head"><h2>Details</h2></div>
-            <div className="card-body">
-              <dl className="props">
+              <dl className="props tight">
                 <div><dt>Department</dt><dd>{p.department.name}</dd></div>
                 <div><dt>Target date</dt><dd className="num">{fmtDate(p.dueAt)}</dd></div>
                 <div><dt>Created by</dt><dd>{p.createdBy.displayName}</dd></div>
                 <div><dt>Created</dt><dd className="num">{fmtDateTime(p.createdAt)}</dd></div>
                 {p.completedAt && <div><dt>Delivered</dt><dd className="num">{fmtDateTime(p.completedAt)}</dd></div>}
-                {maintenanceSince && <div><dt>In maintenance since</dt><dd className="num">{fmtDateTime(maintenanceSince)}</dd></div>}
+                {maintenanceSince && <div><dt>Maintenance since</dt><dd className="num">{fmtDateTime(maintenanceSince)}</dd></div>}
                 {p.handover && (
                   <div><dt>Source handover</dt><dd>
                     {handoverVisible ? <Link href={`/handovers/${p.handover.id}`}>{p.handover.title}</Link> : <span className="muted">A handover you can’t open</span>}
@@ -329,19 +276,142 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
             </div>
           </section>
 
-          <section className="card" aria-labelledby="hist-h">
-            <div className="card-head"><h2 id="hist-h">History</h2></div>
-            <div className="card-body">
-              <ol className="timeline">
-                {p.events.map((e) => (
-                  <li key={e.id}>
-                    <b>{projectEventText(e)}</b> by {e.actor.displayName}
-                    <time dateTime={e.createdAt.toISOString()}>{fmtDateTime(e.createdAt)}</time>
-                    {e.note && <span className="note">{e.note}</span>}
+          {(nextStatuses.length > 0 || (manage && open) || ownerCandidates.length > 0) && (
+            <section className="card" aria-labelledby="mg-h">
+              <div className="card-head"><h2 id="mg-h">Manage</h2></div>
+
+              {nextStatuses.length > 0 && (
+                <details className="disclosure">
+                  <summary>Change status</summary>
+                  <div className="disclosure-body">
+                    <form action={changeProjectStatus} className="action-block">
+                      <input type="hidden" name="projectId" value={p.id} />
+                      <Field id="p-status" label="Move to" hint={p.status === "COMPLETED" ? "Maintenance keeps the project, its history and its completion date." : p.status === "MAINTENANCE" ? "Back to Completed when support work is finished. History is kept." : "Completing needs every milestone done. Only cancelling is final."}>
+                        <select id="p-status" name="status" defaultValue={nextStatuses[0]} autoComplete="off">
+                          {nextStatuses.map((s) => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
+                        </select>
+                      </Field>
+                      <Field id="p-note" label="Note (optional)" hint="Shown in the project history.">
+                        <textarea id="p-note" name="note" rows={2} maxLength={1000} />
+                      </Field>
+                      <div><SubmitButton className="quiet">Update status</SubmitButton></div>
+                    </form>
+                  </div>
+                </details>
+              )}
+
+              {manage && open && (
+                <details className="disclosure">
+                  <summary>{blocker ? "Blocked: update or clear" : "Report a blocker"}</summary>
+                  <div className="disclosure-body">
+                    <form action={setProjectBlocker} className="action-block">
+                      <input type="hidden" name="projectId" value={p.id} />
+                      <Field id="bl-reason" label={blocker ? "Update the reason" : "What is blocking delivery?"} hint="Sales sees this on the deal, so write it for them: what is in the way and what is needed. Not shown in notifications.">
+                        <textarea id="bl-reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} required />
+                      </Field>
+                      <div><SubmitButton className="quiet">{blocker ? "Update blocker" : "Mark as blocked"}</SubmitButton></div>
+                    </form>
+                    {blocker && (
+                      <form action={clearProjectBlocker} style={{ marginTop: ".75rem" }}>
+                        <input type="hidden" name="projectId" value={p.id} />
+                        <SubmitButton className="quiet">Clear blocker</SubmitButton>
+                      </form>
+                    )}
+                  </div>
+                </details>
+              )}
+
+              {ownerCandidates.length > 0 && (
+                <details className="disclosure">
+                  <summary>Change owner</summary>
+                  <div className="disclosure-body">
+                    <form action={reassignProjectOwner} className="action-block">
+                      <input type="hidden" name="projectId" value={p.id} />
+                      <Field id="own-user" label="Hand ownership to" hint={`Members of ${p.department.name} only. Both of you are told; the history keeps who owned it before.`}>
+                        <select id="own-user" name="ownerId" required defaultValue="" autoComplete="off">
+                          <option value="" disabled>Choose a person…</option>
+                          {ownerCandidates.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                        </select>
+                      </Field>
+                      <div><SubmitButton className="quiet">Change owner</SubmitButton></div>
+                    </form>
+                  </div>
+                </details>
+              )}
+            </section>
+          )}
+
+          <section className="card" aria-labelledby="mem-h">
+            <div className="card-head"><h2 id="mem-h">People</h2><span className="head-note num">{rows.length}</span></div>
+            <ul className="people">
+              {rows.map((r) => {
+                const m = p.members.find((x) => x.userId === r.userId);
+                const canEdit = manage && membersOk && !!m;
+                return (
+                  <li key={r.userId}>
+                    <div className="p-top">
+                      <Person name={r.name} sub={r.deactivated ? `${r.label} (deactivated)` : r.label} />
+                      {canEdit && m && (
+                        <form action={removeMember}>
+                          <input type="hidden" name="projectId" value={p.id} />
+                          <input type="hidden" name="userId" value={m.userId} />
+                          <SubmitButton className="quiet sm danger-text" aria-label={`Remove ${r.name}`}>Remove</SubmitButton>
+                        </form>
+                      )}
+                    </div>
+                    {canEdit && m && (
+                      <form action={changeMemberRole} className="role-edit">
+                        <input type="hidden" name="projectId" value={p.id} />
+                        <input type="hidden" name="userId" value={m.userId} />
+                        <select name="roleId" defaultValue={m.roleId} aria-label={`Role for ${r.name}`} autoComplete="off">
+                          {!roles.some((x) => x.id === m.roleId) && <option value={m.roleId} disabled>{m.role.name} (retired)</option>}
+                          {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                        </select>
+                        <SubmitButton className="quiet sm">Save</SubmitButton>
+                      </form>
+                    )}
                   </li>
-                ))}
+                );
+              })}
+            </ul>
+            {manage && membersOk && addable.length > 0 && (
+              <details className="disclosure">
+                <summary>Add a member</summary>
+                <div className="disclosure-body">
+                  <form action={addMember} className="action-block">
+                    <input type="hidden" name="projectId" value={p.id} />
+                    <Field id="a-user" label="Person" hint="Members of the department only. They are notified.">
+                      <select id="a-user" name="userId" required defaultValue="" autoComplete="off">
+                        <option value="" disabled>Choose a person…</option>
+                        {addable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
+                      </select>
+                    </Field>
+                    <Field id="a-role" label="Project role">
+                      <select id="a-role" name="roleId" required defaultValue="" autoComplete="off">
+                        <option value="" disabled>Choose a role…</option>
+                        {roles.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                      </select>
+                    </Field>
+                    <div><SubmitButton className="quiet">Add</SubmitButton></div>
+                  </form>
+                </div>
+              </details>
+            )}
+          </section>
+
+          <section className="card" aria-labelledby="hist-h">
+            <div className="card-head"><h2 id="hist-h">History</h2>{p.events.length > 0 && <span className="head-note num">{p.events.length}</span>}</div>
+            <div className="card-body">
+              <ol className="timeline compact">
+                {eventsShown.map(historyItem)}
                 {p.events.length === 0 && <li>Created<time dateTime={p.createdAt.toISOString()}>{fmtDateTime(p.createdAt)}</time></li>}
               </ol>
+              {eventsMore.length > 0 && (
+                <details className="more history">
+                  <summary><span className="more-l">Show {eventsMore.length} earlier {eventsMore.length === 1 ? "event" : "events"}</span><span className="less">Show fewer</span></summary>
+                  <ol className="timeline compact" style={{ marginTop: ".85rem" }}>{eventsMore.map(historyItem)}</ol>
+                </details>
+              )}
             </div>
           </section>
         </aside>

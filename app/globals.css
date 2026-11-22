@@ -839,3 +839,93 @@ section[aria-labelledby="hist-h"] { margin-top: 2rem; }
 .legal a { color: var(--link); }
 .legal-meta { color: var(--text-2, var(--text)); margin: 0; font-size: .9rem; }
 .auth-aside .legal-link { color: #cbd5e1; font-size: .85rem; margin-left: .75rem; }
+
+
+/* ---------- Compact detail pages: collapsible forms, tidy people rows, short lists ---------- */
+/* A form that stays out of the way until it is needed (zero JS: native <details>). */
+details.disclosure { border-top: 1px solid var(--border); }
+details.disclosure:first-child { border-top: 0; }
+details.disclosure > summary {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; list-style: none; cursor: pointer;
+  padding: .7rem 1.25rem; font-weight: 600; font-size: .88rem; color: var(--text); user-select: none;
+}
+details.disclosure > summary::-webkit-details-marker { display: none; }
+details.disclosure > summary::after {
+  content: ""; flex: none; width: .5rem; height: .5rem; margin-right: .15rem; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3);
+  transform: rotate(45deg); transition: transform .15s;
+}
+details.disclosure[open] > summary::after { transform: rotate(-135deg); }
+details.disclosure > summary:hover { background: var(--surface-muted); }
+details.disclosure > summary:focus-visible { outline-offset: -2px; }
+details.disclosure:last-child:not([open]) > summary { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+details.disclosure > .disclosure-body { padding: .25rem 1.25rem 1.1rem; }
+/* The same thing but sitting under a list inside a card body (add milestone, new task...). */
+details.add-more { margin-top: .85rem; border: 1px dashed var(--border-strong); border-radius: var(--radius); }
+details.add-more > summary {
+  display: flex; align-items: center; gap: .5rem; list-style: none; cursor: pointer; padding: .55rem .85rem;
+  font-weight: 600; font-size: .88rem; color: var(--link); border-radius: var(--radius);
+}
+details.add-more > summary::-webkit-details-marker { display: none; }
+details.add-more > summary::before { content: "+"; font-size: 1.1rem; line-height: 1; font-weight: 500; }
+details.add-more[open] { border-style: solid; background: var(--surface-muted); }
+details.add-more[open] > summary::before { content: "\2212"; }
+details.add-more > .disclosure-body { padding: .25rem .85rem 1rem; }
+details.add-more .action-block { gap: .8rem; }
+/* Two short fields side by side inside an add form (task: who + due). */
+.field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+@media (max-width: 34rem) { .field-pair { grid-template-columns: minmax(0, 1fr); } }
+.field-pair .field { margin: 0; }
+
+/* Lists that can grow: they scroll inside the card instead of making the page longer. */
+.scroll-list {
+  max-height: 25rem; overflow-y: auto; margin: -.5rem -1.25rem 0 !important; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent;
+  /* Scroll shadows: a soft edge appears on the side that still has rows hidden. */
+  background:
+    linear-gradient(var(--surface) 30%, transparent) top / 100% 1.5rem no-repeat local,
+    linear-gradient(transparent, var(--surface) 70%) bottom / 100% 1.5rem no-repeat local,
+    linear-gradient(rgb(0 0 0 / .28), transparent) top / 100% .6rem no-repeat scroll,
+    linear-gradient(transparent, rgb(0 0 0 / .28)) bottom / 100% .6rem no-repeat scroll;
+}
+.list li .sub-line { margin-top: .1rem; }
+.card-head .count-pill { margin-left: .4rem; padding: .05rem .5rem; border-radius: 99px; background: var(--surface-muted); color: var(--text-2); font-size: .74rem; font-weight: 700; font-family: var(--font); }
+.card-head .head-note { font-size: .8rem; color: var(--text-3); font-weight: 500; }
+
+/* Long text shows its first lines; the rest opens in place with a native "Show the rest". */
+details.more > summary { cursor: pointer; list-style: none; color: var(--link); font-size: .85rem; font-weight: 600; margin-top: .5rem; width: fit-content; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary .less { display: none; }
+details.more[open] > summary .more-l { display: none; }
+details.more[open] > summary .less { display: inline; }
+
+/* People rows: person on the first line, the role editor on its own line, so nothing is squeezed in a narrow sidebar. */
+.people { list-style: none; margin: 0; padding: 0; }
+.people > li { display: grid; gap: .5rem; padding: .7rem 1.25rem; border-bottom: 1px solid var(--border); }
+.people > li:last-child { border-bottom: 0; }
+.people .p-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-width: 0; }
+.people .p-top .person { flex: 1; }
+.people .role-edit { display: flex; align-items: center; gap: .4rem; }
+.people .role-edit select { flex: 1; min-width: 0; max-width: none; min-height: 2rem; padding-top: .25rem; padding-bottom: .25rem; font-size: .85rem; }
+.people .role-edit + .role-edit { margin-top: 0; }
+
+/* Sidebars are a single column of short cards; the cards themselves keep their padding tight. */
+aside.stack .card-body { padding: 1rem 1.25rem; }
+aside.stack .card-head { padding: .7rem 1.25rem; }
+aside.stack .hint { font-size: .78rem; }
+.props.tight { gap: .6rem; }
+.props.tight > div { gap: .05rem; }
+.props.tight dt { font-size: .7rem; }
+.props.tight dd { font-size: .88rem; overflow-wrap: anywhere; }
+@media (max-width: 62rem) { .props.tight > div { grid-template-columns: 9rem minmax(0, 1fr); align-items: baseline; gap: .6rem; } }
+
+/* History: short by default, the full log one click away. */
+.timeline.compact li { padding-bottom: .8rem; }
+.timeline.compact li:last-child { padding-bottom: 0; }
+details.more.history > summary { margin-top: .85rem; }
+
+/* Narrow-sidebar safety: native date/select controls never overflow their card. */
+input[type="date"], input[type="datetime-local"] { min-width: 0; }
+.card, .card-body, .action-block, .field { min-width: 0; }
+
+/* Cards inside a grid stack are spaced by the grid gap only (the older sibling margins used to double it). */
+.stack > section.card, .stack > section.card + section.card, .stack > section[aria-labelledby] { margin-top: 0; }

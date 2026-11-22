@@ -9,6 +9,7 @@ import { FollowUp, StageBadge } from "@/lib/lead-ui";
 import { Flash } from "@/lib/task-ui";
 import { Alert, EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { Disclosure } from "@/lib/disclosure";
 import { APP_TIME_ZONE, fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr } from "@/lib/tasks";
 import {
   INTERACTION_LABEL, MANUAL_INTERACTIONS, MAX_REASON, MAX_SUMMARY, SALES_SLUG, STAGE_LABEL,
@@ -184,98 +185,10 @@ async function Overview({ user, deal, manage, today }: { user: User; deal: Deal;
       </div>
 
       <aside className="stack" aria-label="Deal details and actions">
-        {manage && (
-          <section className="card" aria-labelledby="log-h">
-            <div className="card-head"><h2 id="log-h">Log an interaction</h2></div>
-            <div className="card-body">
-              <form action={logInteraction} className="action-block">
-                <input type="hidden" name="leadId" value={lead.id} />
-                <Field id="i-type" label="What happened" required>
-                  <select id="i-type" name="type" defaultValue="CALL" required>
-                    {MANUAL_INTERACTIONS.map((t) => <option key={t} value={t}>{INTERACTION_LABEL[t]}</option>)}
-                  </select>
-                </Field>
-                <Field id="i-date" label="Date"><input id="i-date" name="date" type="date" defaultValue={today} max={today} /></Field>
-                <Field id="i-summary" label="Summary" required hint="What was discussed and what was agreed.">
-                  <textarea id="i-summary" name="summary" rows={4} maxLength={MAX_SUMMARY} required />
-                </Field>
-                <SubmitButton>Log it</SubmitButton>
-              </form>
-            </div>
-          </section>
-        )}
-
-        {manage && nextStages.length > 0 && (
-          <section className="card" aria-labelledby="stage-h">
-            <div className="card-head"><h2 id="stage-h">Move stage</h2></div>
-            <div className="card-body">
-              <form action={changeStage} className="action-block">
-                <input type="hidden" name="leadId" value={lead.id} />
-                <Field id="s-stage" label="New stage" required>
-                  <select id="s-stage" name="stage" required defaultValue={nextStages[0]}>
-                    {nextStages.map((s) => <option key={s} value={s}>{lead.stage === "LOST" ? "Reopen as " : lead.stage === "ON_HOLD" && s === lead.heldFromStage ? "Resume as " : ""}{STAGE_LABEL[s]}</option>)}
-                  </select>
-                </Field>
-                <Field id="s-reason" label="Reason" hint="Required when marking a lead lost or cancelled, or putting it on hold.">
-                  <textarea id="s-reason" name="reason" rows={2} maxLength={MAX_REASON} />
-                </Field>
-                <SubmitButton className="quiet">Change stage</SubmitButton>
-              </form>
-            </div>
-          </section>
-        )}
-
-        {manage && open && (
-          <section className="card" aria-labelledby="fu-h">
-            <div className="card-head"><h2 id="fu-h">Follow-up</h2></div>
-            <div className="card-body">
-              <form action={setFollowUp} className="action-block">
-                <input type="hidden" name="leadId" value={lead.id} />
-                <Field id="f-date" label="Next follow-up date" hint="Leave empty to clear it.">
-                  <input id="f-date" name="nextFollowUpAt" type="date" min={today} defaultValue={lead.nextFollowUpAt ? dueStr(lead.nextFollowUpAt) : ""} />
-                </Field>
-                <SubmitButton className="quiet">Save date</SubmitButton>
-              </form>
-              <form action={createFollowUpTask} className="action-block">
-                <input type="hidden" name="leadId" value={lead.id} />
-                <input type="hidden" name="clientToken" value={randomUUID()} />
-                <h3>Assign a follow-up task</h3>
-                <Field id="t-title" label="Task" required>
-                  <input id="t-title" name="title" maxLength={200} required defaultValue={`Follow up with ${lead.organizationName}`} />
-                </Field>
-                <Field id="t-assignee" label="Who will do it" required>
-                  <select id="t-assignee" name="assigneeId" defaultValue={lead.ownerId} required>
-                    {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                  </select>
-                </Field>
-                <Field id="t-due" label="Due" required><input id="t-due" name="dueAt" type="date" min={today} required /></Field>
-                <SubmitButton>Create task</SubmitButton>
-              </form>
-            </div>
-          </section>
-        )}
-
-        {manage && open && (
-          <section className="card" aria-labelledby="own-h">
-            <div className="card-head"><h2 id="own-h">Owner</h2></div>
-            <div className="card-body">
-              <form action={reassignLead} className="action-block">
-                <input type="hidden" name="leadId" value={lead.id} />
-                <Field id="o-owner" label="Reassign to" hint="The new owner is notified and the change is recorded in the timeline.">
-                  <select id="o-owner" name="ownerId" defaultValue={lead.ownerId}>
-                    {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                  </select>
-                </Field>
-                <SubmitButton className="quiet">Reassign</SubmitButton>
-              </form>
-            </div>
-          </section>
-        )}
-
-        <section className="card">
-          <div className="card-head"><h2>Details</h2></div>
+        <section className="card" aria-labelledby="det-h">
+          <div className="card-head"><h2 id="det-h">Details</h2></div>
           <div className="card-body">
-            <dl className="props">
+            <dl className="props tight">
               <div><dt>Owner</dt><dd><Person name={lead.owner.displayName} /></dd></div>
               {access.lead && <div><dt>Created by</dt><dd>{lead.createdBy.displayName}</dd></div>}
               <div><dt>Created</dt><dd className="num">{fmtDateTime(lead.createdAt)}</dd></div>
@@ -284,6 +197,90 @@ async function Overview({ user, deal, manage, today }: { user: User; deal: Deal;
             </dl>
           </div>
         </section>
+
+        {manage && (
+          <section className="card" aria-labelledby="act-h">
+            <div className="card-head"><h2 id="act-h">Actions</h2></div>
+
+            <Disclosure title="Log an interaction">
+              <form action={logInteraction} className="action-block">
+                <input type="hidden" name="leadId" value={lead.id} />
+                <div className="field-pair">
+                  <Field id="i-type" label="What happened" required>
+                    <select id="i-type" name="type" defaultValue="CALL" required autoComplete="off">
+                      {MANUAL_INTERACTIONS.map((t) => <option key={t} value={t}>{INTERACTION_LABEL[t]}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="i-date" label="Date"><input id="i-date" name="date" type="date" defaultValue={today} max={today} /></Field>
+                </div>
+                <Field id="i-summary" label="Summary" required hint="What was discussed and what was agreed.">
+                  <textarea id="i-summary" name="summary" rows={3} maxLength={MAX_SUMMARY} required />
+                </Field>
+                <div><SubmitButton>Log it</SubmitButton></div>
+              </form>
+            </Disclosure>
+
+            {nextStages.length > 0 && (
+              <Disclosure title="Move stage">
+                <form action={changeStage} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="s-stage" label="New stage" required>
+                    <select id="s-stage" name="stage" required defaultValue={nextStages[0]} autoComplete="off">
+                      {nextStages.map((s) => <option key={s} value={s}>{lead.stage === "LOST" ? "Reopen as " : lead.stage === "ON_HOLD" && s === lead.heldFromStage ? "Resume as " : ""}{STAGE_LABEL[s]}</option>)}
+                    </select>
+                  </Field>
+                  <Field id="s-reason" label="Reason" hint="Required when marking a lead lost or cancelled, or putting it on hold.">
+                    <textarea id="s-reason" name="reason" rows={2} maxLength={MAX_REASON} />
+                  </Field>
+                  <div><SubmitButton className="quiet">Change stage</SubmitButton></div>
+                </form>
+              </Disclosure>
+            )}
+
+            {open && (
+              <Disclosure title="Follow-up" hint={lead.nextFollowUpAt ? `Next: ${fmtDate(lead.nextFollowUpAt)}` : "No date set"}>
+                <form action={setFollowUp} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="f-date" label="Next follow-up date" hint="Leave empty to clear it.">
+                    <input id="f-date" name="nextFollowUpAt" type="date" min={today} defaultValue={lead.nextFollowUpAt ? dueStr(lead.nextFollowUpAt) : ""} />
+                  </Field>
+                  <div><SubmitButton className="quiet">Save date</SubmitButton></div>
+                </form>
+                <form action={createFollowUpTask} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <input type="hidden" name="clientToken" value={randomUUID()} />
+                  <h3>Assign a follow-up task</h3>
+                  <Field id="t-title" label="Task" required>
+                    <input id="t-title" name="title" maxLength={200} required defaultValue={`Follow up with ${lead.organizationName}`} />
+                  </Field>
+                  <div className="field-pair">
+                    <Field id="t-assignee" label="Who will do it" required>
+                      <select id="t-assignee" name="assigneeId" defaultValue={lead.ownerId} required autoComplete="off">
+                        {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                      </select>
+                    </Field>
+                    <Field id="t-due" label="Due" required><input id="t-due" name="dueAt" type="date" min={today} required /></Field>
+                  </div>
+                  <div><SubmitButton>Create task</SubmitButton></div>
+                </form>
+              </Disclosure>
+            )}
+
+            {open && (
+              <Disclosure title="Change owner">
+                <form action={reassignLead} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="o-owner" label="Reassign to" hint="The new owner is notified and the change is recorded in the timeline.">
+                    <select id="o-owner" name="ownerId" defaultValue={lead.ownerId} autoComplete="off">
+                      {salesPeople.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                    </select>
+                  </Field>
+                  <div><SubmitButton className="quiet">Reassign</SubmitButton></div>
+                </form>
+              </Disclosure>
+            )}
+          </section>
+        )}
       </aside>
     </div>
   );
