@@ -60,6 +60,10 @@ export default async function TaskDetail({
     }
   }
 
+  const HISTORY_SHOWN = 5;
+  const historyItem = (e: NonNullable<typeof task>["events"][number]) => (
+    <li key={e.id}><b>{e.actor.displayName}</b> {describe(e)}<time dateTime={e.createdAt.toISOString()}>{fmtDateTime(e.createdAt)}</time></li>
+  );
   const overdue = isOverdue(task);
   // Events are newest first, so the first status event is the one that set the current status.
   const blockedReason = taskBlockedReason(task.status, task.events.find((e) => e.type === "status")?.detail);
@@ -112,11 +116,15 @@ export default async function TaskDetail({
           <section className="card" aria-labelledby="activity-h">
             <div className="card-head"><h2 id="activity-h">Activity</h2></div>
             <div className="card-body">
-              <ol className="timeline">
-                {task.events.map((e) => (
-                  <li key={e.id}><b>{e.actor.displayName}</b> {describe(e)}<time dateTime={e.createdAt.toISOString()}>{fmtDateTime(e.createdAt)}</time></li>
-                ))}
+              <ol className="timeline compact">
+                {task.events.slice(0, HISTORY_SHOWN).map(historyItem)}
               </ol>
+              {task.events.length > HISTORY_SHOWN && (
+                <details className="more history">
+                  <summary><span className="more-l">Show {task.events.length - HISTORY_SHOWN} earlier {task.events.length - HISTORY_SHOWN === 1 ? "event" : "events"}</span><span className="less">Show fewer</span></summary>
+                  <ol className="timeline compact" style={{ marginTop: ".85rem" }}>{task.events.slice(HISTORY_SHOWN).map(historyItem)}</ol>
+                </details>
+              )}
             </div>
           </section>
         </div>
@@ -125,7 +133,7 @@ export default async function TaskDetail({
           <section className="card">
             <div className="card-head"><h2>Details</h2></div>
             <div className="card-body">
-              <dl className="props">
+              <dl className="props tight">
                 <div><dt>Owner</dt><dd><Person name={task.assignee.displayName} /></dd></div>
                 <div><dt>Created by</dt><dd><Person name={task.creator.displayName} /></dd></div>
                 <div><dt>Due</dt><dd className={`num${overdue ? " overdue" : ""}`}>{fmtDate(task.dueAt)}{overdue ? " · overdue" : ""}</dd></div>
@@ -133,56 +141,70 @@ export default async function TaskDetail({
                 <div><dt>Created</dt><dd className="num">{fmtDateTime(task.createdAt)}</dd></div>
               </dl>
               {(task.creatorId === user.id || task.assigneeId === user.id) && (
-                <p style={{ margin: "1rem 0 0" }}><Link className="btn quiet sm" href={`/handovers/new?taskId=${task.id}`}>Hand over to another department</Link></p>
+                <p style={{ margin: ".85rem 0 0" }}><Link className="btn quiet sm" href={`/handovers/new?taskId=${task.id}`}>Hand over to another department</Link></p>
               )}
             </div>
           </section>
-          {task.creatorId === user.id && (
-            <section className="card">
-              <div className="card-head"><h2>Edit</h2></div>
-              <div className="card-body stack">
-                <form action={editTask}>
+
+          <section className="card" aria-labelledby="manage-h">
+            <div className="card-head"><h2 id="manage-h">Manage</h2></div>
+
+            <details className="disclosure" open>
+              <summary>Change status</summary>
+              <div className="disclosure-body">
+                <form action={updateStatus} className="action-block status-form">
                   <input type="hidden" name="taskId" value={task.id} />
-                  <Field id="edit-title" label="Title" required>
-                    <input id="edit-title" name="title" defaultValue={task.title} maxLength={200} required />
-                  </Field>
-                  <Field id="edit-description" label="Description">
-                    <textarea id="edit-description" name="description" defaultValue={task.description ?? ""} rows={4} maxLength={5000} />
-                  </Field>
-                  <Field id="edit-dueAt" label="Due date"><input id="edit-dueAt" name="dueAt" type="date" defaultValue={dueStr(task.dueAt)} /></Field>
-                  <SubmitButton  className="quiet sm">Save changes</SubmitButton>
-                </form>
-              </div>
-            </section>
-          )}
-          <section className="card">
-            <div className="card-head"><h2>Update</h2></div>
-            <div className="card-body stack">
-              <form action={updateStatus}>
-                <input type="hidden" name="taskId" value={task.id} />
-                <Field id="status" label="Status">
-                  <select id="status" name="status" defaultValue={task.status}>
-                    {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-                  </select>
-                </Field>
-                <Field id="reason" label="Reason (needed when blocked)" hint="Say what is in the way and who or what is needed. Shown in the task history.">
-                  <textarea id="reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} />
-                </Field>
-                <SubmitButton  className="quiet sm">Save status</SubmitButton>
-              </form>
-              {mayReassign && reassignTo.length > 0 && (
-                <form action={reassignTask}>
-                  <input type="hidden" name="taskId" value={task.id} />
-                  <Field id="assigneeId" label={isHeadHere ? "Assign to a team member" : "Owner"}
-                    hint={task.departmentId ? `Only people in ${task.department?.name ?? "this department"} are listed. The new owner is notified.` : "This task has no department, so it can only go back to its creator."}>
-                    <select id="assigneeId" name="assigneeId" defaultValue={task.assigneeId}>
-                      {reassignTo.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isHead ? " (Department head)" : ""}{p.id === task.assigneeId ? " (current)" : ""}</option>)}
+                  <Field id="status" label="Status">
+                    <select id="status" name="status" defaultValue={task.status} autoComplete="off">
+                      {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                     </select>
                   </Field>
-                  <SubmitButton className="quiet sm">{isHeadHere ? "Assign" : "Reassign"}</SubmitButton>
+                  <div className="reason-when-blocked">
+                    <Field id="reason" label="Reason for blocking" hint="Say what is in the way and who or what is needed. Shown in the task history.">
+                      <textarea id="reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} />
+                    </Field>
+                  </div>
+                  <div><SubmitButton className="quiet sm">Save status</SubmitButton></div>
                 </form>
-              )}
-            </div>
+              </div>
+            </details>
+
+            {mayReassign && reassignTo.length > 0 && (
+              <details className="disclosure">
+                <summary>{isHeadHere ? "Assign to a team member" : "Change owner"}</summary>
+                <div className="disclosure-body">
+                  <form action={reassignTask} className="action-block">
+                    <input type="hidden" name="taskId" value={task.id} />
+                    <Field id="assigneeId" label={isHeadHere ? "Team member" : "Owner"}
+                      hint={task.departmentId ? `Only people in ${task.department?.name ?? "this department"} are listed. The new owner is notified.` : "This task has no department, so it can only go back to its creator."}>
+                      <select id="assigneeId" name="assigneeId" defaultValue={task.assigneeId}>
+                        {reassignTo.map((p) => <option key={p.id} value={p.id}>{p.name}{p.isHead ? " (Department head)" : ""}{p.id === task.assigneeId ? " (current)" : ""}</option>)}
+                      </select>
+                    </Field>
+                    <div><SubmitButton className="quiet sm">{isHeadHere ? "Assign" : "Reassign"}</SubmitButton></div>
+                  </form>
+                </div>
+              </details>
+            )}
+
+            {task.creatorId === user.id && (
+              <details className="disclosure">
+                <summary>Edit task</summary>
+                <div className="disclosure-body">
+                  <form action={editTask} className="action-block">
+                    <input type="hidden" name="taskId" value={task.id} />
+                    <Field id="edit-title" label="Title" required>
+                      <input id="edit-title" name="title" defaultValue={task.title} maxLength={200} required />
+                    </Field>
+                    <Field id="edit-description" label="Description">
+                      <textarea id="edit-description" name="description" defaultValue={task.description ?? ""} rows={4} maxLength={5000} />
+                    </Field>
+                    <Field id="edit-dueAt" label="Due date"><input id="edit-dueAt" name="dueAt" type="date" defaultValue={dueStr(task.dueAt)} /></Field>
+                    <div><SubmitButton className="quiet sm">Save changes</SubmitButton></div>
+                  </form>
+                </div>
+              </details>
+            )}
           </section>
         </aside>
       </div>
