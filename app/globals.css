@@ -929,3 +929,11 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; }
 
 /* Cards inside a grid stack are spaced by the grid gap only (the older sibling margins used to double it). */
 .stack > section.card, .stack > section.card + section.card, .stack > section[aria-labelledby] { margin-top: 0; }
+
+
+/* Task page: the blocked-reason box only appears when "Blocked" is the selected status (zero JS).
+   Browsers without :has() keep it visible, so nothing is ever hidden from them. */
+@supports selector(:has(*)) {
+  .status-form:not(:has(#status option[value="BLOCKED"]:checked)) .reason-when-blocked { display: none; }
+}
+.status-form .reason-when-blocked textarea { min-height: 4.5rem; }
