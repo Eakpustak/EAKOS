@@ -81,17 +81,8 @@ export function Alert({ kind, children }: { kind: "err" | "ok" | "info"; childre
   );
 }
 
-export function Field({
-  id, label, required, hint, children,
-}: { id: string; label: string; required?: boolean; hint?: string; children: React.ReactNode }) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}{required && <span className="req" aria-hidden="true"> *</span>}</label>
-      {children}
-      {hint && <span className="hint" id={`${id}-hint`}>{hint}</span>}
-    </div>
-  );
-}
+// Field lives in a client module so it can show the error of the surrounding <ActionForm>; re-exported so imports stay the same.
+export { Field } from "./field";
 
 /** A person's departments as tags: primary first (marked), "Head" where they lead. */
 export function DepartmentTags({ memberships }: { memberships: { isPrimary: boolean; type: string; department: { name: string } }[] }) {

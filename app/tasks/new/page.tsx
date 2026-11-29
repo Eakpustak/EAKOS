@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { Flash } from "@/lib/task-ui";
+import { ActionForm } from "@/lib/action-form";
 import { Field, PageHeader } from "@/lib/ui";
 import { PRIORITIES, PRIORITY_LABEL } from "@/lib/tasks";
 import { loadAssignmentDirectory } from "@/lib/assignment-server";
@@ -14,7 +14,7 @@ import { SubmitButton } from "@/lib/submit-button";
 export const dynamic = "force-dynamic";
 
 type NewTaskParams = {
-  error?: string; title?: string; description?: string; assigneeId?: string;
+  title?: string; description?: string; assigneeId?: string;
   departmentId?: string; priority?: string; dueAt?: string; clientToken?: string;
 };
 
@@ -36,8 +36,8 @@ export default async function NewTask({ searchParams }: { searchParams: NewTaskP
         crumbs={[{ label: "Tasks", href: "/tasks" }, { label: "New task" }]}
         description="Choose the department first, then the person. Give work to a department head and they review it and assign it to their team."
       />
-      <Flash error={v.error} />
-      <form action={createTask} className="panel form-narrow">
+      <ActionForm action={createTask} className="panel form-narrow">
+        <p className="form-legend"><span className="req" aria-hidden="true">*</span> Required field</p>
         <input type="hidden" name="clientToken" value={clientToken} />
         <div className="form-grid">
           <div className="full"><Field id="title" label="Title" required>
@@ -63,8 +63,7 @@ export default async function NewTask({ searchParams }: { searchParams: NewTaskP
           <SubmitButton >Create task</SubmitButton>
           <Link className="btn ghost" href="/tasks">Cancel</Link>
         </div>
-        <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>
-      </form>
+      </ActionForm>
     </Shell>
   );
 }

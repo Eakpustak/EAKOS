@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { Flash } from "@/lib/task-ui";
+import { ActionForm } from "@/lib/action-form";
 import { Field, PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { BACKDATE_DAYS, CATEGORIES, CURRENCIES, MAX_DESC, MAX_EVIDENCE } from "@/lib/expenses";
@@ -11,7 +11,7 @@ import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-type P = { error?: string; amount?: string; currency?: string; category?: string; date?: string; description?: string; evidenceRef?: string; clientToken?: string };
+type P = { amount?: string; currency?: string; category?: string; date?: string; description?: string; evidenceRef?: string; clientToken?: string };
 
 export default async function NewExpense({ searchParams }: { searchParams: P }) {
   await requireUser();
@@ -22,8 +22,8 @@ export default async function NewExpense({ searchParams }: { searchParams: P }) 
     <Shell>
       <PageHeader title="New expense" crumbs={[{ label: "Expenses", href: "/expenses" }, { label: "New expense" }]}
         description="A head of your department decides, then Finance records payment. Nothing is paid by submitting this form." />
-      <Flash error={v.error} />
-      <form action={submitExpense} className="panel form-narrow">
+      <ActionForm action={submitExpense} className="panel form-narrow">
+        <p className="form-legend"><span className="req" aria-hidden="true">*</span> Required field</p>
         <input type="hidden" name="clientToken" value={v.clientToken || randomUUID()} />
         <div className="form-grid">
           <Field id="amount" label="Amount" required hint="Digits with up to two decimals, for example 1250.50.">
@@ -55,7 +55,7 @@ export default async function NewExpense({ searchParams }: { searchParams: P }) 
           <SubmitButton >Submit expense</SubmitButton>
           <Link className="btn ghost" href="/expenses">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </Shell>
   );
 }

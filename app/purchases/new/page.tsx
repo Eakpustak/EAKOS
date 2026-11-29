@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { Flash } from "@/lib/task-ui";
+import { ActionForm } from "@/lib/action-form";
 import { Field, PageHeader } from "@/lib/ui";
 import { todayStr } from "@/lib/tasks";
 import { CATEGORIES, MAX_JUSTIFICATION, MAX_QTY, MAX_TITLE, NEEDED_BY_MAX_DAYS } from "@/lib/purchases";
@@ -12,7 +12,7 @@ import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-type P = { error?: string; title?: string; justification?: string; category?: string; quantity?: string; amount?: string; currency?: string; neededBy?: string; clientToken?: string };
+type P = { title?: string; justification?: string; category?: string; quantity?: string; amount?: string; currency?: string; neededBy?: string; clientToken?: string };
 
 export default async function NewPurchase({ searchParams }: { searchParams: P }) {
   await requireUser();
@@ -23,8 +23,8 @@ export default async function NewPurchase({ searchParams }: { searchParams: P })
     <Shell>
       <PageHeader title="New purchase request" crumbs={[{ label: "Purchases", href: "/purchases" }, { label: "New request" }]}
         description="A head of your department decides, then Operations places the order. Nothing is bought by submitting this form." />
-      <Flash error={v.error} />
-      <form action={submitPurchase} className="panel form-narrow">
+      <ActionForm action={submitPurchase} className="panel form-narrow">
+        <p className="form-legend"><span className="req" aria-hidden="true">*</span> Required field</p>
         <input type="hidden" name="clientToken" value={v.clientToken || randomUUID()} />
         <div className="form-grid">
           <div className="full"><Field id="title" label="What do you want to buy?" required>
@@ -59,7 +59,7 @@ export default async function NewPurchase({ searchParams }: { searchParams: P })
           <SubmitButton >Submit request</SubmitButton>
           <Link className="btn ghost" href="/purchases">Cancel</Link>
         </div>
-      </form>
+      </ActionForm>
     </Shell>
   );
 }

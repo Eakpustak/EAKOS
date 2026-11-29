@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Briefcase } from "lucide-react";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
-import { Flash } from "@/lib/task-ui";
+import { ActionForm } from "@/lib/action-form";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
 import { LEAD_SOURCES } from "@/lib/leads";
 import { createLead } from "../actions";
@@ -13,7 +13,7 @@ import { SubmitButton } from "@/lib/submit-button";
 export const dynamic = "force-dynamic";
 
 type P = {
-  error?: string; organizationName?: string; contactName?: string; contactEmail?: string; contactPhone?: string;
+  organizationName?: string; contactName?: string; contactEmail?: string; contactPhone?: string;
   source?: string; nextFollowUpAt?: string; clientToken?: string;
 };
 
@@ -32,8 +32,8 @@ export default async function NewLead({ searchParams }: { searchParams: P }) {
   return (
     <Shell>
       <PageHeader title="New lead" crumbs={crumbs} description={`You will be the owner of this lead (${user.displayName}). The Sales head can reassign it later. Add a first follow-up date so it is never left without a next step.`} />
-      <Flash error={v.error} />
-      <form action={createLead} className="panel form-narrow">
+      <ActionForm action={createLead} className="panel form-narrow">
+        <p className="form-legend"><span className="req" aria-hidden="true">*</span> Required field</p>
         <input type="hidden" name="clientToken" value={v.clientToken || randomUUID()} />
         <div className="form-grid">
           <div className="full"><Field id="organizationName" label="Organisation" required>
@@ -62,8 +62,7 @@ export default async function NewLead({ searchParams }: { searchParams: P }) {
           <SubmitButton >Create lead</SubmitButton>
           <Link className="btn ghost" href="/leads">Cancel</Link>
         </div>
-        <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>
-      </form>
+      </ActionForm>
     </Shell>
   );
 }
