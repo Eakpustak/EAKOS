@@ -1,4 +1,6 @@
 "use server";
+import { fail as formFail, issueField, runForm } from "@/lib/form-action";
+import type { FormState } from "@/lib/form-state";
 import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -48,7 +50,12 @@ const createSchema = z.object({
   clientToken: z.string().min(8).max(80),
 });
 
-export async function createLead(formData: FormData) {
+/** New-record form (<ActionForm>): errors come back as FormState next to the field; nothing typed goes into the URL. */
+export async function createLead(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runForm(() => createLeadBody(formData));
+}
+
+async function createLeadBody(formData: FormData) {
   const user = await requireUser();
   if (!can(user, "sales.leads.create")) redirect("/");
   const raw = {
@@ -60,16 +67,15 @@ export async function createLead(formData: FormData) {
     nextFollowUpAt: String(formData.get("nextFollowUpAt") ?? "") || undefined,
     clientToken: String(formData.get("clientToken") ?? ""),
   };
-  const keep = { ...Object.fromEntries(Object.entries(raw).map(([k, v]) => [k, v ?? ""])) } as Record<string, string>;
-  const fail = (msg: string): never => back("/leads/new", "error", msg, keep);
+  const fail = (m: string, field?: string): never => formFail(m, field);
 
   const parsed = createSchema.safeParse(raw);
-  if (!parsed.success) fail(parsed.error.issues[0].message);
+  if (!parsed.success) fail(parsed.error.issues[0].message, issueField(parsed.error.issues) ?? undefined);
   const d = parsed.data!;
-  if (!d.contactEmail && !d.contactPhone) fail("Add an email address or a phone number so the lead can be contacted.");
-  if (d.contactEmail && !validEmail(d.contactEmail)) fail("The email address is not valid.");
-  if (d.contactPhone && !validPhone(d.contactPhone)) fail("The phone number is not valid.");
-  if (!isSource(d.source)) fail(`Choose a source (${LEAD_SOURCES.join(", ")}).`);
+  if (!d.contactEmail && !d.contactPhone) fail("Add an email address or a phone number so the lead can be contacted.", "contactEmail");
+  if (d.contactEmail && !validEmail(d.contactEmail)) fail("The email address is not valid.", "contactEmail");
+  if (d.contactPhone && !validPhone(d.contactPhone)) fail("The phone number is not valid.", "contactPhone");
+  if (!isSource(d.source)) fail(`Choose a source (${LEAD_SOURCES.join(", ")}).`, "source");
 
   const existing = await db.lead.findUnique({ where: { clientToken: d.clientToken } });
   if (existing) {
@@ -84,8 +90,8 @@ export async function createLead(formData: FormData) {
   let follow: Date | null = null;
   if (d.nextFollowUpAt) {
     follow = parseDueDate(d.nextFollowUpAt);
-    if (!follow) fail("The follow-up date is not valid.");
-    if (d.nextFollowUpAt < todayStr()) fail("The follow-up date cannot be in the past.");
+    if (!follow) fail("The follow-up date is not valid.", "nextFollowUpAt");
+    if (d.nextFollowUpAt < todayStr()) fail("The follow-up date cannot be in the past.", "nextFollowUpAt");
   }
 
   let leadId: string;

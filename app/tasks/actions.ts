@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { verifyAssignment, verifyReassignment } from "@/lib/assignment-server";
 import { parseBlockerReason } from "@/lib/blockers";
 import { canAccessTask, dueStr, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/tasks";
+import { fail, issueField, runForm } from "@/lib/form-action";
+import type { FormState } from "@/lib/form-state";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -25,7 +27,12 @@ const createSchema = z.object({
   clientToken: z.string().min(8).max(80),
 });
 
-export async function createTask(formData: FormData) {
+/** New task form (<ActionForm>): errors come back as FormState and show next to the field; nothing typed goes into the URL. */
+export async function createTask(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runForm(() => createTaskBody(formData));
+}
+
+async function createTaskBody(formData: FormData) {
   const user = await requireUser();
   const raw = {
     title: String(formData.get("title") ?? ""),
@@ -36,29 +43,23 @@ export async function createTask(formData: FormData) {
     dueAt: String(formData.get("dueAt") ?? "") || undefined,
     clientToken: String(formData.get("clientToken") ?? ""),
   };
-  // Preserve what was typed so a validation error doesn't lose the whole form.
-  const keep = {
-    title: raw.title, description: raw.description, assigneeId: raw.assigneeId,
-    departmentId: raw.departmentId ?? "", priority: raw.priority, dueAt: raw.dueAt ?? "",
-    clientToken: raw.clientToken,
-  };
   const parsed = createSchema.safeParse(raw);
-  if (!parsed.success) back("/tasks/new", "error", parsed.error.issues[0].message, keep);
+  if (!parsed.success) fail(parsed.error.issues[0].message, issueField(parsed.error.issues));
   const d = parsed.data;
 
   // Retry-safe: the same form submission never creates a second task.
   const existing = await db.task.findUnique({ where: { clientToken: d.clientToken } });
   if (existing) {
-    if (existing.creatorId !== user.id) back("/tasks/new", "error", "Could not create the task.", keep);
+    if (existing.creatorId !== user.id) fail("Could not create the task.");
     redirect(`/tasks/${existing.id}`);
   }
 
   const due = d.dueAt ? parseDueDate(d.dueAt) : null;
-  if (d.dueAt && !due) back("/tasks/new", "error", "Due date is not valid.", keep);
+  if (d.dueAt && !due) fail("Due date is not valid.", "dueAt");
 
   // The department decides who may own the task (Department -> head -> that department's employees). Checked here, not only in the form.
   const check = await verifyAssignment(user, d.departmentId ?? null, d.assigneeId);
-  if (!check.ok) back("/tasks/new", "error", check.message, keep);
+  if (!check.ok) fail(check.message, "assigneeId");
   const assignee = check.assignee!;
 
   let taskId: string;
@@ -85,7 +86,7 @@ export async function createTask(formData: FormData) {
       if (t && t.creatorId === user.id) redirect(`/tasks/${t.id}`);
     }
     console.error("createTask failed", e);
-    back("/tasks/new", "error", "The task could not be saved. Nothing was created; please try again.", keep);
+    fail("The task could not be saved. Nothing was created; please try again.");
   }
   revalidatePath("/");
   revalidatePath("/tasks");

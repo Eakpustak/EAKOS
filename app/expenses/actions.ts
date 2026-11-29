@@ -1,4 +1,6 @@
 "use server";
+import { fail as formFail, issueField, runForm } from "@/lib/form-action";
+import type { FormState } from "@/lib/form-state";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -17,10 +19,15 @@ function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<str
 }
 const g = (f: FormData, k: string) => String(f.get(k) ?? "");
 
-export async function submitExpense(formData: FormData) {
+/** New-record form (<ActionForm>): errors come back as FormState next to the field; nothing typed goes into the URL. */
+export async function submitExpense(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runForm(() => submitExpenseBody(formData));
+}
+
+async function submitExpenseBody(formData: FormData) {
   const user = await requireUser();
   const raw = { amount: g(formData, "amount"), currency: g(formData, "currency"), category: g(formData, "category"), date: g(formData, "date"), description: g(formData, "description"), evidenceRef: g(formData, "evidenceRef"), clientToken: g(formData, "clientToken") };
-  const fail = (m: string): never => back("/expenses/new", "error", m, raw);
+  const fail = (m: string, field?: string): never => formFail(m, field);
 
   if (raw.clientToken.length < 8 || raw.clientToken.length > 80) fail("Could not submit the form. Reload and try again.");
   const dup = await db.expense.findUnique({ where: { clientToken: raw.clientToken }, select: { id: true, submittedById: true } });

@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Scope:** every shared UI component (`lib/*.tsx`), `app/globals.css`, the app shell and navigation, the home page, forms and lists across the 109 pages, CI/CD (`.github/workflows/*`, `Dockerfile`, `docker-compose.yml`), and the business workflows in `docs/WORKFLOWS.md`.
 - **Method:** I read the code by hand and ran greps across the repo. I checked against `docs/DESIGN.md` (the design system the project already chose), WCAG 2.2 AA, the *ui-ux-pro-max* rule set (accessibility, touch, layout, forms, navigation) and the *vercel-react-best-practices* rules (data-fetching waterfalls, bundles).
-- **Status:** Phases 0–3 are implemented on branch `ui-ux-phase-0-3` (see *§12 Progress log*). The later phases are still plans.
+- **Status:** Phases 0–3 are on branch `ui-ux-phase-0-3`, and Phase 4 is on `ui-ux-phase-4`, which is stacked on top of it (see *§12 Progress log*). The later phases are still plans.
 
 > **Design direction: keep it, refine it.** `docs/DESIGN.md` already has a sound set of tokens. They are semantic, checked for AA contrast in both themes, and use Manrope with Inter. Most of the problems below are about how consistently the system is applied, how pages are put together, and performance. The visual identity is not the problem. **I do not recommend a re-skin.** The plan tightens what exists.
 
@@ -414,3 +414,17 @@ Run locally on 2026-11-29 (Node 24, `npm ci && prisma generate`):
 1. Add the **`OCI_KNOWN_HOSTS`** repository secret. Run `ssh-keyscan -H <OCI_HOST>` once from a trusted machine and check the fingerprint against the server's `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.
 2. Turn on branch protection for `main`: require the **Tests** check and block direct pushes. Without that, someone can still push straight to `main`, though deploys are now gated.
 3. Rebuilding the production image moves the container from Node 20 to Node 22. Watch the first deploy's health check.
+
+### Phase 4 — branch `ui-ux-phase-4`, stacked on `ui-ux-phase-0-3` (2026-11-29)
+
+| Item | Done | Where |
+|---|---|---|
+| A2 | `Field` is now a client component, re-exported from `lib/ui.tsx` so the 289 call sites are unchanged. It adds `aria-describedby` (hint plus error) and `aria-invalid` to its control, which must be the single child whose `id` matches. It also renders the error under the field (`.field-error`, with an icon and danger colour, never colour alone). | `lib/field.tsx`, `app/globals.css` |
+| A3 | Added `ActionForm`, a client `<form>` around `useFormState`. The error shows **next to its field**, and focus moves to that input. Errors about the whole form, and errors for fields without a `Field` (for example the owner picker), show at the top, and focus moves there. | `lib/action-form.tsx`, `lib/form-state.ts`, `lib/form-action.ts` |
+| F1 | The 5 core create forms (Task, Leave, Lead, Expense, Purchase) now return `{ error, field }` instead of redirecting with `?error=…&title=…&description=…`. **What was typed never goes into the URL.** The browser keeps the values, because Next 14's React does not reset a form after a failed action. The retry-safe `clientToken` stays in the form, so a resubmit is still deduplicated. | `app/{tasks,leave,leads,expenses,purchases}/actions.ts` and their `new/page.tsx` |
+| F2 | The "* Required field" legend now sits **above** the fields on those 5 forms. | same pages |
+| Tests | `tests/form-action.test.ts`: `runForm`/`fail`/`issueField`. It also checks that those 5 actions never `back()` with values and that their pages use `ActionForm`. | – |
+
+**Not in this phase:**
+- Expense and purchase validators return a message without a field, so those errors show at the top of the form.
+- The other forms (edit pages, detail-page actions) still use `?error=`. They can move to `ActionForm` one at a time with the same pattern.

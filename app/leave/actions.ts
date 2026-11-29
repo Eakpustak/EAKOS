@@ -1,4 +1,6 @@
 "use server";
+import { fail as formFail, issueField, runForm } from "@/lib/form-action";
+import type { FormState } from "@/lib/form-state";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -25,15 +27,19 @@ const schema = z.object({
   clientToken: z.string().min(8).max(80),
 });
 
-export async function submitLeave(formData: FormData) {
+/** New-record form (<ActionForm>): errors come back as FormState next to the field; nothing typed goes into the URL. */
+export async function submitLeave(_prev: FormState, formData: FormData): Promise<FormState> {
+  return runForm(() => submitLeaveBody(formData));
+}
+
+async function submitLeaveBody(formData: FormData) {
   const user = await requireUser();
   const g = (k: string) => String(formData.get(k) ?? "");
   const raw = { leaveType: g("leaveType"), startDate: g("startDate"), endDate: g("endDate"), reason: g("reason") || undefined, clientToken: g("clientToken") };
-  const keep = { leaveType: raw.leaveType, startDate: raw.startDate, endDate: raw.endDate, reason: raw.reason ?? "", clientToken: raw.clientToken };
-  const fail = (m: string): never => back("/leave/new", "error", m, keep);
+  const fail = (m: string, field?: string): never => formFail(m, field);
 
   const parsed = schema.safeParse(raw);
-  if (!parsed.success) fail(parsed.error.issues[0].message);
+  if (!parsed.success) fail(parsed.error.issues[0].message, issueField(parsed.error.issues) ?? undefined);
   const d = parsed.data!;
 
   // Retry-safe: the same form submission never creates a second request.
@@ -42,7 +48,7 @@ export async function submitLeave(formData: FormData) {
     if (dup.requesterId !== user.id) fail("Could not submit the request.");
     redirect(`/leave/${dup.id}`);
   }
-  if (!isLeaveType(d.leaveType)) fail("Choose a leave type.");
+  if (!isLeaveType(d.leaveType)) fail("Choose a leave type.", "leaveType");
   const dateError = validateLeaveDates(d.startDate, d.endDate, todayStr());
   if (dateError) fail(dateError);
   const start = new Date(`${d.startDate}T00:00:00.000Z`);
