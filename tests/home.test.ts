@@ -29,11 +29,13 @@ test("Finance block follows the finance records right; Management block is the M
 test("people with no role in these areas, and the Administrator role alone, get no role block (RULES 2.7)", () => {
   assert.deepEqual(homeBlocks(user("u", dept(HR, "HEAD"))), []);
   assert.deepEqual(homeBlocks(user("u")), []);
-  assert.deepEqual(homeBlocks({ id: "a", systemRole: "ADMIN", memberships: [] }), []);
+  const admin = { id: "a", systemRole: "ADMIN", memberships: [] };
+  assert.deepEqual(homeBlocks(admin), []);
 });
 
 test("a department whose record was not loaded matches nothing (fails closed)", () => {
-  assert.deepEqual(homeBlocks({ id: "u", systemRole: "USER", memberships: [{ departmentId: "x", type: "HEAD", department: null }] }), []);
+  const unloaded = { id: "u", systemRole: "USER", memberships: [{ departmentId: "x", type: "HEAD" as const, department: null }] };
+  assert.deepEqual(homeBlocks(unloaded), []);
 });
 
 test("several roles give several blocks, always in the fixed order", () => {

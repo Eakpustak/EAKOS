@@ -123,7 +123,7 @@ test("rights: the Sales head sets the deal limit, the Technology head the delive
   }
 });
 
-const none: NavCounts = { unread: 0, awaitingHandovers: 0, openCaseItems: 0, assignedService: 0, renewalsAttention: 0, openIncidents: 0, pulseReview: 0, ownDocs: 0, meetingsNeedOutcome: 0 };
+const none: NavCounts = { unread: 0, awaitingHandovers: 0, openCaseItems: 0, assignedService: 0, renewalsAttention: 0, openIncidents: 0, pulseReview: 0, ownDocs: 0, ownSalary: 0, meetingsNeedOutcome: 0 };
 const hasLink = (v: ReturnType<typeof u>) => navGroups(v, true, none).flatMap((g) => g.items).some((i) => i.href === "/time-limits");
 
 test("the sidebar shows Time limits to the two heads and to nobody else", () => {

@@ -55,9 +55,27 @@ export function ShellFrame({ sidebar, context, unread, userName, children }: {
   const [open, setOpen] = useState(false);
   const path = usePathname();
   const toggle = useRef<HTMLButtonElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const mainRef = useRef<HTMLElement>(null);
   const initials = userName.trim().split(/\s+/).filter(Boolean).map((p, i, a) => (i === 0 || i === a.length - 1 ? p[0] : "")).join("").toUpperCase() || "?";
 
   useEffect(() => setOpen(false), [path]);
+  // Drawer open (mobile): move focus into it and make the page behind it unreachable, so Tab can't wander under the scrim.
+  useEffect(() => {
+    const main = mainRef.current;
+    if (open) {
+      main?.setAttribute("inert", "");
+      side.current?.querySelector<HTMLElement>("a[href], button")?.focus();
+    } else main?.removeAttribute("inert");
+    return () => main?.removeAttribute("inert");
+  }, [open]);
+  // Widening the window to the desktop layout closes the drawer, so the page is never left inert.
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 52.0625rem)");
+    const onChange = () => { if (mq.matches) setOpen(false); };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -70,7 +88,7 @@ export function ShellFrame({ sidebar, context, unread, userName, children }: {
   return (
     <div className="app" data-nav={open ? "open" : "closed"}>
       <a className="skip-link" href="#main">Skip to content</a>
-      <aside id="sidebar" className="sidebar" aria-label="Workspace navigation">{sidebar}</aside>
+      <aside ref={side} id="sidebar" className="sidebar" aria-label="Workspace navigation">{sidebar}</aside>
       <div className="scrim" onClick={() => setOpen(false)} aria-hidden="true" />
       <div className="content-col">
         <header className="topbar">
@@ -89,7 +107,7 @@ export function ShellFrame({ sidebar, context, unread, userName, children }: {
             <Link href="/settings" className="avatar" aria-label="Account settings" title="Account settings">{initials}</Link>
           </div>
         </header>
-        <main id="main" tabIndex={-1}>{children}</main>
+        <main ref={mainRef} id="main" tabIndex={-1}>{children}</main>
       </div>
     </div>
   );

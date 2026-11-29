@@ -13,7 +13,7 @@ import { isManagementHead } from "../lib/hub";
 import { canManageCases } from "../lib/checklists";
 import { canViewPipelineSummary } from "../lib/pipeline";
 
-const u = (slug: string | null, type: "HEAD" | "MEMBER") => ({ id: "x", memberships: [{ departmentId: "d", type, department: slug === null ? null : { slug } }] });
+const u = (slug: string | null, type: "HEAD" | "MEMBER") => ({ id: "x", systemRole: "USER", memberships: [{ departmentId: "d", type, department: slug === null ? null : { slug } }] });
 
 test("slugs are the seeded department slugs", () => {
   const boot = readFileSync(join(process.cwd(), "scripts/bootstrap.mjs"), "utf8");

@@ -3,18 +3,20 @@ name: Tests
 on:
   pull_request:
   workflow_dispatch:
+  # Called by deploy.yml so nothing reaches production without passing the same checks.
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -23,7 +25,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - name: Install dependencies
@@ -32,5 +34,15 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate
 
+      - name: Typecheck
+        run: npm run lint
+
       - name: Run tests
         run: npm test
+
+      - name: Build
+        # Dummy URL: prisma generate / next build do not connect to the database (same as the Dockerfile).
+        env:
+          DATABASE_URL: postgresql://x:x@localhost:5432/x
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build

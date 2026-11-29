@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { crc32, deflateSync } from "node:zlib";
+import { deflateSync } from "node:zlib";
+
+// zlib.crc32 only exists from Node 22; a local CRC-32 keeps the test independent of the Node version.
+const CRC_TABLE = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+function crc32(buf: Buffer): number { let c = 0xffffffff; for (const b of buf) c = CRC_TABLE[(c ^ b) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
 import { PDFDocument } from "pdf-lib";
 import { MAX_LOGO_BYTES, PDF_BOX, PRINT_BOX, fitLogo, logoHeaders, logoNotModified, logoVersion, validateLogo } from "../lib/doc-logo";
 import { DEFAULT_TEMPLATE, changedFields, logoFrom, templateFrom, validateTemplate } from "../lib/doc-template";

@@ -8,36 +8,35 @@ import { headDepartmentIdsOf } from "./assignment";
 import { NavItem, ShellFrame } from "./shell-client";
 import { PresenceBeat } from "./presence-client";
 import { navGroups } from "./nav";
-
-
-
+import { unreadCount } from "./shell-counts";
 import { documentReadWhere } from "./documents";
-
-
 import { attentionCount } from "./renewals";
 import { todayStr } from "./tasks";
-
 import { Avatar, DepartmentTags } from "./ui";
 import { sortForDisplay } from "./memberships";
 
 export async function Shell({ children, allowPasswordChange }: { children: React.ReactNode; allowPasswordChange?: boolean }) {
   const user = await requireUser({ allowPasswordChange });
-  const unread = await db.notification.count({ where: { userId: user.id, readAt: null } });
-  const awaitingHandovers = await db.handover.count({ where: { receiverId: user.id, status: "PENDING" } });
-  const openCaseItems = await db.caseItem.count({ where: { ownerId: user.id, status: "OPEN", case: { status: "OPEN", subjectId: { not: user.id } } } });
-  const assignedService = await db.serviceRequest.count({ where: { assigneeId: user.id, requesterId: { not: user.id }, status: { in: ["OPEN", "IN_PROGRESS"] } } });
-  // No scheduler yet: the sidebar count is computed here, only for people who may read renewals.
-  const renewalRows = can(user, "operations.renewals.read") ? await db.renewal.findMany({ where: { status: "ACTIVE" }, select: { status: true, renewalDate: true, reminderDays: true }, take: 500 }) : [];
+  const now = new Date();
+  // One round of parallel queries instead of ten in a row: every page waits on this before it can render.
+  const [unread, awaitingHandovers, openCaseItems, assignedService, renewalRows, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome] = await Promise.all([
+    unreadCount(user.id),
+    db.handover.count({ where: { receiverId: user.id, status: "PENDING" } }),
+    db.caseItem.count({ where: { ownerId: user.id, status: "OPEN", case: { status: "OPEN", subjectId: { not: user.id } } } }),
+    db.serviceRequest.count({ where: { assigneeId: user.id, requesterId: { not: user.id }, status: { in: ["OPEN", "IN_PROGRESS"] } } }),
+    // No scheduler yet: the sidebar count is computed here, only for people who may read renewals.
+    can(user, "operations.renewals.read") ? db.renewal.findMany({ where: { status: "ACTIVE" }, select: { status: true, renewalDate: true, reminderDays: true }, take: 500 }) : Promise.resolve([]),
+    // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
+    can(user, "tech.assets.read") ? db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(can(user, "tech.team.head") ? [{ assigneeId: null }] : [])] } }) : Promise.resolve(0),
+    // Company Pulse: the Administrator is told how many updates wait for review.
+    can(user, "admin.pulse.manage") ? db.pulseUpdate.count({ where: { status: "IN_REVIEW" } }) : Promise.resolve(0),
+    db.employeeDocument.count({ where: documentReadWhere(user) }),
+    // Anyone with a salary record sees "My salary"; the HR head always sees the section.
+    db.salaryRevision.count({ where: { employeeId: user.id } }),
+    // Meetings I organise that ended with no outcome recorded (never closed automatically; the organizer decides).
+    db.meeting.count({ where: { organizerId: user.id, status: "SCHEDULED", endsAt: { lte: now } } }),
+  ]);
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
-  // Technology only: unresolved incidents assigned to me, plus unassigned ones for the head.
-  const openIncidents = can(user, "tech.assets.read") ? await db.incident.count({ where: { status: { notIn: [...DONE_STATUSES] }, OR: [{ assigneeId: user.id }, ...(can(user, "tech.team.head") ? [{ assigneeId: null }] : [])] } }) : 0;
-  // Company Pulse: the Administrator is told how many updates wait for review.
-  const pulseReview = can(user, "admin.pulse.manage") ? await db.pulseUpdate.count({ where: { status: "IN_REVIEW" } }) : 0;
-  const ownDocs = await db.employeeDocument.count({ where: documentReadWhere(user) });
-  // Anyone with a salary record sees "My salary"; the HR head always sees the section.
-  const ownSalary = await db.salaryRevision.count({ where: { employeeId: user.id } });
-  // Meetings I organise that ended with no outcome recorded (never closed automatically; the organizer decides).
-  const meetingsNeedOutcome = await db.meeting.count({ where: { organizerId: user.id, status: "SCHEDULED", endsAt: { lte: new Date() } } });
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
   const departments = sortForDisplay(user.memberships);
