@@ -5,7 +5,7 @@ import { DONE_STATUSES } from "./incidents";
 import { db } from "./db";
 import SignOutButton from "./signout";
 import { headDepartmentIdsOf } from "./assignment";
-import { NavItem, ShellFrame } from "./shell-client";
+import { NavItem, NavSection, ShellFrame } from "./shell-client";
 import { PresenceBeat } from "./presence-client";
 import { navGroups } from "./nav";
 import { unreadCount } from "./shell-counts";
@@ -45,6 +45,22 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   // Navigation grouped by journey (V3 3.3); the rules and permission keys live in lib/nav.ts. Empty groups are dropped there.
   const groups = navGroups(user, headDepartmentIdsOf(user).length > 0, { unread, awaitingHandovers, openCaseItems, assignedService, renewalsAttention, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome });
 
+  // Command palette (⌘K): every page this person's sidebar offers, plus the common "new" actions they may start.
+  const palette = [
+    ...[
+      { label: "New task", href: "/tasks/new" },
+      { label: "Request leave", href: "/leave/new" },
+      { label: "Submit an expense", href: "/expenses/new" },
+      { label: "Request a purchase", href: "/purchases/new" },
+      { label: "New service request", href: "/service-requests/new" },
+      { label: "Schedule a meeting", href: "/meetings/new" },
+      ...(can(user, "sales.leads.create") ? [{ label: "New lead", href: "/leads/new" }] : []),
+    ].map((a) => ({ ...a, group: "Create", kind: "action" as const })),
+    ...groups.flatMap((g) => g.items.map((i) => ({ label: i.label, href: i.href, group: g.label ?? "Workspace" }))),
+    { label: "Notifications", href: "/notifications", group: "Account" },
+    { label: "Account settings", href: "/settings", group: "Account" },
+  ];
+
   const sidebar = (
     <>
       <div className="brand">
@@ -58,12 +74,16 @@ export async function Shell({ children, allowPasswordChange }: { children: React
           <span>{others.length ? `Also in ${others.map((m) => m.department.name).join(", ")}` : primary ? "Your department" : "Ask an administrator to add you"}</span>
         </div>
       </div>
-      {groups.map((g) => (
-        <nav key={g.label ?? "main"} aria-label={g.label ?? "Main"} className="nav-group">
-          {g.label && <div className="nav-label">{g.label}</div>}
-          <div className="nav">{g.items.map((i) => <NavItem key={i.key} href={i.href} label={i.label} icon={i.icon} count={i.count} countLabel={i.countLabel} />)}</div>
-        </nav>
-      ))}
+      {groups.map((g) => {
+        const items = g.items.map((i) => <NavItem key={i.key} href={i.href} label={i.label} icon={i.icon} count={i.count} countLabel={i.countLabel} />);
+        return (
+          <nav key={g.label ?? "main"} aria-label={g.label ?? "Main"} className="nav-group">
+            {g.label
+              ? <NavSection label={g.label} hrefs={g.items.map((i) => i.href)} total={g.items.reduce((a, i) => a + (i.count ?? 0), 0)} defaultCollapsed={g.collapsed}>{items}</NavSection>
+              : <div className="nav">{items}</div>}
+          </nav>
+        );
+      })}
       <div className="sidebar-foot">
         <Avatar name={user.displayName} />
         <div className="who"><b>{user.displayName}</b><span>{user.email}</span></div>
@@ -77,5 +97,5 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       <DepartmentTags memberships={user.memberships} />
     </>
   );
-  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName}><PresenceBeat />{children}</ShellFrame>;
+  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName} palette={palette}><PresenceBeat />{children}</ShellFrame>;
 }

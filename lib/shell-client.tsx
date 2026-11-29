@@ -2,14 +2,22 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Video, Activity, Building2, LayoutGrid, Radio, BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, ScrollText, Database, ShieldCheck, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Search, Settings, Users, UserCog, X } from "lucide-react";
+import { CommandPalette, type PaletteItem } from "./command-palette";
+import { Video, Activity, Building2, LayoutGrid, Radio, BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, ScrollText, Database, ShieldCheck, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Search, Settings, Users, UserCog, X, FileSignature, Timer, Inbox, Contact, Wallet, Gauge, LayoutTemplate, ChevronRight, CalendarCog, IdCard, FileStack } from "lucide-react";
 
-const ICONS = { meetings: Video, work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, monitoring: Activity, apps: LayoutGrid, releases: Rocket, pulse: Radio, department: Building2, search: Search, audit: ScrollText, backups: Database, access: ShieldCheck } as const;
+const ICONS = { meetings: Video, work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, monitoring: Activity, apps: LayoutGrid, releases: Rocket, pulse: Radio, department: Building2, search: Search, audit: ScrollText, backups: Database, access: ShieldCheck,
+  quotations: FileSignature, clients: Contact, templates: LayoutTemplate, salary: Wallet, timelimits: Timer, intake: Inbox, status: Gauge,
+  calendarsetup: CalendarCog, roles: IdCard, records: FileStack } as const;
 export type NavIcon = keyof typeof ICONS;
+
+/** True when `href` is the current page or one of its sub-pages ("/" only matches itself). */
+export function isActivePath(path: string, href: string): boolean {
+  return href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+}
 
 export function NavItem({ href, label, icon, count, countLabel = "unread" }: { href: string; label: string; icon: NavIcon; count?: number; countLabel?: string }) {
   const path = usePathname();
-  const active = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+  const active = isActivePath(path, href);
   const Icon = ICONS[icon];
   return (
     <Link href={href} aria-current={active ? "page" : undefined}>
@@ -17,6 +25,40 @@ export function NavItem({ href, label, icon, count, countLabel = "unread" }: { h
       {label}
       {count ? <span className="count" aria-label={`${count} ${countLabel}`}>{count > 99 ? "99+" : count}</span> : null}
     </Link>
+  );
+}
+
+/**
+ * A labelled sidebar group that folds away (native <details>: keyboard and screen-reader friendly with no extra ARIA).
+ * Open or closed is remembered in this browser. The group holding the current page always opens, and a closed group
+ * shows the total of its counts so nothing waiting is hidden.
+ */
+export function NavSection({ label, hrefs, total, defaultCollapsed, children }: {
+  label: string; hrefs: string[]; total: number; defaultCollapsed?: boolean; children: React.ReactNode;
+}) {
+  const path = usePathname();
+  const hasActive = hrefs.some((h) => isActivePath(path, h));
+  const key = `eakos-nav:${label}`;
+  const [open, setOpen] = useState(!defaultCollapsed || hasActive);
+  useEffect(() => {
+    let saved: string | null = null;
+    try { saved = localStorage.getItem(key); } catch { /* storage blocked: keep the default */ }
+    setOpen(hasActive || (saved === null ? !defaultCollapsed : saved === "1"));
+  }, [key, hasActive, defaultCollapsed]);
+  return (
+    <details className="nav-section" open={open} onToggle={(e) => {
+      const now = e.currentTarget.open;
+      if (now === open) return; // React set it (route change), not the person: don't overwrite their choice
+      setOpen(now);
+      try { localStorage.setItem(key, now ? "1" : "0"); } catch { /* ignore */ }
+    }}>
+      <summary className="nav-label">
+        <span>{label}</span>
+        {!open && total > 0 && <span className="count" aria-label={`${total} waiting`}>{total > 99 ? "99+" : total}</span>}
+        <ChevronRight className="ic chev" aria-hidden="true" />
+      </summary>
+      <div className="nav">{children}</div>
+    </details>
   );
 }
 
@@ -49,8 +91,8 @@ function ThemeToggle() {
 }
 
 /** Desktop: sidebar is always visible. Mobile: a drawer toggled from the top bar. */
-export function ShellFrame({ sidebar, context, unread, userName, children }: {
-  sidebar: React.ReactNode; context: React.ReactNode; unread: number; userName: string; children: React.ReactNode;
+export function ShellFrame({ sidebar, context, unread, userName, palette, children }: {
+  sidebar: React.ReactNode; context: React.ReactNode; unread: number; userName: string; palette: PaletteItem[]; children: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const path = usePathname();
@@ -98,7 +140,7 @@ export function ShellFrame({ sidebar, context, unread, userName, children }: {
           <span className="brand"><span className="brand-mark" aria-hidden="true">EP</span><span className="brand-name">EAK PUSTAK</span></span>
           <div className="topbar-ctx">{context}</div>
           <div className="topbar-actions">
-            <Link href="/search" className="icon-btn" aria-label="Search" title="Search"><Search className="ic" aria-hidden="true" /></Link>
+            <CommandPalette items={palette} />
             <ThemeToggle />
             <Link href="/notifications" className="icon-btn" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications">
               <Bell className="ic" aria-hidden="true" />

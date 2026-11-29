@@ -72,7 +72,9 @@ test("counts stay on their links", () => {
   const items = navGroups(v("MEMBER", m(TECH)), false, { ...none, awaitingHandovers: 3, unread: 5, openIncidents: 2, assignedService: 1 }).flatMap((g) => g.items);
   const by = (k: string) => items.find((i) => i.key === k)?.count;
   assert.equal(by("handovers"), 3);
-  assert.equal(by("notifications"), 5);
+  // Notifications live in the top bar (bell + unread badge), not repeated in the sidebar (UI-UX-AUDIT N5).
+  assert.equal(items.find((i) => i.key === "notifications"), undefined);
+  assert.equal(items.find((i) => i.key === "settings"), undefined);
   assert.equal(by("incidents"), 2);
   assert.equal(by("service"), 1);
 });
@@ -81,4 +83,18 @@ test("the shell draws navGroups and keeps no menu of its own", () => {
   const shell = readFileSync("lib/shell.tsx", "utf8");
   assert.ok(shell.includes("navGroups("));
   assert.doesNotMatch(shell, /<NavItem key="/, "no hand-written NavItem list in the shell");
+});
+
+test("Admin starts collapsed; every other labelled group starts open (UI-UX-AUDIT N1)", () => {
+  const gs = navGroups(v("ADMIN", m(FIN, "HEAD"), m(TECH, "HEAD"), m(SALES, "HEAD")), true, none);
+  assert.equal(gs.find((g) => g.label === "Admin")?.collapsed, true);
+  for (const g of gs.filter((x) => x.label !== "Admin")) assert.ok(!g.collapsed, `${g.label} open by default`);
+  assert.match(readFileSync("lib/shell.tsx", "utf8"), /<NavSection /, "labelled groups render as NavSection");
+});
+
+test("each sidebar icon means one thing: no icon is shared by unrelated links (UI-UX-AUDIT N3)", () => {
+  const all = navGroups(v("ADMIN", m(FIN, "HEAD"), m(TECH, "HEAD"), m(SALES, "HEAD"), m(HR, "HEAD"), m(OPS, "HEAD")), true, { ...none, ownDocs: 1, openCaseItems: 1 }).flatMap((g) => g.items);
+  const byIcon = new Map<string, string[]>();
+  for (const i of all) byIcon.set(i.icon, [...(byIcon.get(i.icon) ?? []), i.key]);
+  for (const [icon, keys] of byIcon) assert.equal(keys.length, 1, `icon ${icon} is shared by ${keys.join(", ")}`);
 });

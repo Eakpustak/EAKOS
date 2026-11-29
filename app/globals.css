@@ -179,6 +179,15 @@ svg.ic { width: 1.1rem; height: 1.1rem; flex: none; }
 .nav-group { margin-bottom: .55rem; }
 .nav-label { padding: .5rem .75rem .3rem; font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--sb-muted); }
 .nav { display: grid; gap: 1px; }
+/* Collapsible groups (Phase 5, N1): the label is the toggle. */
+.nav-section > summary { display: flex; align-items: center; gap: .4rem; list-style: none; cursor: pointer; border-radius: var(--radius-sm); user-select: none; }
+.nav-section > summary::-webkit-details-marker { display: none; }
+.nav-section > summary span:first-child { flex: 1; }
+.nav-section > summary:hover { color: var(--sb-text); background: var(--sb-hover); }
+.nav-section > summary .chev { width: .9rem; height: .9rem; color: var(--sb-muted); }
+.nav-section[open] > summary .chev { transform: rotate(90deg); }
+.nav-section > summary .count { min-width: 1.3rem; padding: 0 .4rem; text-align: center; border-radius: 99px; background: var(--sb-accent); color: var(--sb-accent-ink); font-size: .7rem; font-weight: 700; line-height: 1.3rem; letter-spacing: 0; text-transform: none; }
+@media (prefers-reduced-motion: no-preference) { .nav-section > summary .chev { transition: transform .15s ease-out; } }
 .nav a {
   position: relative; display: flex; align-items: center; gap: .65rem; padding: .42rem .7rem; border-radius: var(--radius);
   color: var(--sb-text-2); text-decoration: none; font-weight: 550; font-size: .875rem;
@@ -942,6 +951,38 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; }
 }
 .status-form .reason-when-blocked textarea { min-height: 4.5rem; }
 
+/* ---------- Command palette (Phase 5, N4) ---------- */
+.palette-trigger {
+  gap: .5rem; min-height: 2.25rem; padding: .35rem .5rem .35rem .65rem; background: var(--surface-muted); color: var(--text-3);
+  border: 1px solid var(--border); box-shadow: none; font-weight: 500; min-width: 15rem; justify-content: flex-start;
+}
+.palette-trigger:hover { background: var(--surface); color: var(--text-2); border-color: var(--border-strong); }
+.palette-trigger-text { flex: 1; text-align: left; }
+kbd { display: inline-block; padding: 0 .35rem; min-width: 1.3rem; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px;
+  background: var(--surface); color: var(--text-2); font: 600 .72rem/1.35rem var(--font); text-align: center; white-space: nowrap; }
+.palette-trigger kbd { margin-left: auto; }
+@media (max-width: 52rem) {
+  .palette-trigger { min-width: 0; width: 2.25rem; height: 2.25rem; padding: 0; justify-content: center; background: transparent; border-color: transparent; color: var(--text-2); }
+  .palette-trigger-text, .palette-trigger kbd { display: none; }
+}
+dialog.palette { width: min(40rem, calc(100vw - 2rem)); max-height: min(32rem, calc(100dvh - 4rem)); margin: 10vh auto auto; display: none; flex-direction: column; overflow: hidden; }
+dialog.palette[open] { display: flex; }
+.palette-input { display: flex; align-items: center; gap: .6rem; padding: .35rem .9rem; border-bottom: 1px solid var(--border); }
+.palette-input .ic { color: var(--text-3); }
+.palette-input input { border: 0; background: transparent; box-shadow: none; padding: .6rem 0; font-size: 1rem; min-height: 2.75rem; }
+.palette-input input:focus-visible { box-shadow: none; }
+.palette-list { list-style: none; margin: 0; padding: .4rem; overflow-y: auto; flex: 1; }
+.palette-opt { display: flex; align-items: center; gap: .65rem; padding: .55rem .65rem; border-radius: var(--radius); cursor: pointer; color: var(--text); min-height: 2.5rem; }
+.palette-opt[aria-selected="true"] { background: var(--primary-soft); color: var(--link); }
+.palette-opt .ic { width: 1rem; height: 1rem; color: var(--text-3); }
+.palette-opt[aria-selected="true"] .ic { color: var(--link); }
+.palette-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+.palette-group { font-size: .78rem; color: var(--text-3); }
+.palette-empty { padding: 1.25rem; text-align: center; color: var(--text-3); }
+.palette-foot { margin: 0; padding: .5rem .9rem; border-top: 1px solid var(--border); font-size: .78rem; color: var(--text-3); display: flex; gap: .3rem; align-items: center; }
+@media (pointer: coarse) { .palette-foot { display: none; } .palette-opt { min-height: 44px; } }
+@media (prefers-reduced-motion: no-preference) { dialog.palette[open] { animation: palette-in .14s ease-out; } @keyframes palette-in { from { opacity: 0; transform: translateY(-4px) scale(.99); } } }
+
 /* ---------- Mobile and touch (docs/UI-UX-AUDIT.md, Phase 3) ---------- */
 /* A1: iOS Safari zooms the page when a focused field's text is under 16px. Desktop keeps the denser 14.5px. */
 @media (max-width: 52rem) {
@@ -952,7 +993,7 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; }
 /* T1 + T2: on touch screens every control is at least 44x44px and row actions are spaced 8px apart,
    so Approve and Reject can't be hit by mistake. Mouse users keep the compact sizes. */
 @media (pointer: coarse) {
-  .icon-btn, button.icon, .topbar a.avatar { min-width: 44px; min-height: 44px; }
+  .icon-btn, button.icon, .topbar a.avatar, .palette-trigger { min-width: 44px; min-height: 44px; }
   .icon-btn { width: 44px; height: 44px; }
   .topbar a.avatar { width: 44px; height: 44px; }
   button, .btn { min-height: 44px; }
