@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Scope:** every shared UI component (`lib/*.tsx`), `app/globals.css`, the app shell and navigation, the home page, forms and lists across the 109 pages, CI/CD (`.github/workflows/*`, `Dockerfile`, `docker-compose.yml`), and the business workflows in `docs/WORKFLOWS.md`.
 - **Method:** I read the code by hand and ran greps across the repo. I checked against `docs/DESIGN.md` (the design system the project already chose), WCAG 2.2 AA, the *ui-ux-pro-max* rule set (accessibility, touch, layout, forms, navigation) and the *vercel-react-best-practices* rules (data-fetching waterfalls, bundles).
-- **Status:** Phases 0–3 are on branch `ui-ux-phase-0-3`, and Phase 4 is on `ui-ux-phase-4`, which is stacked on top of it (see *§12 Progress log*). The later phases are still plans.
+- **Status:** Phases 0–3 are on `ui-ux-phase-0-3`, Phase 4 is on `ui-ux-phase-4` and Phase 5 is on `ui-ux-phase-5`. Each branch is stacked on the one before (see *§12 Progress log*). The later phases are still plans.
 
 > **Design direction: keep it, refine it.** `docs/DESIGN.md` already has a sound set of tokens. They are semantic, checked for AA contrast in both themes, and use Manrope with Inter. Most of the problems below are about how consistently the system is applied, how pages are put together, and performance. The visual identity is not the problem. **I do not recommend a re-skin.** The plan tightens what exists.
 
@@ -428,3 +428,15 @@ Run locally on 2026-11-29 (Node 24, `npm ci && prisma generate`):
 **Not in this phase:**
 - Expense and purchase validators return a message without a field, so those errors show at the top of the form.
 - The other forms (edit pages, detail-page actions) still use `?error=`. They can move to `ActionForm` one at a time with the same pattern.
+
+### Phase 5 — branch `ui-ux-phase-5`, stacked on `ui-ux-phase-4` (2026-11-29)
+
+| Item | Done | Where |
+|---|---|---|
+| N1 | Every labelled sidebar group folds away (native `<details>`). Open or closed is remembered per browser. The group with the current page always opens, and **Admin starts closed**. A closed group shows the total of its counts, so nothing waiting is hidden. | `lib/shell-client.tsx` (`NavSection`), `lib/nav.ts` (`collapsed`), `app/globals.css` |
+| N3 | Each sidebar link has its own icon: Quotations `FileSignature`, Clients `Contact`, Templates `LayoutTemplate`, Salary `Wallet`, Time limits `Timer`, Enquiry assignment `Inbox`, Service status `Gauge`, Google Calendar `CalendarCog`, Project roles `IdCard`, Invoices & quotes `FileStack`. A test now fails if two links share an icon. | `lib/nav.ts`, `lib/shell-client.tsx`, `tests/nav.test.ts` |
+| N4 | **Command palette.** It opens with **⌘K / Ctrl+K**, or **/** when you are not typing, and from the "Search or jump to…" button in the top bar (an icon on mobile). It lists every page in *your* sidebar (so permissions match), the common "new" actions (task, leave, expense, purchase, service request, meeting, and lead for people allowed to create leads), and "Search everything for …" which goes to `/search`. It is a native `<dialog>` with an ARIA combobox and listbox: ↑ ↓ Home End to move, Enter to open, Esc to close. | `lib/command-palette.tsx`, `lib/palette.ts`, `lib/shell.tsx` |
+| N5 | Notifications and Account settings are gone from the sidebar. They stay in the top bar (the bell with the unread badge, and the avatar) and in the palette. | `lib/nav.ts` |
+| Tests | `tests/palette.test.ts` (ranking, and the ARIA and shortcut wiring). `tests/nav.test.ts` gains checks for Admin collapsed, one icon per link, and no Notifications or Settings in the sidebar. | – |
+
+**Not in this phase:** N2 (what to do with `/invoices` "Invoices & quotes") still needs your decision.

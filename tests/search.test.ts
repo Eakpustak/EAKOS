@@ -132,7 +132,9 @@ test("page: only queries groups the viewer is allowed, and falls back when ?in= 
 test("nav and top bar point at the search page", () => {
   assert.ok(existsSync("app/search/page.tsx"));
   assert.ok(readFileSync("lib/nav.ts", "utf8").includes('"/search"'));
-  assert.ok(readFileSync("lib/shell-client.tsx", "utf8").includes('href="/search"'));
+  // The top bar's search is the command palette (UI-UX-AUDIT N4); its last option always hands the query to /search.
+  assert.ok(readFileSync("lib/shell-client.tsx", "utf8").includes("<CommandPalette items={palette} />"));
+  assert.ok(readFileSync("lib/command-palette.tsx", "utf8").includes("href: `/search?q=${encodeURIComponent(q.trim())}`"));
 });
 
 // ---- Small helpers ------------------------------------------------------------------------------------------------
