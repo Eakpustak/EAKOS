@@ -41,9 +41,9 @@ export function Pager({ page, total, pageSize, href }: { page: number; total: nu
       <span>Showing {from}–{to} of {total}</span>
       {pages > 1 && (
         <span className="pager">
-          {page > 1 ? <Link className="btn quiet sm" href={href(page - 1)}>Previous</Link> : <span className="btn quiet sm" aria-disabled="true" style={{ opacity: 0.5 }}>Previous</span>}
+          {page > 1 ? <Link className="btn quiet sm" href={href(page - 1)}>Previous</Link> : <span className="btn quiet sm" aria-disabled="true">Previous</span>}
           <span>Page {page} of {pages}</span>
-          {page < pages ? <Link className="btn quiet sm" href={href(page + 1)}>Next</Link> : <span className="btn quiet sm" aria-disabled="true" style={{ opacity: 0.5 }}>Next</span>}
+          {page < pages ? <Link className="btn quiet sm" href={href(page + 1)}>Next</Link> : <span className="btn quiet sm" aria-disabled="true">Next</span>}
         </span>
       )}
     </div>

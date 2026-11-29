@@ -7,6 +7,7 @@ import { db } from "./db";
 import { isSessionStale } from "./account";
 import { recordLogin } from "./presence-server";
 import { hashTicket } from "./google-signin";
+import { requestCache } from "./request-cache";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
@@ -78,21 +79,33 @@ export const authOptions: NextAuthOptions = {
 };
 
 /**
+ * Session + user row, memoised for ONE request (React `cache()`, see lib/request-cache.ts). A page and the Shell around it both call
+ * requireUser; this makes that one session decode and one DB read instead of two. Every new request still re-reads
+ * the user, so deactivation keeps taking effect immediately.
+ */
+const loadSessionUser = requestCache(async () => {
+  const session = await getServerSession(authOptions);
+  const id = (session?.user as { id?: string } | undefined)?.id;
+  if (!id) return null;
+  const authAt = (session as unknown as { authAt?: number } | null)?.authAt;
+  const user = await db.user.findUnique({
+    where: { id },
+    include: { memberships: { include: { department: true } } },
+  });
+  return user ? { user, authAt } : null;
+});
+
+/**
  * Always re-reads the user from the DB so deactivation takes effect immediately.
  * Also refuses a sign-in that began before the last password change, and sends someone who is still
  * on a temporary password to /settings. Only the settings page and its actions pass
  * `allowPasswordChange`, so a temporary password cannot be used for anything else.
  */
 export async function requireUser(opts: { allowPasswordChange?: boolean } = {}) {
-  const session = await getServerSession(authOptions);
-  const id = (session?.user as { id?: string } | undefined)?.id;
-  if (!id) redirect("/login");
-  const authAt = (session as unknown as { authAt?: number } | null)?.authAt;
-  const user = await db.user.findUnique({
-    where: { id },
-    include: { memberships: { include: { department: true } } },
-  });
-  if (!user || user.status !== "ACTIVE") redirect("/login");
+  const found = await loadSessionUser();
+  if (!found) redirect("/login");
+  const { user, authAt } = found;
+  if (user.status !== "ACTIVE") redirect("/login");
   if (isSessionStale(authAt, user.passwordChangedAt)) redirect("/login");
   if (user.mustChangePassword && !opts.allowPasswordChange) redirect("/settings?required=1");
   return user;

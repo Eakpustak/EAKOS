@@ -38,7 +38,7 @@ function setup() {
 }
 function gz(path: string, text = "select 1;\n") { spawnSync("sh", ["-c", `printf '%s' "$1" | gzip > "$2"`, "x", text, path]); }
 function run(s: ReturnType<typeof setup>, args: string[] = [], env: Record<string, string> = {}) {
-  return spawnSync("bash", [join(s.root, "verify-restore.sh"), ...args], { cwd: s.root, encoding: "utf8", env: { PATH: `${s.bin}:${process.env.PATH}`, FAKE_LOG: s.log, ...env } });
+  return spawnSync("bash", [join(s.root, "verify-restore.sh"), ...args], { cwd: s.root, encoding: "utf8", env: { PATH: `${s.bin}:${process.env.PATH}`, FAKE_LOG: s.log, NODE_ENV: "test", ...env } });
 }
 const calls = (s: ReturnType<typeof setup>) => readFileSync(s.log, "utf8").split("\n").filter(Boolean);
 const scratchOf = (c: string[]) => c.join("\n").match(/eakos_verify_\d+/)?.[0];
@@ -58,7 +58,7 @@ test("PASS: loads into a scratch database, reports counts, drops the scratch dat
 });
 
 test("the live database is never created, dropped or loaded into", { skip: !HAVE }, () => {
-  for (const env of [{}, { FAKE_LOAD_FAIL: "1" }, { FAKE_ADMINS: "0" }]) {
+  for (const env of [{}, { FAKE_LOAD_FAIL: "1" }, { FAKE_ADMINS: "0" }] as Record<string, string>[]) {
     const s = setup();
     try {
       gz(join(s.backups, "nightly-20261109-010000.sql.gz")); run(s, [], env);

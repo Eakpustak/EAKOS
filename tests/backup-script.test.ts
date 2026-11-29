@@ -36,7 +36,7 @@ function setup(mode: "ok" | "fail" | "tiny" | "cut", opts: { docs?: boolean } = 
 
 function run(s: ReturnType<typeof setup>, env: Record<string, string> = {}) {
   return spawnSync("sh", [SCRIPT], {
-    env: { PATH: `${s.bin}:${process.env.PATH}`, BACKUP_DIR: s.backups, DOCS_DIR: s.docs, ...env },
+    env: { PATH: `${s.bin}:${process.env.PATH}`, BACKUP_DIR: s.backups, DOCS_DIR: s.docs, NODE_ENV: "test", ...env },
     encoding: "utf8",
   });
 }

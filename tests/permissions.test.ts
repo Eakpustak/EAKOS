@@ -17,7 +17,7 @@ test("catalogue: keys are unique, well-formed and in a known area", () => {
     assert.match(p.key, /^[a-z]+(\.[a-z_]+){1,2}$/, p.key);
     assert.ok(AREAS.includes(p.area), p.key);
     assert.ok(p.label.length > 5 && p.who.length > 5, p.key);
-    assert.equal(p.key.split(".")[0] === p.area || p.area === "tech" || p.area === "technology" || ["sales", "hr", "work", "tech"].includes(p.key.split(".")[0]), true, p.key);
+    assert.equal(p.key.split(".")[0] === p.area || p.area === "technology" || ["sales", "hr", "work", "tech"].includes(p.key.split(".")[0]), true, p.key);
   }
   assert.equal(permissionByKey("__proto__"), undefined);
   assert.equal(permissionByKey("nope"), undefined);

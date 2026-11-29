@@ -22,6 +22,7 @@ import { headDepartmentIdsOf } from "@/lib/assignment";
 import { groupFeed, livePulseWhere } from "@/lib/pulse";
 import { PulseFeed } from "@/lib/pulse-ui";
 import { can } from "@/lib/permissions";
+import { unreadCount } from "@/lib/shell-counts";
 
 export const dynamic = "force-dynamic";
 
@@ -46,17 +47,22 @@ export default async function Home() {
   const queues = approvalQueues(user);
 
   const now = new Date();
-  const [myWork, home] = await Promise.all([loadMyWork(user, now), loadHome(user, now)]);
-  const [openN, overdueN, weekN, blockedN, handoverN, unreadN] = await Promise.all([
+  // Everything below depends only on the viewer and today, so it is fetched in ONE parallel round
+  // (it used to be seven rounds in a row, each waiting for the one before).
+  const has = (w: string) => (widgets as string[]).includes(w);
+  const headIds = headDepartmentIdsOf(user);
+  const isAdmin = can(user, "admin.pulse.manage");
+  const mainP = Promise.all([loadMyWork(user, now), loadHome(user, now)]);
+  const countsP = Promise.all([
     db.task.count({ where: open }),
     db.task.count({ where: { AND: [...open.AND, { dueAt: { lt: todayDate } }] } }),
     db.task.count({ where: { AND: [...open.AND, { dueAt: { gte: todayDate, lte: weekEnd } }] } }),
     db.task.count({ where: { AND: [...mine.AND, { status: "BLOCKED" }] } }),
     db.handover.count({ where: { receiverId: user.id, status: { in: ["PENDING", "CLARIFICATION_REQUESTED"] } } }),
-    db.notification.count({ where: { userId: user.id, readAt: null } }),
+    unreadCount(user.id),
   ]);
 
-  const queueCounts = await Promise.all(queues.map(async (q) => {
+  const queueCountsP = Promise.all(queues.map(async (q) => {
     switch (q.key) {
       case "leave": return db.leaveRequest.count({ where: leaveReviewWhere(user) });
       case "expense-approve": return db.expense.count({ where: expenseWhere(user, "review") });
@@ -66,8 +72,7 @@ export default async function Home() {
     }
   }));
 
-  const has = (w: string) => (widgets as string[]).includes(w);
-  const [people, projects, leads, invoiceGroups, incidents, holidays, recent] = await Promise.all([
+  const widgetsP = Promise.all([
     db.user.count({ where: { status: "ACTIVE" } }),
     db.project.count({ where: { AND: [visibleProjectWhere(user), { status: { in: [...OPEN_PROJECT_STATUSES] } }] } }),
     has("leads") ? db.lead.count({ where: { AND: [visibleLeadWhere(user), { stage: { in: [...OPEN_LEAD_STAGES] } }] } }) : Promise.resolve(0),
@@ -77,29 +82,17 @@ export default async function Home() {
     db.notification.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5 }),
   ]);
 
-  const unresolved = incidents.filter((i) => isUnresolved(i.status));
-  const severe = unresolved.filter((i) => i.severity === "HIGH" || i.severity === "CRITICAL").length;
-  const nextHolidays = upcomingOccurrences(holidays, today, 3);
-  const decisionsTotal = queueCounts.reduce((a, b) => a + b, 0);
-
   // What is happening in the company: the latest approved updates, the same feed as /pulse.
-  const pulseRows = await db.pulseUpdate.findMany({
+  const pulseP = db.pulseUpdate.findMany({
     where: livePulseWhere(new Date()), orderBy: [{ eventAt: "desc" }, { createdAt: "desc" }], take: 4,
     select: {
       id: true, title: true, summary: true, category: true, eventAt: true, eventTime: true, linkUrl: true, linkLabel: true, progressPct: true,
       department: { select: { name: true } }, project: { select: { name: true } }, client: { select: { name: true } }, author: { select: { displayName: true } },
     },
   });
-  const pulseItems = pulseRows.map((r) => ({
-    id: r.id, title: r.title, summary: r.summary, category: r.category, eventDay: r.eventAt.toISOString().slice(0, 10), eventTime: r.eventTime,
-    linkUrl: r.linkUrl, linkLabel: r.linkLabel, progressPct: r.progressPct,
-    department: r.department?.name ?? null, project: r.project?.name ?? null, client: r.client?.name ?? null, author: r.author.displayName,
-  }));
 
   // Department head: what arrived for the department. Admin: company-wide counts only (no task or project details).
-  const headIds = headDepartmentIdsOf(user);
-  const isAdmin = can(user, "admin.pulse.manage");
-  const [toAssign, deptOverdue, pulseReview, deptLoad, projectStages, departmentsList] = await Promise.all([
+  const deptP = Promise.all([
     headIds.length ? db.task.count({ where: { departmentId: { in: headIds }, status: { in: [...OPEN_STATUSES] }, assigneeId: user.id } }) : Promise.resolve(0),
     headIds.length ? db.task.count({ where: { departmentId: { in: headIds }, status: { in: [...OPEN_STATUSES] }, dueAt: { lt: todayDate } } }) : Promise.resolve(0),
     isAdmin ? db.pulseUpdate.count({ where: { status: "IN_REVIEW" } }) : Promise.resolve(0),
@@ -107,7 +100,22 @@ export default async function Home() {
     isAdmin ? db.project.groupBy({ by: ["status"], _count: { _all: true } }) : Promise.resolve([]),
     isAdmin ? db.department.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
   ]);
-  const overdueByDept = isAdmin ? await db.task.groupBy({ by: ["departmentId"], where: { departmentId: { not: null }, status: { in: [...OPEN_STATUSES] }, dueAt: { lt: todayDate } }, _count: { _all: true } }) : [];
+  const overdueByDeptP = isAdmin ? db.task.groupBy({ by: ["departmentId"], where: { departmentId: { not: null }, status: { in: [...OPEN_STATUSES] }, dueAt: { lt: todayDate } }, _count: { _all: true } }) : Promise.resolve([]);
+
+  const [[myWork, home], [openN, overdueN, weekN, blockedN, handoverN, unreadN], queueCounts, [people, projects, leads, invoiceGroups, incidents, holidays, recent], pulseRows,
+    [toAssign, deptOverdue, pulseReview, deptLoad, projectStages, departmentsList], overdueByDept] =
+    await Promise.all([mainP, countsP, queueCountsP, widgetsP, pulseP, deptP, overdueByDeptP]);
+
+  const unresolved = incidents.filter((i) => isUnresolved(i.status));
+  const severe = unresolved.filter((i) => i.severity === "HIGH" || i.severity === "CRITICAL").length;
+  const nextHolidays = upcomingOccurrences(holidays, today, 3);
+  const decisionsTotal = queueCounts.reduce((a, b) => a + b, 0);
+  const pulseItems = pulseRows.map((r) => ({
+    id: r.id, title: r.title, summary: r.summary, category: r.category, eventDay: r.eventAt.toISOString().slice(0, 10), eventTime: r.eventTime,
+    linkUrl: r.linkUrl, linkLabel: r.linkLabel, progressPct: r.progressPct,
+    department: r.department?.name ?? null, project: r.project?.name ?? null, client: r.client?.name ?? null, author: r.author.displayName,
+  }));
+
   const stageN = (st: string) => projectStages.find((g) => g.status === st)?._count._all ?? 0;
   const load = departmentsList.map((d) => ({ id: d.id, name: d.name, open: deptLoad.find((g) => g.departmentId === d.id)?._count._all ?? 0, late: overdueByDept.find((g) => g.departmentId === d.id)?._count._all ?? 0 }))
     .sort((a, b) => b.late - a.late || b.open - a.open).slice(0, 6);

@@ -1,4 +1,4 @@
-﻿name: Build and Deploy EAKOS
+name: Build and Deploy EAKOS
 
 on:
   push:
@@ -14,8 +14,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Same checks as pull requests: typecheck, tests and build must pass before anything is published.
+  verify:
+    uses: ./.github/workflows/test.yml
+
   deploy:
+    needs: verify
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Override in Settings -> Secrets and variables -> Actions -> Variables if the server layout changes.
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/home/ubuntu/EAKOS' }}
+      GHCR_USER: ${{ vars.GHCR_USER || 'Eakpustak' }}
 
     steps:
       - name: Checkout
@@ -43,6 +53,7 @@ jobs:
           OCI_USER: ${{ secrets.OCI_USER }}
           OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
           GHCR_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          OCI_KNOWN_HOSTS: ${{ secrets.OCI_KNOWN_HOSTS }}
         run: |
           set -e
 
@@ -50,25 +61,41 @@ jobs:
           chmod 700 ~/.ssh
           printf '%s\n' "$OCI_SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$OCI_HOST" >> ~/.ssh/known_hosts
+          # Pin the server's host key. Set OCI_KNOWN_HOSTS to the output of `ssh-keyscan -H <host>` run once from a trusted machine.
+          # Without it the key is fetched on every run, which trusts whatever answers (a man-in-the-middle would receive the GHCR token).
+          if [ -n "$OCI_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$OCI_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            echo "::warning::OCI_KNOWN_HOSTS secret is not set; falling back to ssh-keyscan (host key not verified)."
+            ssh-keyscan -H "$OCI_HOST" >> ~/.ssh/known_hosts
+          fi
+          chmod 644 ~/.ssh/known_hosts
+
+          # The remote script reads the GHCR token from stdin, so it never appears in a command line or process list.
+          remote=$(cat <<'REMOTE'
+          set -e
+          read -r token
+          printf "%s" "$token" | sudo docker login ghcr.io -u "$GHCR_USER" --password-stdin
+          cd "$DEPLOY_DIR"
+          sudo docker compose pull app
+          sudo docker compose up -d --no-build app
+          cid=$(sudo docker compose ps -q app)
+          for i in $(seq 1 36); do
+            status=$(sudo docker inspect --format "{{.State.Health.Status}}" "$cid" 2>/dev/null || true)
+            [ "$status" = "healthy" ] && exit 0
+            [ "$status" = "unhealthy" ] && exit 1
+            sleep 5
+          done
+          echo "Application did not become healthy"
+          exit 1
+          REMOTE
+          )
 
           printf '%s\n' "$GHCR_TOKEN" | ssh \
             -i ~/.ssh/deploy_key \
             -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes \
             "$OCI_USER@$OCI_HOST" \
-            'read -r token
-             printf "%s" "$token" | sudo docker login ghcr.io -u Eakpustak --password-stdin
-             cd /home/ubuntu/EAKOS
-             sudo docker compose pull app
-             sudo docker compose up -d --no-build app
-             cid=$(sudo docker compose ps -q app)
-             for i in $(seq 1 36); do
-               status=$(sudo docker inspect --format "{{.State.Health.Status}}" "$cid" 2>/dev/null || true)
-               [ "$status" = "healthy" ] && exit 0
-               [ "$status" = "unhealthy" ] && exit 1
-               sleep 5
-             done
-             echo "Application did not become healthy"
-             exit 1'
+            "export GHCR_USER=$(printf '%q' "$GHCR_USER") DEPLOY_DIR=$(printf '%q' "$DEPLOY_DIR"); $remote"
 
 
