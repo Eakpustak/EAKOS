@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { requestCache } from "./request-cache";
-import { approvalQueues, leaveReviewWhere, type DashboardViewer, type Queue } from "./dashboard";
+import { approvalQueues, leaveExtensionReviewWhere, leaveReviewWhere, type DashboardViewer, type Queue } from "./dashboard";
 import { expenseWhere } from "./expenses";
 import { purchaseWhere } from "./purchases";
 
@@ -14,6 +14,7 @@ export const loadQueueCounts = requestCache(async (viewer: DashboardViewer): Pro
   const counts = await Promise.all(queues.map((q) => {
     switch (q.key) {
       case "leave": return db.leaveRequest.count({ where: leaveReviewWhere(viewer) });
+      case "leave-extension": return db.leaveChange.count({ where: leaveExtensionReviewWhere(viewer) });
       case "expense-approve": return db.expense.count({ where: expenseWhere(viewer, "review") });
       case "expense-pay": return db.expense.count({ where: expenseWhere(viewer, "pay") });
       case "purchase-approve": return db.purchaseRequest.count({ where: purchaseWhere(viewer, "review") });

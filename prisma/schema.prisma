@@ -82,6 +82,9 @@ model User {
   milestonesDone    Milestone[]            @relation("MilestoneDoneBy")
   leaveRequests     LeaveRequest[]         @relation("LeaveRequester")
   leaveDecided      LeaveRequest[]         @relation("LeaveDecider")
+  leaveChangesAsked LeaveChange[]          @relation("LeaveChangeRequester")
+  leaveChangesDecided LeaveChange[]        @relation("LeaveChangeDecider")
+  payAdjustments    PayAdjustment[]
   holidaysCreated   Holiday[]
   casesAbout        PeopleCase[]           @relation("CaseSubject")
   casesOpened       PeopleCase[]           @relation("CaseCreator")
@@ -729,9 +732,12 @@ model LeaveRequest {
   decidedById          String?
   decidedAt            DateTime?
   decisionNote         String?
+  /// UI/UX Phase 6b: the end date as first approved, set the first time it changes (return early, shorten or an approved extension).
+  originalEndDate      DateTime?
   clientToken          String?      @unique
   createdAt            DateTime     @default(now())
   updatedAt            DateTime     @updatedAt
+  changes              LeaveChange[]
   requester            User         @relation("LeaveRequester", fields: [requesterId], references: [id])
   decidedBy            User?        @relation("LeaveDecider", fields: [decidedById], references: [id])
   approverDepartment   Department   @relation(fields: [approverDepartmentId], references: [id])
@@ -1816,6 +1822,7 @@ model Payslip {
   voidedBy        User?         @relation("PayslipVoider", fields: [voidedById], references: [id])
   revision        SalaryRevision? @relation(fields: [revisionId], references: [id])
   notifications   Notification[]
+  payAdjustments  PayAdjustment[]
 
   @@index([employeeId, period])
   @@index([period, status])
@@ -1876,3 +1883,65 @@ model GoogleLoginTicket {
 
   @@index([expiresAt])
 }
+
+/// UI/UX Phase 6b (docs/UI-UX-AUDIT.md §8.1): a change to the end date of APPROVED leave. Return early and shorten only give days back,
+/// so they are APPLIED at once. An extension is PENDING until a head of the original approving department decides it. At most one
+/// PENDING change per leave (partial unique index in the migration).
+model LeaveChange {
+  id            String            @id @default(cuid())
+  leaveId       String
+  kind          LeaveChangeKind
+  fromEnd       DateTime
+  toEnd         DateTime
+  status        LeaveChangeStatus
+  reason        String?
+  requestedById String
+  decidedById   String?
+  decidedAt     DateTime?
+  decisionNote  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  leave         LeaveRequest      @relation(fields: [leaveId], references: [id], onDelete: Cascade)
+  requestedBy   User              @relation("LeaveChangeRequester", fields: [requestedById], references: [id])
+  decidedBy     User?             @relation("LeaveChangeDecider", fields: [decidedById], references: [id])
+  adjustments   PayAdjustment[]
+
+  @@index([leaveId, status])
+  @@index([status])
+}
+
+enum LeaveChangeKind {
+  RETURN_EARLY
+  SHORTEN
+  EXTEND
+}
+
+enum LeaveChangeStatus {
+  PENDING
+  APPLIED
+  APPROVED
+  REJECTED
+}
+
+/// UI/UX Phase 6b: pay owed (positive) or recovered (negative) because unpaid leave changed in a month whose payslip was already issued.
+/// Issued payslips are never rewritten: the next payslip made for the person carries it as one line and records which payslip that was.
+/// If that payslip is voided, the next one picks the adjustment up again.
+model PayAdjustment {
+  id               String      @id @default(cuid())
+  employeeId       String
+  leaveChangeId    String
+  /// The month whose issued payslip counted the wrong number of unpaid days (YYYY-MM).
+  period           String
+  /// Unpaid days given back (positive) or added (negative) in that month.
+  days             Int
+  amountMinor      Int
+  currency         String
+  appliedPayslipId String?
+  createdAt        DateTime    @default(now())
+  employee         User        @relation(fields: [employeeId], references: [id])
+  leaveChange      LeaveChange @relation(fields: [leaveChangeId], references: [id], onDelete: Restrict)
+  appliedPayslip   Payslip?    @relation(fields: [appliedPayslipId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, appliedPayslipId])
+}
+

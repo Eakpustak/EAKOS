@@ -1,4 +1,5 @@
 "use server";
+import { adjustmentLineName } from "@/lib/leave-change";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
@@ -8,7 +9,7 @@ import { can } from "@/lib/permissions";
 import { todayStr } from "@/lib/tasks";
 import {
   MAX_LINES, computePayslip, decidePayslip, mayManageSalaryOf, mayReadPayslip, payslipPaidTitle, payslipReadyTitle, payslipVoidedTitle,
-  periodEnd, periodLabel, periodStart, revisionInForce, unpaidDaysInPeriod, validatePeriod, validateRevision, type Line, type PayslipAction,
+  periodEnd, periodLabel, periodStart, revisionInForce, unpaidDaysInPeriod, validatePeriod, validateRevision, withAdjustments, type Line, type PayslipAction,
 } from "@/lib/salary";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
@@ -80,13 +81,21 @@ export async function generatePayslips(formData: FormData) {
     select: { id: true, displayName: true, salaryRevisions: { select: { id: true, effectiveFrom: true, createdAt: true, currency: true, basicMinor: true, components: { orderBy: { position: "asc" }, select: { kind: true, name: true, amountMinor: true } } } } },
   });
   const ids = people.map((p) => p.id);
-  const [existing, leaves] = await Promise.all([
+  const [existing, leaves, carried] = await Promise.all([
     db.payslip.findMany({ where: { period, employeeId: { in: ids }, status: { not: "VOID" } }, select: { employeeId: true } }),
     db.leaveRequest.findMany({
       where: { requesterId: { in: ids }, status: "APPROVED", leaveType: "Unpaid", startDate: { lte: new Date(`${periodEnd(period)}T00:00:00.000Z`) }, endDate: { gte: new Date(`${periodStart(period)}T00:00:00.000Z`) } },
       select: { requesterId: true, startDate: true, endDate: true },
     }),
+    // UI/UX Phase 6b: pay owed or recovered for earlier, already-issued months. Not yet on a live payslip (never applied, or the
+    // payslip that carried it was voided). Only months before this one, so a month never adjusts itself.
+    db.payAdjustment.findMany({
+      where: { employeeId: { in: ids }, period: { lt: period }, OR: [{ appliedPayslipId: null }, { appliedPayslip: { status: "VOID" } }] },
+      orderBy: [{ period: "asc" }, { createdAt: "asc" }],
+      select: { id: true, employeeId: true, period: true, days: true, amountMinor: true, currency: true },
+    }),
   ]);
+  const applyIds = new Map<string, string[]>();
   const has = new Set(existing.map((e) => e.employeeId));
   const rows: Prisma.PayslipCreateManyInput[] = [];
   let noSalary = 0;
@@ -98,10 +107,15 @@ export async function generatePayslips(formData: FormData) {
     const lines: Line[] = rev.components.map((c) => ({ kind: c.kind as Line["kind"], name: c.name, amountMinor: c.amountMinor }));
     const calc = computePayslip({ period, basicMinor: rev.basicMinor, lines, unpaidLeaveDays: unpaidDaysInPeriod(leaves.filter((l) => l.requesterId === p.id), period) });
     if (!calc.ok) { failed.push(p.displayName); continue; }
-    const f = calc.figures;
+    // A carried adjustment in another currency than this month's salary is left for HR to settle by hand.
+    const adj = carried.filter((a) => a.employeeId === p.id && a.currency === rev.currency);
+    const withAdj = withAdjustments(calc.figures, lines, adj.map((a) => ({ name: adjustmentLineName(a, periodLabel), amountMinor: a.amountMinor })));
+    if (!withAdj.ok) { failed.push(p.displayName); continue; }
+    if (adj.length) applyIds.set(p.id, adj.map((a) => a.id));
+    const f = withAdj.figures;
     rows.push({
       employeeId: p.id, period, currency: rev.currency, basicMinor: f.basicMinor, allowancesMinor: f.allowancesMinor, deductionsMinor: f.deductionsMinor, grossMinor: f.grossMinor,
-      unpaidLeaveDays: f.unpaidLeaveDays, daysInMonth: f.daysInMonth, lopMinor: f.lopMinor, netMinor: f.netMinor, lines: lines as unknown as Prisma.InputJsonValue, revisionId: rev.id, createdById: user.id,
+      unpaidLeaveDays: f.unpaidLeaveDays, daysInMonth: f.daysInMonth, lopMinor: f.lopMinor, netMinor: f.netMinor, lines: withAdj.lines as unknown as Prisma.InputJsonValue, revisionId: rev.id, createdById: user.id,
     });
   }
   let created = 0;
@@ -109,6 +123,11 @@ export async function generatePayslips(formData: FormData) {
     await db.$transaction(async (tx) => {
       // skipDuplicates: if another session made one in the meantime, the partial unique index keeps the month to one live payslip.
       created = rows.length ? (await tx.payslip.createMany({ data: rows, skipDuplicates: true })).count : 0;
+      // Mark each carried adjustment with the draft that now holds it. If a draft is discarded the link is cleared (ON DELETE SET NULL).
+      if (applyIds.size) {
+        const made = await tx.payslip.findMany({ where: { period, status: "DRAFT", employeeId: { in: [...applyIds.keys()] } }, select: { id: true, employeeId: true } });
+        for (const m of made) await tx.payAdjustment.updateMany({ where: { id: { in: applyIds.get(m.employeeId) ?? [] } }, data: { appliedPayslipId: m.id } });
+      }
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "salary.generate", resourceType: "salary", outcome: "success", metadata: { period, created, noSalary, alreadyMade: has.size, failed: failed.length } } });
     });
   } catch (e) {

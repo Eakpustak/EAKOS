@@ -139,7 +139,7 @@ export function decideLeave(u: LeaveViewer, l: LeaveLike, action: string, note: 
     return { ok: false, code: "INVALID_STATE", message: `This can't be done while the request is "${leaveStatusLabel(l.status).toLowerCase()}".` };
   }
   if (action === "cancel" && l.status === "APPROVED" && l.startDate && iso(l.startDate) <= todayStr) {
-    return { ok: false, code: "STARTED", message: "Approved leave that has already started can't be cancelled here. Ask your approver." };
+    return { ok: false, code: "STARTED", message: "Approved leave that has already started can't be cancelled. Use Return early on the request instead." };
   }
   const text = (note ?? "").trim();
   if (rule.needsNote && !text) return { ok: false, code: "NOTE_REQUIRED", message: "Give a reason for rejecting." };
