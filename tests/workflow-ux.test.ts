@@ -49,7 +49,7 @@ test("B3: /approvals lists with each module's own filter, and posts to the modul
   for (const a of ["actOnLeave", "actOnExpense", "actOnPurchase"]) assert.match(page, new RegExp(`form action=\\{${a}\\}`), a);
   assert.match(page, /name="returnTo" value="\/approvals"/);
   // Reject always asks for a reason; paying and ordering need more than a click, so they open the record.
-  assert.equal((page.match(/<ReasonSubmit label="Reject"/g) ?? []).length, 3);
+  assert.equal((page.match(/<ReasonSubmit label="Reject"/g) ?? []).length, 4, "leave, leave extension, expense, purchase");
   assert.doesNotMatch(page, /value="pay"|value="order"|"pay"\)\}|"order"\)\}/);
   // The Shell badge, Home and this page share one cached loader.
   assert.match(read("lib/shell.tsx"), /loadQueueCounts\(user\)/);

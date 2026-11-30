@@ -7,14 +7,14 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader, Person } from "@/lib/ui";
 import { param } from "@/lib/list-ui";
 import { fmtDate } from "@/lib/tasks";
-import { leaveReviewWhere, type QueueKey } from "@/lib/dashboard";
+import { leaveExtensionReviewWhere, leaveReviewWhere, type QueueKey } from "@/lib/dashboard";
 import { loadQueueCounts } from "@/lib/approvals-server";
 import { MAX_REASON, leaveDays } from "@/lib/leave";
 import { MAX_NOTE, expenseWhere, formatMoney } from "@/lib/expenses";
 import { purchaseWhere } from "@/lib/purchases";
 import { SubmitButton } from "@/lib/submit-button";
 import { ReasonSubmit } from "@/lib/confirm";
-import { actOnLeave } from "../leave/actions";
+import { actOnLeave, decideLeaveExtension } from "../leave/actions";
 import { actOnExpense } from "../expenses/actions";
 import { actOnPurchase } from "../purchases/actions";
 
@@ -37,10 +37,14 @@ export default async function Approvals({ searchParams }: { searchParams: SP }) 
   const { queues, counts } = await loadQueueCounts(user);
   const has = (k: QueueKey) => queues.some((q) => q.key === k);
 
-  const [leave, expenses, toPay, purchases, toOrder] = await Promise.all([
+  const [leave, extensions, expenses, toPay, purchases, toOrder] = await Promise.all([
     has("leave") ? db.leaveRequest.findMany({
       where: leaveReviewWhere(user), orderBy: { startDate: "asc" }, take: PER_QUEUE,
       select: { id: true, leaveType: true, startDate: true, endDate: true, reason: true, requester: { select: { displayName: true } } },
+    }) : Promise.resolve([]),
+    has("leave-extension") ? db.leaveChange.findMany({
+      where: leaveExtensionReviewWhere(user), orderBy: { createdAt: "asc" }, take: PER_QUEUE,
+      select: { id: true, fromEnd: true, toEnd: true, reason: true, leave: { select: { id: true, leaveType: true, startDate: true, requester: { select: { displayName: true } } } } },
     }) : Promise.resolve([]),
     has("expense-approve") ? db.expense.findMany({
       where: expenseWhere(user, "review"), orderBy: { createdAt: "asc" }, take: PER_QUEUE,
@@ -70,7 +74,7 @@ export default async function Approvals({ searchParams }: { searchParams: SP }) 
       <section className="section" aria-labelledby={`q-${k}`} id={k}>
         <div className="section-head">
           <h2 id={`q-${k}`}>{labelOf(k)}{n > 0 ? ` (${n})` : ""}</h2>
-          <Link href={hrefOf(k)}>{n > PER_QUEUE ? `See all ${n}` : "Open list"}</Link>
+          {!hrefOf(k).startsWith("/approvals") && <Link href={hrefOf(k)}>{n > PER_QUEUE ? `See all ${n}` : "Open list"}</Link>}
         </div>
         <div className="table-wrap">
           {n === 0 ? <EmptyState icon={CheckCircle2} title="Nothing waiting">New requests appear here.</EmptyState> : children}
@@ -109,6 +113,29 @@ export default async function Approvals({ searchParams }: { searchParams: SP }) 
                     <form action={actOnLeave}>{hidden("leaveId", l.id, "approve")}<SubmitButton className="sm">Approve</SubmitButton></form>
                     <form action={actOnLeave}>{hidden("leaveId", l.id, "reject")}
                       <ReasonSubmit label="Reject" danger title={`Reject ${l.requester.displayName}'s leave?`} message="They are told, with your reason." fieldLabel="Reason" maxLength={MAX_REASON} confirmLabel="Reject leave" />
+                    </form>
+                  </div>
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </Section>
+      )}
+
+      {has("leave-extension") && countOf("leave-extension") > 0 && (
+        <Section k="leave-extension">
+          <table className="responsive">
+            <thead><tr><th>Who</th><th>Extend to</th><th>Why</th><th><span className="sr-only">Decide</span></th></tr></thead>
+            <tbody>{extensions.map((c) => (
+              <tr key={c.id}>
+                <td className="primary"><Link className="row-link" href={`/leave/${c.leave.id}`}><Person name={c.leave.requester.displayName} sub={c.leave.leaveType} /></Link></td>
+                <td data-label="Extend to">{fmtDate(c.fromEnd)} → <b>{fmtDate(c.toEnd)}</b> · +{leaveDays(c.fromEnd, c.toEnd) - 1} {leaveDays(c.fromEnd, c.toEnd) - 1 === 1 ? "day" : "days"}</td>
+                <td data-label="Why" className="muted">{c.reason || "–"}</td>
+                <td data-label="Decide">
+                  <div className="row-actions">
+                    <form action={decideLeaveExtension}>{hidden("changeId", c.id, "approve")}<SubmitButton className="sm">Approve</SubmitButton></form>
+                    <form action={decideLeaveExtension}>{hidden("changeId", c.id, "reject")}
+                      <ReasonSubmit label="Reject" danger title={`Reject ${c.leave.requester.displayName}'s extension?`} message="The leave keeps its current dates. They are told, with your reason." fieldLabel="Reason" maxLength={MAX_REASON} confirmLabel="Reject extension" />
                     </form>
                   </div>
                 </td>

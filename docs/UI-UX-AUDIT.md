@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Scope:** every shared UI component (`lib/*.tsx`), `app/globals.css`, the app shell and navigation, the home page, forms and lists across the 109 pages, CI/CD (`.github/workflows/*`, `Dockerfile`, `docker-compose.yml`), and the business workflows in `docs/WORKFLOWS.md`.
 - **Method:** I read the code by hand and ran greps across the repo. I checked against `docs/DESIGN.md` (the design system the project already chose), WCAG 2.2 AA, the *ui-ux-pro-max* rule set (accessibility, touch, layout, forms, navigation) and the *vercel-react-best-practices* rules (data-fetching waterfalls, bundles).
-- **Status:** Phases 0–5 are merged into `main`. Phase 6 is on `ui-ux-phase-6` (see *§12 Progress log*). The later phases are still plans.
+- **Status:** Phases 0–5 are merged into `main`. Phase 6 is on `ui-ux-phase-6`, and Phase 6b is on `ui-ux-phase-6b`, stacked on it (see *§12 Progress log*). The later phases are still plans.
 
 > **Design direction: keep it, refine it.** `docs/DESIGN.md` already has a sound set of tokens. They are semantic, checked for AA contrast in both themes, and use Manrope with Inter. Most of the problems below are about how consistently the system is applied, how pages are put together, and performance. The visual identity is not the problem. **I do not recommend a re-skin.** The plan tightens what exists.
 
@@ -353,8 +353,8 @@ You can bring Phases 9 and 10 forward. Phase 9 is mostly CSS, so it can ship rig
 2. **N2:** what should happen to `/invoices` ("Invoices & quotes")? Keep it, rename it, or merge it into Sales invoices and quotations?
 3. **B6:** should tasks get an `IN_REVIEW` status, or should the doc be updated to match the code?
 4. ~~**B3:** a dedicated `/approvals` page, or a tab on Home?~~ **Decided: a dedicated `/approvals` page.**
-5. **B7:** does a leave *extension* go to the same approver as the original request? Should shortening leave that has not started yet also skip approval?
-6. **B7:** leave days **do** feed salary. Approved *Unpaid* leave reduces pay (`lib/salary.ts:20`, `unpaidDaysInPeriod`). If someone returns early from unpaid leave after that month's payslip has been issued, should the payslip be corrected, or should the difference carry into next month?
+5. ~~**B7:** does a leave *extension* go to the same approver as the original request? Should shortening leave that has not started yet also skip approval?~~ **Decided: yes, the same approving department; and yes, shortening applies at once.**
+6. **B7:** leave days **do** feed salary. Approved *Unpaid* leave reduces pay (`lib/salary.ts:20`, `unpaidDaysInPeriod`). If someone returns early from unpaid leave after that month's payslip has been issued, should the payslip be corrected, or should the difference carry into next month? **Decided: carry it into the next payslip; issued payslips are never changed.**
 7. **§8.2:** should we port the 21st.dev look into the current CSS (recommended), or add Tailwind and shadcn for new components?
 8. **§8.2:** should the sidebar switch from always-dark slate to matching the theme? Should buttons stay blue, or go monochrome?
 
@@ -459,4 +459,22 @@ Run locally on 2026-11-29 (Node 24, `npm ci && prisma generate`):
 - B6 (`IN_REVIEW` for tasks) still needs your decision.
 - B3 approves one row at a time. There is no bulk approve, on purpose, because each decision is audited on its own.
 - Optimistic updates for these buttons belong to Phase 10 (S1). For now each click is a normal post and the page refreshes.
+
+### Phase 6b — branch `ui-ux-phase-6b`, stacked on `ui-ux-phase-6` (2026-11-30)
+
+Decisions (2026-11-30): an extension goes to the **same approving department** as the leave. Shortening leave that has not started **applies at once**. Unpaid days that change in a month whose payslip was already issued **carry into the next payslip**, and the issued payslip is never changed.
+
+| Item | Done | Where |
+|---|---|---|
+| Data | Migration `20261229000000_leave_changes`, additive only: `LeaveRequest.originalEndDate`, a `LeaveChange` table (kind `RETURN_EARLY` / `SHORTEN` / `EXTEND`, status `PENDING` / `APPLIED` / `APPROVED` / `REJECTED`) and a `PayAdjustment` table. Database checks enforce the direction of the change, that an extension and a rejection have a reason, and at most **one waiting extension per leave** (partial unique index). | `prisma/schema.prisma`, `prisma/migrations/20261229000000_leave_changes` |
+| Rules | Pure rules in `lib/leave-change.ts`. **Return early**: only while the leave is in progress, back from tomorrow up to the current last day, applied at once. **Shorten**: only before the leave starts, applied at once. **Extend**: only before the leave ends, with a reason, no longer than the 60-day maximum, waits for approval. Only the requester asks; only a head of the approving department decides, never on their own leave. The decision is refused if the dates moved after the extension was asked. | `lib/leave-change.ts` |
+| Actions | `requestLeaveChange` and `decideLeaveExtension`, each in one transaction. The write only goes through if the leave's status and end date are still what was read. An extension is checked for overlap with the person's other leave. The approvers and HR are told, with generic notification titles, and everything is audited. Cancelling a leave also closes its waiting extension. | `app/leave/actions.ts`, `lib/leave-change-server.ts` |
+| UI | The leave page shows "On leave until … · Back on …" while the leave is in progress. **Return early**, **Shorten** and **Request extension** open a dialog with a live preview ("You'll use 3 of 5 days; 2 days return to you."). The page also shows "Extension pending", a **Date changes** history and "First approved until". The approver sees the extension on the leave page and in a new **Leave extensions to decide** queue on `/approvals`. | `app/leave/[id]/page.tsx`, `lib/leave-change-ui.tsx`, `app/approvals/page.tsx`, `lib/dashboard.ts` |
+| Pay | When unpaid leave changes inside an already-issued month, a `PayAdjustment` is recorded from that payslip's own figures, after counting any earlier adjustments, so no day is paid twice. The next payslip made for that person carries each adjustment as a line: "Unpaid leave returned (October 2026, 6 days)" as an allowance, or "added" as a deduction. Loss of pay for the new month is still worked out on the salary alone. If that payslip is voided or discarded, the adjustment is picked up again. A month whose payslip is still a draft gets no adjustment; HR is told to remake it. | `lib/leave-change-server.ts`, `lib/salary.ts` (`lossOfPay`, `withAdjustments`), `app/salary/actions.ts` |
+| Elsewhere | Presence, "On leave today" on the HR page and payroll read `endDate`, so they show the new dates straight away. | – |
+| Tests | `tests/leave-change.test.ts`: every rule and its edge cases, the preview text, months across a year end, the pay maths (rounding, and two changes in a row adding up to one), payslip lines, and the wiring (guarded writes, issued payslips never written to, the migration being additive). | – |
+
+**Checked in the app** (scratch Postgres): return early from leave in progress; shorten an upcoming leave; ask for an extension (an overlapping one is refused) and approve it from `/approvals`. A script then issued an October payslip with 12 unpaid days and shortened that unpaid leave twice. It recorded +6 days (₹6,000) and then +3 days (₹3,000), and the October payslip was unchanged. Making November's payslips as the HR head put both on the draft as allowances (net ₹31,000 + ₹9,000 = ₹40,000) and linked them to it.
+
+**Not in this phase:** moving the *start* date of approved leave (cancel and ask again instead). There is no "withdraw my extension request" button yet.
 

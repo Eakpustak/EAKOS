@@ -8,6 +8,8 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
+import { CHANGE_NOTIFY, decideExtension, decideLeaveChange } from "@/lib/leave-change";
+import { changeWatchers, recordPayAdjustments } from "@/lib/leave-change-server";
 import { todayStr } from "@/lib/tasks";
 import {
   LEAVE_NOTIFY, MANAGEMENT_SLUG, MAX_REASON, canViewLeave, chooseApproverDepartment, decideLeave, isLeaveType, overlaps,
@@ -131,6 +133,10 @@ export async function actOnLeave(formData: FormData) {
         data: { status: ok.to, ...(decided ? { decidedById: user.id, decidedAt: new Date(), decisionNote: ok.note } : {}) },
       });
       if (res.count !== 1) throw new Error("STALE");
+      // Phase 6b: a cancelled leave cannot be extended. Close any waiting extension so it leaves the approvers' queue.
+      if (act === "cancel") {
+        await tx.leaveChange.updateMany({ where: { leaveId: l.id, status: "PENDING" }, data: { status: "REJECTED", decidedById: user.id, decidedAt: new Date(), decisionNote: "The leave was cancelled." } });
+      }
       const targets = notify.to === "requester"
         ? [l.requesterId]
         : (await tx.departmentMembership.findMany({ where: { type: "HEAD", departmentId: l.approverDepartmentId, userId: { not: l.requesterId }, user: { status: "ACTIVE" } }, select: { userId: true } })).map((x) => x.userId);
@@ -148,4 +154,128 @@ export async function actOnLeave(formData: FormData) {
   revalidatePath("/approvals");
   revalidatePath("/");
   back(path, "ok", SUCCESS[act]);
+}
+
+// ---- UI/UX Phase 6b: change the end date of approved leave (rules in lib/leave-change.ts) ---------------------------------------------
+
+const CHANGE_OK = {
+  RETURN_EARLY: "Welcome back. Your leave now ends the day before you return, and your approver and HR have been told.",
+  SHORTEN: "Leave shortened. Your approver and HR have been told.",
+  EXTEND: "Extension asked. Your leave keeps its current dates until a head of the approving department decides.",
+} as const;
+
+/**
+ * The requester returns early, shortens, or asks to extend. Return early and shorten only give days back, so they apply at once:
+ * the end date moves, `originalEndDate` keeps the first approved end, and the approvers and HR are told. An extension is stored as
+ * PENDING and goes to the approving department's heads. Unpaid leave that moves inside an already-issued payslip month records a
+ * PayAdjustment for the next payslip (never rewriting the issued one) and tells HR. Everything is in one transaction, guarded on
+ * the leave's status and end date as read, so a double submit or a concurrent change writes nothing.
+ */
+export async function requestLeaveChange(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("leaveId") ?? "");
+  const path = `/leave/${id}`;
+  const l = await db.leaveRequest.findUnique({ where: { id } });
+  if (!l || !canViewLeave(user, l)) redirect("/leave");
+  const pending = await db.leaveChange.count({ where: { leaveId: l.id, status: "PENDING" } });
+  const kind = String(formData.get("kind") ?? "");
+  const dec = decideLeaveChange(user, l, kind, String(formData.get("date") ?? ""), String(formData.get("reason") ?? ""), todayStr(), pending > 0);
+  if (!dec.ok) back(path, "error", dec.message);
+  const ok = dec as Extract<typeof dec, { ok: true }>;
+
+  // An extension must not run into another pending or approved leave of the same person.
+  if (ok.kind === "EXTEND") {
+    const from = new Date(l.endDate.getTime() + 86_400_000);
+    const clash = await db.leaveRequest.count({ where: { id: { not: l.id }, requesterId: user.id, status: { in: ["PENDING", "APPROVED"] }, startDate: { lte: ok.toEnd }, endDate: { gte: from } } });
+    if (clash > 0) back(path, "error", "The extra days overlap another leave request of yours.");
+  }
+
+  let payNote = "";
+  try {
+    await db.$transaction(async (tx) => {
+      const watchers = await changeWatchers(tx, l);
+      const change = await tx.leaveChange.create({
+        data: { leaveId: l.id, kind: ok.kind, fromEnd: l.endDate, toEnd: ok.toEnd, status: ok.status, reason: ok.reason, requestedById: user.id },
+      });
+      if (ok.status === "APPLIED") {
+        const res = await tx.leaveRequest.updateMany({
+          where: { id: l.id, status: "APPROVED", endDate: l.endDate },
+          data: { endDate: ok.toEnd, ...(l.originalEndDate ? {} : { originalEndDate: l.endDate }) },
+        });
+        if (res.count !== 1) throw new Error("STALE");
+        for (const uid of new Set([...watchers.approvers, ...watchers.hr])) {
+          await tx.notification.create({ data: { userId: uid, type: `leave.${ok.kind === "RETURN_EARLY" ? "returned_early" : "shortened"}`, title: CHANGE_NOTIFY.applied, leaveId: l.id } });
+        }
+        const pay = await recordPayAdjustments(tx, l, l.endDate, ok.toEnd, change.id);
+        if (pay.adjusted.length || pay.drafts.length) {
+          for (const uid of watchers.hr) await tx.notification.create({ data: { userId: uid, type: "leave.pay_adjusted", title: CHANGE_NOTIFY.payAdjusted, leaveId: l.id } });
+          if (pay.adjusted.length) payNote = " The unpaid days given back will be added to your next payslip.";
+        }
+      } else {
+        for (const uid of watchers.approvers) await tx.notification.create({ data: { userId: uid, type: "leave.extension_requested", title: CHANGE_NOTIFY.extensionAsked, leaveId: l.id } });
+      }
+      await tx.auditEvent.create({
+        data: { actorUserId: user.id, action: `leave.change.${ok.kind.toLowerCase()}`, resourceType: "leave", resourceId: l.id, outcome: "success", metadata: { fromEnd: l.endDate.toISOString().slice(0, 10), toEnd: ok.toEnd.toISOString().slice(0, 10), status: ok.status } },
+      });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This leave changed since you opened it. Review it and try again.");
+    // The partial unique index allows one waiting extension per leave.
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") back(path, "ok", "An extension is already waiting for a decision.");
+    console.error("requestLeaveChange failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/leave"); revalidatePath("/approvals"); revalidatePath("/"); revalidatePath("/hr"); revalidatePath("/presence");
+  back(path, "ok", CHANGE_OK[ok.kind] + payNote);
+}
+
+/**
+ * A head of the approving department approves or rejects an extension. Approving moves the end date (guarded on the end date the
+ * extension was asked from), keeps `originalEndDate`, and records any pay adjustment for unpaid leave. The requester is told either
+ * way; HR is told when the leave is already in progress.
+ */
+export async function decideLeaveExtension(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("changeId") ?? "");
+  const c = await db.leaveChange.findUnique({ where: { id }, include: { leave: true } });
+  if (!c || !canViewLeave(user, c.leave)) redirect("/leave");
+  const l = c.leave;
+  const path = returnPath(formData, `/leave/${l.id}`);
+  const action = String(formData.get("action") ?? "");
+  const dec = decideExtension(user, l, c, action, String(formData.get("text") ?? ""));
+  if (!dec.ok) back(path, dec.code === "ALREADY_DONE" ? "ok" : "error", dec.message);
+  const ok = dec as Extract<typeof dec, { ok: true }>;
+  const today = todayStr();
+
+  try {
+    await db.$transaction(async (tx) => {
+      const now = new Date();
+      const res = await tx.leaveChange.updateMany({ where: { id: c.id, status: "PENDING" }, data: { status: ok.to, decidedById: user.id, decidedAt: now, decisionNote: ok.note } });
+      if (res.count !== 1) throw new Error("STALE");
+      if (ok.to === "APPROVED") {
+        const moved = await tx.leaveRequest.updateMany({
+          where: { id: l.id, status: "APPROVED", endDate: c.fromEnd },
+          data: { endDate: c.toEnd, ...(l.originalEndDate ? {} : { originalEndDate: l.endDate }) },
+        });
+        if (moved.count !== 1) throw new Error("STALE");
+        const pay = await recordPayAdjustments(tx, l, c.fromEnd, c.toEnd, c.id);
+        if (pay.adjusted.length || pay.drafts.length) {
+          const { hr } = await changeWatchers(tx, l);
+          for (const uid of hr) await tx.notification.create({ data: { userId: uid, type: "leave.pay_adjusted", title: CHANGE_NOTIFY.payAdjusted, leaveId: l.id } });
+        }
+      }
+      await tx.notification.create({ data: { userId: l.requesterId, type: `leave.extension_${ok.to.toLowerCase()}`, title: ok.to === "APPROVED" ? CHANGE_NOTIFY.extensionApproved : CHANGE_NOTIFY.extensionRejected, leaveId: l.id } });
+      if (l.startDate.toISOString().slice(0, 10) <= today) {
+        const { hr } = await changeWatchers(tx, l);
+        for (const uid of hr.filter((x) => x !== user.id)) await tx.notification.create({ data: { userId: uid, type: "leave.extension_decided", title: CHANGE_NOTIFY.extensionDecidedHr, leaveId: l.id } });
+      }
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: `leave.extension.${ok.to === "APPROVED" ? "approve" : "reject"}`, resourceType: "leave", resourceId: l.id, outcome: "success", metadata: { changeId: c.id, toEnd: c.toEnd.toISOString().slice(0, 10) } } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This leave changed since the extension was asked. Nothing was changed.");
+    console.error("decideLeaveExtension failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/leave"); revalidatePath("/approvals"); revalidatePath("/"); revalidatePath("/hr"); revalidatePath("/presence");
+  back(path, "ok", ok.to === "APPROVED" ? "Extension approved. The requester has been told." : "Extension rejected. The requester has been told.");
 }

@@ -216,6 +216,11 @@ export function unpaidDaysInPeriod(leaves: { startDate: Date; endDate: Date }[],
 
 export type PayslipFigures = { basicMinor: number; allowancesMinor: number; deductionsMinor: number; grossMinor: number; unpaidLeaveDays: number; daysInMonth: number; lopMinor: number; netMinor: number };
 
+/** Loss of pay for `days` unpaid days in a month of `dim` days: gross x days / dim, rounded half up, integer arithmetic only. */
+export function lossOfPay(grossMinor: number, days: number, dim: number): number {
+  return Math.floor((grossMinor * days * 2 + dim) / (2 * dim));
+}
+
 /** Integer arithmetic only. Rounds the loss of pay half up. Fails when the month's net would be below zero. */
 export function computePayslip(i: { period: string; basicMinor: number; lines: Line[]; unpaidLeaveDays: number }): { ok: true; figures: PayslipFigures } | { ok: false; error: string } {
   if (!isPeriod(i.period)) return { ok: false, error: "Choose a month." };
@@ -224,10 +229,25 @@ export function computePayslip(i: { period: string; basicMinor: number; lines: L
   const allowancesMinor = sumMinor(i.lines.filter((l) => l.kind === "ALLOWANCE"));
   const deductionsMinor = sumMinor(i.lines.filter((l) => l.kind === "DEDUCTION"));
   const grossMinor = i.basicMinor + allowancesMinor;
-  const lopMinor = Math.floor((grossMinor * i.unpaidLeaveDays * 2 + dim) / (2 * dim));
+  const lopMinor = lossOfPay(grossMinor, i.unpaidLeaveDays, dim);
   const netMinor = grossMinor - lopMinor - deductionsMinor;
   if (netMinor < 0) return { ok: false, error: "Deductions and unpaid leave are more than the month's pay." };
   return { ok: true, figures: { basicMinor: i.basicMinor, allowancesMinor, deductionsMinor, grossMinor, unpaidLeaveDays: i.unpaidLeaveDays, daysInMonth: dim, lopMinor, netMinor } };
+}
+
+/**
+ * UI/UX Phase 6b: add carried pay adjustments (unpaid leave that changed after an earlier payslip was issued) to freshly computed
+ * figures. Each becomes one line: an allowance when pay is owed back, a deduction when it is recovered. Loss of pay was already
+ * worked out on the salary alone, so the adjustment never changes it. Fails when the month's net would be below zero.
+ */
+export function withAdjustments(f: PayslipFigures, lines: Line[], adjustments: { name: string; amountMinor: number }[]):
+  { ok: true; figures: PayslipFigures; lines: Line[] } | { ok: false; error: string } {
+  if (adjustments.length === 0) return { ok: true, figures: f, lines };
+  const extra: Line[] = adjustments.filter((a) => a.amountMinor !== 0).map((a) => ({ kind: a.amountMinor > 0 ? "ALLOWANCE" : "DEDUCTION", name: a.name.slice(0, MAX_LINE_NAME * 2), amountMinor: Math.abs(a.amountMinor) }));
+  const plus = sumMinor(extra.filter((l) => l.kind === "ALLOWANCE")), minus = sumMinor(extra.filter((l) => l.kind === "DEDUCTION"));
+  const figures = { ...f, allowancesMinor: f.allowancesMinor + plus, grossMinor: f.grossMinor + plus, deductionsMinor: f.deductionsMinor + minus, netMinor: f.netMinor + plus - minus };
+  if (figures.netMinor < 0) return { ok: false, error: "Recovered pay is more than the month's pay." };
+  return { ok: true, figures, lines: [...lines, ...extra] };
 }
 
 /** Lines are stored on the payslip as JSON. Read them back defensively; anything malformed is dropped. */

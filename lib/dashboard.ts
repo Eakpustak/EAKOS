@@ -34,7 +34,7 @@ export function visibleWidgets(u: DashboardViewer): Widget[] {
   return out;
 }
 
-export type QueueKey = "leave" | "expense-approve" | "expense-pay" | "purchase-approve" | "purchase-order";
+export type QueueKey = "leave" | "leave-extension" | "expense-approve" | "expense-pay" | "purchase-approve" | "purchase-order";
 export type Queue = { key: QueueKey; label: string; href: string };
 
 const heads = (u: DashboardViewer) => u.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
@@ -46,10 +46,18 @@ export function leaveReviewWhere(u: DashboardViewer): Prisma.LeaveRequestWhereIn
   return { approverDepartmentId: { in: h }, requesterId: { not: u.id }, status: "PENDING" };
 }
 
+/** Same approvers as `leaveReviewWhere`: waiting extensions of approved leave (UI/UX Phase 6b). */
+export function leaveExtensionReviewWhere(u: DashboardViewer): Prisma.LeaveChangeWhereInput {
+  const h = heads(u);
+  if (h.length === 0) return { id: { in: [] } };
+  return { status: "PENDING", leave: { status: "APPROVED", approverDepartmentId: { in: h }, requesterId: { not: u.id } } };
+}
+
 /** Decisions waiting on this person. Empty for people who decide nothing. */
 export function approvalQueues(u: DashboardViewer): Queue[] {
   const out: Queue[] = [];
   if (heads(u).length > 0) out.push({ key: "leave", label: "Leave to decide", href: "/leave?view=review" });
+  if (heads(u).length > 0) out.push({ key: "leave-extension", label: "Leave extensions to decide", href: "/approvals#leave-extension" });
   const ev = expenseViews(u).map(([v]) => v);
   if (ev.includes("review")) out.push({ key: "expense-approve", label: "Expenses to approve", href: "/expenses?view=review" });
   if (ev.includes("pay")) out.push({ key: "expense-pay", label: "Expenses to pay", href: "/expenses?view=pay" });
