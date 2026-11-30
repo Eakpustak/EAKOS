@@ -8,11 +8,12 @@ import { EmptyState, PageHeader } from "@/lib/ui";
 import { loadMyWork } from "@/lib/my-work-server";
 import { loadHome } from "@/lib/home-server";
 import { MyWorkSection, RoleBlocks } from "@/lib/home-ui";
-import { OPEN_LEAD_STAGES, approvalQueues, leaveReviewWhere, outstandingLabel, severeNote, visibleWidgets } from "@/lib/dashboard";
+import { OPEN_LEAD_STAGES, outstandingLabel, severeNote, visibleWidgets } from "@/lib/dashboard";
+import { loadQueueCounts } from "@/lib/approvals-server";
+import { Flash } from "@/lib/task-ui";
+import { param } from "@/lib/list-ui";
 import { visibleProjectWhere, OPEN_PROJECT_STATUSES } from "@/lib/projects";
 import { visibleLeadWhere } from "@/lib/leads";
-import { expenseWhere } from "@/lib/expenses";
-import { purchaseWhere } from "@/lib/purchases";
 import { untilLabel } from "@/lib/holidays";
 import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
 import { notificationPath } from "@/lib/notification-link";
@@ -36,7 +37,7 @@ function Tile({ href, icon: Icon, label, value, note, tone }: { href: string; ic
   );
 }
 
-export default async function Home() {
+export default async function Home({ searchParams = {} }: { searchParams?: Record<string, string | string[] | undefined> }) {
   const user = await requireUser();
   const today = todayStr();
   const todayDate = parseDueDate(today)!;
@@ -44,7 +45,6 @@ export default async function Home() {
   const mine = { AND: [visibleTaskWhere(user), { assigneeId: user.id }] };
   const open = { ...mine, AND: [...mine.AND, { status: { in: [...OPEN_STATUSES] } }] };
   const widgets = visibleWidgets(user);
-  const queues = approvalQueues(user);
 
   const now = new Date();
   // Everything below depends only on the viewer and today, so it is fetched in ONE parallel round
@@ -62,15 +62,8 @@ export default async function Home() {
     unreadCount(user.id),
   ]);
 
-  const queueCountsP = Promise.all(queues.map(async (q) => {
-    switch (q.key) {
-      case "leave": return db.leaveRequest.count({ where: leaveReviewWhere(user) });
-      case "expense-approve": return db.expense.count({ where: expenseWhere(user, "review") });
-      case "expense-pay": return db.expense.count({ where: expenseWhere(user, "pay") });
-      case "purchase-approve": return db.purchaseRequest.count({ where: purchaseWhere(user, "review") });
-      default: return db.purchaseRequest.count({ where: purchaseWhere(user, "order") });
-    }
-  }));
+  // Same counts as the sidebar badge and /approvals (one set of queries per request).
+  const queueCountsP = loadQueueCounts(user);
 
   const widgetsP = Promise.all([
     db.user.count({ where: { status: "ACTIVE" } }),
@@ -102,7 +95,7 @@ export default async function Home() {
   ]);
   const overdueByDeptP = isAdmin ? db.task.groupBy({ by: ["departmentId"], where: { departmentId: { not: null }, status: { in: [...OPEN_STATUSES] }, dueAt: { lt: todayDate } }, _count: { _all: true } }) : Promise.resolve([]);
 
-  const [[myWork, home], [openN, overdueN, weekN, blockedN, handoverN, unreadN], queueCounts, [people, projects, leads, invoiceGroups, incidents, holidays, recent], pulseRows,
+  const [[myWork, home], [openN, overdueN, weekN, blockedN, handoverN, unreadN], { queues, counts: queueCounts }, [people, projects, leads, invoiceGroups, incidents, holidays, recent], pulseRows,
     [toAssign, deptOverdue, pulseReview, deptLoad, projectStages, departmentsList], overdueByDept] =
     await Promise.all([mainP, countsP, queueCountsP, widgetsP, pulseP, deptP, overdueByDeptP]);
 
@@ -122,20 +115,23 @@ export default async function Home() {
 
   return (
     <Shell>
+      {/* B5: ordered by urgency. What needs you, what waits on your decision, your role and department, then the numbers. */}
       <PageHeader title="My work" description={`Hello ${user.displayName.split(" ")[0]}. Here is what needs you today.`} />
+      <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
 
       <MyWorkSection items={myWork.items} failed={myWork.failed} today={today} />
 
-      <RoleBlocks data={home} now={now} />
+      {queues.length > 0 && (
+        <section className="section" aria-labelledby="decide">
+          <div className="section-head"><h2 id="decide">Waiting on your decision</h2><Link href="/approvals">Decide in one place</Link></div>
+          <div className="stats dash-stats">
+            {queues.map((q, i) => <Tile key={q.key} href={q.href} icon={CheckCircle2} label={q.label} value={queueCounts[i]} tone={queueCounts[i] > 0 ? "warn" : undefined} />)}
+          </div>
+          {decisionsTotal === 0 && <p className="muted">Nothing is waiting for you.</p>}
+        </section>
+      )}
 
-      <div className="stats dash-stats">
-        <Tile href="/tasks" icon={ListTodo} label="Open tasks" value={openN} note="Assigned to you" />
-        <Tile href="/tasks?due=overdue" icon={AlertTriangle} label="Overdue" value={overdueN} tone={overdueN > 0 ? "bad" : undefined} />
-        <Tile href="/tasks?due=week" icon={CalendarClock} label="Due in 7 days" value={weekN} />
-        <Tile href="/tasks?status=BLOCKED" icon={Clock} label="Blocked" value={blockedN} tone={blockedN > 0 ? "warn" : undefined} />
-        <Tile href="/handovers" icon={HandHelping} label="Handovers to answer" value={handoverN} tone={handoverN > 0 ? "warn" : undefined} />
-        <Tile href="/notifications" icon={Bell} label="Unread notifications" value={unreadN} />
-      </div>
+      <RoleBlocks data={home} now={now} />
 
       {headIds.length > 0 && (
         <section className="section" aria-labelledby="dept-h">
@@ -147,9 +143,24 @@ export default async function Home() {
         </section>
       )}
 
-      <section className="section" aria-labelledby="pulse-h">
-        <div className="section-head"><h2 id="pulse-h">Company Pulse</h2><Link href="/pulse">See all updates</Link></div>
-        <PulseFeed groups={groupFeed(pulseItems, today)} today={today} />
+      <div className="stats dash-stats">
+        <Tile href="/tasks" icon={ListTodo} label="Open tasks" value={openN} note="Assigned to you" />
+        <Tile href="/tasks?due=overdue" icon={AlertTriangle} label="Overdue" value={overdueN} tone={overdueN > 0 ? "bad" : undefined} />
+        <Tile href="/tasks?due=week" icon={CalendarClock} label="Due in 7 days" value={weekN} />
+        <Tile href="/tasks?status=BLOCKED" icon={Clock} label="Blocked" value={blockedN} tone={blockedN > 0 ? "warn" : undefined} />
+        <Tile href="/handovers" icon={HandHelping} label="Handovers to answer" value={handoverN} tone={handoverN > 0 ? "warn" : undefined} />
+        <Tile href="/notifications" icon={Bell} label="Unread notifications" value={unreadN} />
+      </div>
+
+      <section className="section" aria-labelledby="company">
+        <div className="section-head"><h2 id="company">Company</h2></div>
+        <div className="stats dash-stats">
+          <Tile href="/directory" icon={Users} label="People" value={people} note="Active employees" />
+          <Tile href="/projects" icon={FolderKanban} label="Projects in progress" value={projects} note="Visible to you" />
+          {has("leads") && <Tile href="/leads" icon={TrendingUp} label="Open leads" value={leads} />}
+          {has("invoices") && <Tile href="/invoices" icon={Receipt} label="Outstanding invoices" value={outstandingLabel(invoiceGroups.map((g) => ({ currency: g.currency, minor: g._sum.amountMinor ?? 0, count: g._count._all })))} />}
+          {has("incidents") && <Tile href="/incidents" icon={AlertTriangle} label="Active incidents" value={unresolved.length} note={severeNote(severe)} tone={severe > 0 ? "bad" : undefined} />}
+        </div>
       </section>
 
       {isAdmin && (
@@ -157,7 +168,7 @@ export default async function Home() {
           <div className="section-head"><h2 id="admin-h">Across the company</h2></div>
           <div className="stats dash-stats">
             <Tile href="/pulse/manage" icon={Radio} label="Updates to publish" value={pulseReview} tone={pulseReview > 0 ? "warn" : undefined} note="Company Pulse" />
-            <Tile href="/projects?scope=all" icon={FolderKanban} label="Projects in progress" value={stageN("PLANNING") + stageN("ACTIVE") + stageN("ON_HOLD")} note={`${stageN("MAINTENANCE")} in maintenance`} />
+            <Tile href="/projects?scope=all" icon={FolderKanban} label="Projects in progress" value={stageN("PLANNING") + stageN("ACTIVE") + stageN("ON_HOLD")} note={`Company-wide · ${stageN("MAINTENANCE")} in maintenance`} />
           </div>
           <div className="table-wrap" style={{ marginTop: ".75rem" }}>
             {load.length === 0 ? <EmptyState icon={Building2} title="No departments yet">Departments appear here.</EmptyState> : (
@@ -170,53 +181,39 @@ export default async function Home() {
         </section>
       )}
 
-      {queues.length > 0 && (
-        <section className="section" aria-labelledby="decide">
-          <div className="section-head"><h2 id="decide">Waiting on your decision</h2></div>
-          <div className="stats dash-stats">
-            {queues.map((q, i) => <Tile key={q.key} href={q.href} icon={CheckCircle2} label={q.label} value={queueCounts[i]} tone={queueCounts[i] > 0 ? "warn" : undefined} />)}
-          </div>
-          {decisionsTotal === 0 && <p className="muted">Nothing is waiting for you.</p>}
-        </section>
-      )}
-
-      <section className="section" aria-labelledby="company">
-        <div className="section-head"><h2 id="company">Company</h2></div>
-        <div className="stats dash-stats">
-          <Tile href="/directory" icon={Users} label="People" value={people} note="Active employees" />
-          <Tile href="/projects" icon={FolderKanban} label="Projects in progress" value={projects} />
-          {has("leads") && <Tile href="/leads" icon={TrendingUp} label="Open leads" value={leads} />}
-          {has("invoices") && <Tile href="/invoices" icon={Receipt} label="Outstanding invoices" value={outstandingLabel(invoiceGroups.map((g) => ({ currency: g.currency, minor: g._sum.amountMinor ?? 0, count: g._count._all })))} />}
-          {has("incidents") && <Tile href="/incidents" icon={AlertTriangle} label="Active incidents" value={unresolved.length} note={severeNote(severe)} tone={severe > 0 ? "bad" : undefined} />}
-        </div>
-      </section>
-
+      {/* Lower area: news and calendar, below everything that needs an answer (B5). */}
       <div className="dash-cols section">
-        <section aria-labelledby="hol">
-          <div className="section-head"><h2 id="hol">Upcoming holidays</h2><Link href="/holidays">Calendar</Link></div>
-          <div className="table-wrap">
-            {nextHolidays.length === 0 ? <EmptyState icon={CalendarClock} title="No upcoming holidays">None are scheduled.</EmptyState> : (
-              <ul className="list">
-                {nextHolidays.map((h) => {
-                  return <li key={h.id + h.date}><div className="grow"><b>{h.name}</b><span className="sub-line muted">{fmtDate(new Date(`${h.date}T00:00:00Z`))} · {untilLabel(h.date, today)}</span></div></li>;
-                })}
-              </ul>
-            )}
-          </div>
+        <section aria-labelledby="pulse-h">
+          <div className="section-head"><h2 id="pulse-h">Company Pulse</h2><Link href="/pulse">See all updates</Link></div>
+          <PulseFeed groups={groupFeed(pulseItems, today)} today={today} />
         </section>
-        <section aria-labelledby="act">
-          <div className="section-head"><h2 id="act">Recent activity</h2><Link href="/notifications">All notifications</Link></div>
-          <div className="table-wrap">
-            {recent.length === 0 ? <EmptyState icon={Bell} title="Nothing yet">Updates about your work appear here.</EmptyState> : (
-              <ul className="list">
-                {recent.map((n) => {
-                  const href = notificationPath(n);
-                  return <li key={n.id} className={n.readAt ? "" : "unread"}><div className="grow">{href ? <Link href={href}>{n.title}</Link> : <b>{n.title}</b>}<span className="sub-line muted">{fmtDateTime(n.createdAt)}</span></div></li>;
-                })}
-              </ul>
-            )}
-          </div>
-        </section>
+        <div className="stack">
+          <section aria-labelledby="hol">
+            <div className="section-head"><h2 id="hol">Upcoming holidays</h2><Link href="/holidays">Calendar</Link></div>
+            <div className="table-wrap">
+              {nextHolidays.length === 0 ? <EmptyState icon={CalendarClock} title="No upcoming holidays">None are scheduled.</EmptyState> : (
+                <ul className="list">
+                  {nextHolidays.map((h) => {
+                    return <li key={h.id + h.date}><div className="grow"><b>{h.name}</b><span className="sub-line muted">{fmtDate(new Date(`${h.date}T00:00:00Z`))} · {untilLabel(h.date, today)}</span></div></li>;
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+          <section aria-labelledby="act">
+            <div className="section-head"><h2 id="act">Recent activity</h2><Link href="/notifications">All notifications</Link></div>
+            <div className="table-wrap">
+              {recent.length === 0 ? <EmptyState icon={Bell} title="Nothing yet">Updates about your work appear here.</EmptyState> : (
+                <ul className="list">
+                  {recent.map((n) => {
+                    const href = notificationPath(n);
+                    return <li key={n.id} className={n.readAt ? "" : "unread"}><div className="grow">{href ? <Link href={href}>{n.title}</Link> : <b>{n.title}</b>}<span className="sub-line muted">{fmtDateTime(n.createdAt)}</span></div></li>;
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
     </Shell>
   );

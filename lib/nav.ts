@@ -17,6 +17,8 @@ export type NavGroup = { label: string | null; items: NavEntry[]; collapsed?: bo
 export type NavCounts = {
   unread: number; awaitingHandovers: number; openCaseItems: number; assignedService: number;
   renewalsAttention: number; openIncidents: number; pulseReview: number; ownDocs: number; ownSalary: number; meetingsNeedOutcome: number;
+  /** Items waiting in the viewer's decision queues (UI/UX Phase 6, B3). Undefined for someone who decides nothing: then there is no Approvals link. */
+  decisions?: number;
 };
 type Viewer = Parameters<typeof can>[0] & { systemRole: string };
 
@@ -33,6 +35,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("home", "/", "My work", "work"),
         e("search", "/search", "Search", "search"),
         e("tasks", "/tasks", "Tasks", "tasks"),
+        ...when(n.decisions !== undefined, e("approvals", "/approvals", "Approvals", "approvals", { count: n.decisions, countLabel: "waiting for your decision" })),
         e("meetings", "/meetings", "Meetings", "meetings", { count: n.meetingsNeedOutcome, countLabel: "need an outcome" }),
         ...when(isHead, e("department", "/department", "My department", "department")),
       ],

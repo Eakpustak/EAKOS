@@ -5,9 +5,7 @@ import { ackCutoff } from "./handovers";
 import { loadSla } from "./sla-server";
 import { visibleLeadWhere } from "./leads";
 import { OPEN_STAGES } from "./lead-stages";
-import { approvalQueues, leaveReviewWhere } from "./dashboard";
-import { expenseWhere } from "./expenses";
-import { purchaseWhere } from "./purchases";
+import { loadQueueCounts } from "./approvals-server";
 import { addDays } from "./notification-center";
 import { canViewAssets } from "./assets";
 import { DONE_STATUSES } from "./incidents";
@@ -84,16 +82,7 @@ export async function loadMyWork(viewer: Viewer, now: Date = new Date()): Promis
     }),
 
     part("approvals", async () => {
-      const queues = approvalQueues(viewer);
-      const counts = await Promise.all(queues.map((q) => {
-        switch (q.key) {
-          case "leave": return db.leaveRequest.count({ where: leaveReviewWhere(viewer) });
-          case "expense-approve": return db.expense.count({ where: expenseWhere(viewer, "review") });
-          case "expense-pay": return db.expense.count({ where: expenseWhere(viewer, "pay") });
-          case "purchase-approve": return db.purchaseRequest.count({ where: purchaseWhere(viewer, "review") });
-          default: return db.purchaseRequest.count({ where: purchaseWhere(viewer, "order") });
-        }
-      }));
+      const { queues, counts } = await loadQueueCounts(viewer);
       return approvalItems(queues, counts, now);
     }),
 

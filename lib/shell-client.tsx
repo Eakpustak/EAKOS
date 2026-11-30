@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { CommandPalette, type PaletteItem } from "./command-palette";
-import { Video, Activity, Building2, LayoutGrid, Radio, BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, ScrollText, Database, ShieldCheck, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Search, Settings, Users, UserCog, X, FileSignature, Timer, Inbox, Contact, Wallet, Gauge, LayoutTemplate, ChevronRight, CalendarCog, IdCard, FileStack } from "lucide-react";
+import { Video, Activity, Building2, LayoutGrid, Radio, BarChart3, Bell, Briefcase, Mail, Monitor, Moon, Sun, ListChecks, FileText, Receipt, FileSpreadsheet, RefreshCw, Rocket, ScrollText, Database, ShieldCheck, Server, Siren, ShoppingCart, LifeBuoy, Store, CalendarCheck, CalendarDays, HeartHandshake, ClipboardList, FolderKanban, Handshake, LayoutDashboard, Megaphone, Menu, Search, Settings, Users, UserCog, X, FileSignature, Timer, Inbox, Contact, Wallet, Gauge, LayoutTemplate, ChevronRight, CalendarCog, IdCard, FileStack, Stamp } from "lucide-react";
 
 const ICONS = { meetings: Video, work: LayoutDashboard, tasks: ClipboardList, handovers: Handshake, hub: Megaphone, leads: Briefcase, projects: FolderKanban, holidays: CalendarCheck, hr: HeartHandshake, leave: CalendarDays, bell: Bell, people: Users, admin: UserCog, email: Mail, settings: Settings, pipeline: BarChart3, checklists: ListChecks, documents: FileText, expenses: Receipt, purchases: ShoppingCart, service: LifeBuoy, vendors: Store, invoices: FileSpreadsheet, renewals: RefreshCw, assets: Server, incidents: Siren, monitoring: Activity, apps: LayoutGrid, releases: Rocket, pulse: Radio, department: Building2, search: Search, audit: ScrollText, backups: Database, access: ShieldCheck,
   quotations: FileSignature, clients: Contact, templates: LayoutTemplate, salary: Wallet, timelimits: Timer, intake: Inbox, status: Gauge,
-  calendarsetup: CalendarCog, roles: IdCard, records: FileStack } as const;
+  calendarsetup: CalendarCog, roles: IdCard, records: FileStack, approvals: Stamp } as const;
 export type NavIcon = keyof typeof ICONS;
 
 /** True when `href` is the current page or one of its sub-pages ("/" only matches itself). */

@@ -9,6 +9,7 @@ import { NavItem, NavSection, ShellFrame } from "./shell-client";
 import { PresenceBeat } from "./presence-client";
 import { navGroups } from "./nav";
 import { unreadCount } from "./shell-counts";
+import { loadQueueCounts } from "./approvals-server";
 import { documentReadWhere } from "./documents";
 import { attentionCount } from "./renewals";
 import { todayStr } from "./tasks";
@@ -19,7 +20,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const user = await requireUser({ allowPasswordChange });
   const now = new Date();
   // One round of parallel queries instead of ten in a row: every page waits on this before it can render.
-  const [unread, awaitingHandovers, openCaseItems, assignedService, renewalRows, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome] = await Promise.all([
+  const [unread, awaitingHandovers, openCaseItems, assignedService, renewalRows, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome, decisionQueues] = await Promise.all([
     unreadCount(user.id),
     db.handover.count({ where: { receiverId: user.id, status: "PENDING" } }),
     db.caseItem.count({ where: { ownerId: user.id, status: "OPEN", case: { status: "OPEN", subjectId: { not: user.id } } } }),
@@ -35,7 +36,10 @@ export async function Shell({ children, allowPasswordChange }: { children: React
     db.salaryRevision.count({ where: { employeeId: user.id } }),
     // Meetings I organise that ended with no outcome recorded (never closed automatically; the organizer decides).
     db.meeting.count({ where: { organizerId: user.id, status: "SCHEDULED", endsAt: { lte: now } } }),
+    // Approvers only (no queues means no queries): shared with Home and /approvals through the request cache.
+    loadQueueCounts(user),
   ]);
+  const decisions = decisionQueues.queues.length > 0 ? decisionQueues.counts.reduce((a, b) => a + b, 0) : undefined;
   const renewalsAttention = attentionCount(renewalRows.map((r) => ({ status: r.status, renewalDate: r.renewalDate.toISOString().slice(0, 10), reminderDays: r.reminderDays })), todayStr());
   const primary = user.memberships.find((m) => m.isPrimary) ?? user.memberships[0];
 
@@ -43,7 +47,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const others = departments.filter((m) => m !== primary);
 
   // Navigation grouped by journey (V3 3.3); the rules and permission keys live in lib/nav.ts. Empty groups are dropped there.
-  const groups = navGroups(user, headDepartmentIdsOf(user).length > 0, { unread, awaitingHandovers, openCaseItems, assignedService, renewalsAttention, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome });
+  const groups = navGroups(user, headDepartmentIdsOf(user).length > 0, { unread, awaitingHandovers, openCaseItems, assignedService, renewalsAttention, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome, decisions });
 
   // Command palette (⌘K): every page this person's sidebar offers, plus the common "new" actions they may start.
   const palette = [

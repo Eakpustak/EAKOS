@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Scope:** every shared UI component (`lib/*.tsx`), `app/globals.css`, the app shell and navigation, the home page, forms and lists across the 109 pages, CI/CD (`.github/workflows/*`, `Dockerfile`, `docker-compose.yml`), and the business workflows in `docs/WORKFLOWS.md`.
 - **Method:** I read the code by hand and ran greps across the repo. I checked against `docs/DESIGN.md` (the design system the project already chose), WCAG 2.2 AA, the *ui-ux-pro-max* rule set (accessibility, touch, layout, forms, navigation) and the *vercel-react-best-practices* rules (data-fetching waterfalls, bundles).
-- **Status:** Phases 0–3 are on `ui-ux-phase-0-3`, Phase 4 is on `ui-ux-phase-4` and Phase 5 is on `ui-ux-phase-5`. Each branch is stacked on the one before (see *§12 Progress log*). The later phases are still plans.
+- **Status:** Phases 0–5 are merged into `main`. Phase 6 is on `ui-ux-phase-6` (see *§12 Progress log*). The later phases are still plans.
 
 > **Design direction: keep it, refine it.** `docs/DESIGN.md` already has a sound set of tokens. They are semantic, checked for AA contrast in both themes, and use Manrope with Inter. Most of the problems below are about how consistently the system is applied, how pages are put together, and performance. The visual identity is not the problem. **I do not recommend a re-skin.** The plan tightens what exists.
 
@@ -352,7 +352,7 @@ You can bring Phases 9 and 10 forward. Phase 9 is mostly CSS, so it can ship rig
 1. **W4:** is the OCI server arm64 (Ampere) or x86?
 2. **N2:** what should happen to `/invoices` ("Invoices & quotes")? Keep it, rename it, or merge it into Sales invoices and quotations?
 3. **B6:** should tasks get an `IN_REVIEW` status, or should the doc be updated to match the code?
-4. **B3:** a dedicated `/approvals` page, or a tab on Home?
+4. ~~**B3:** a dedicated `/approvals` page, or a tab on Home?~~ **Decided: a dedicated `/approvals` page.**
 5. **B7:** does a leave *extension* go to the same approver as the original request? Should shortening leave that has not started yet also skip approval?
 6. **B7:** leave days **do** feed salary. Approved *Unpaid* leave reduces pay (`lib/salary.ts:20`, `unpaidDaysInPeriod`). If someone returns early from unpaid leave after that month's payslip has been issued, should the payslip be corrected, or should the difference carry into next month?
 7. **§8.2:** should we port the 21st.dev look into the current CSS (recommended), or add Tailwind and shadcn for new components?
@@ -440,3 +440,23 @@ Run locally on 2026-11-29 (Node 24, `npm ci && prisma generate`):
 | Tests | `tests/palette.test.ts` (ranking, and the ARIA and shortcut wiring). `tests/nav.test.ts` gains checks for Admin collapsed, one icon per link, and no Notifications or Settings in the sidebar. | – |
 
 **Not in this phase:** N2 (what to do with `/invoices` "Invoices & quotes") still needs your decision.
+
+### Phase 6 — branch `ui-ux-phase-6`, from `main` (2026-11-30)
+
+| Item | Done | Where |
+|---|---|---|
+| B1 | The deal page's next step is now a **sticky card** under the top bar. It names the owner ("you" when it is the viewer) and has **one primary button** for the step. The existing Lead → Quote → Handover → Project → Invoice bar stays in the header. | `app/deals/[id]/page.tsx`, `app/globals.css` |
+| B2 | On `/handovers`, the named receiver gets **Accept** and **Clarify** under the row's title (under the title, so the table keeps its width). A delivery handover says "Accept and start", and the receiver becomes the project owner (pick someone else on the detail page). Clarification opens a dialog that requires the question. The buttons come from `availableActions`, the same rule as the detail page. | `app/handovers/page.tsx`, `lib/handover-ui.tsx` (`actions` column) |
+| B3 | New **`/approvals`** page with leave, expenses to approve and purchases to approve, each with **Approve** and **Reject** (Reject opens a dialog that requires the reason). *Expenses to pay* and *Purchases to order* are listed too, but open the record, because they need a payment reference or a vendor. The page uses the same filters as each module's tab, and it posts to the modules' own actions. The sidebar has an **Approvals** link with the waiting count, but only for people who decide something. The Shell, Home and `/approvals` share one cached count loader. | `app/approvals/page.tsx`, `lib/approvals-server.ts`, `lib/nav.ts`, `lib/shell.tsx` |
+| B4 | A meeting you organised that has ended shows **Held** (outcome required), **Not held**, **Cancelled** (reason required) and **Reschedule** right in the Home "Needs you" row. They post to the meeting page's own actions. | `lib/home-ui.tsx`, `lib/my-work.ts` (`meetingId`) |
+| B5 | Home order: (1) Needs you, (2) Waiting on your decision (with a link to `/approvals`), (3) role blocks, (4) Your department, (5) your numbers, (6) Company, (7) Across the company (admin), then Pulse beside Holidays and Activity. The two "Projects in progress" tiles are labelled **Visible to you** and **Company-wide**. Home now shows the flash message that inline actions return. | `app/page.tsx` |
+| Shared | `ReasonSubmit`: a row button that opens a dialog with a required (or optional) reason, then posts its form. It starts empty every time it opens, so text from a cancelled attempt is never sent. `returnPath`: inline forms send `returnTo`, which is only honoured when it is one of `/`, `/approvals`, `/handovers`. Anything else goes back to the record, so there is no open redirect. | `lib/confirm.tsx`, `lib/return-to.ts` |
+| Tests | `tests/workflow-ux.test.ts`: the returnTo allowlist (including hostile values), every inline action going through `returnPath`, when the Approvals link shows, `/approvals` filters and actions, the handover buttons' rule, meeting items carrying `meetingId`, the Home order, and the deal card. | – |
+
+**Checked in the app** (2026-11-30, scratch Postgres with seeded data): approve a leave and reject an expense from `/approvals` (an empty reason is blocked, and the reason is saved), accept a handover from the list, record a meeting outcome from Home, and the deal card stays pinned while you scroll. Also checked at a narrow, phone-like width.
+
+**Not in this phase:**
+- B6 (`IN_REVIEW` for tasks) still needs your decision.
+- B3 approves one row at a time. There is no bulk approve, on purpose, because each decision is audited on its own.
+- Optimistic updates for these buttons belong to Phase 10 (S1). For now each click is a normal post and the page refreshes.
+

@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
+import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
 import { canAccessLead } from "@/lib/lead-stages";
 import { canAccessProject } from "@/lib/projects";
@@ -192,7 +193,7 @@ export async function editMeeting(formData: FormData) {
 
 export async function cancelMeeting(formData: FormData) {
   const user = await requireUser();
-  const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
+  const id = g(formData, "id").slice(0, 60), path = returnPath(formData, `/meetings/${encodeURIComponent(id)}`);
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
   if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can cancel it.");
@@ -222,7 +223,7 @@ export async function cancelMeeting(formData: FormData) {
 /** Record that the meeting was held and what was decided. For a deal meeting the outcome is added to the deal's history and restarts its quiet-time clock. */
 export async function completeMeeting(formData: FormData) {
   const user = await requireUser();
-  const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
+  const id = g(formData, "id").slice(0, 60), path = returnPath(formData, `/meetings/${encodeURIComponent(id)}`);
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
   if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can record the outcome.");
@@ -252,7 +253,7 @@ export async function completeMeeting(formData: FormData) {
 
 export async function markMeetingMissed(formData: FormData) {
   const user = await requireUser();
-  const id = g(formData, "id").slice(0, 60), path = `/meetings/${encodeURIComponent(id)}`;
+  const id = g(formData, "id").slice(0, 60), path = returnPath(formData, `/meetings/${encodeURIComponent(id)}`);
   const m = await loadFor(id);
   if (!m || !canAccessMeeting(user, m)) redirect("/meetings");
   if (!canManageMeeting(user, m)) back(path, "error", "Only the person who created this meeting, or an administrator, can do this.");
