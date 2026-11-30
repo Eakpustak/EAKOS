@@ -97,11 +97,15 @@ export default async function DealPage({
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {bar.note && <Alert kind="info">{bar.note}</Alert>}
       {next && (
-        <section className="card" aria-label="Next action" style={{ marginBottom: "1rem" }}>
+        // B1: who owns the next step, in one place, with one primary button. Sticky, so it stays in view across the tabs below.
+        <section className="card next-action" aria-labelledby="next-h">
           <div className="card-body">
-            <b>Next: {next.owner}</b> · {next.label}
-            {next.waitingSince && <span className="muted"> · waiting {waitingLabel(next.waitingSince, now)}</span>}
-            {next.href && <> · <Link href={next.href}>Open</Link></>}
+            <div className="grow">
+              <span className="eyebrow" id="next-h">Next step · {next.owner === user.displayName ? "you" : next.owner}</span>
+              <b>{next.label}</b>
+              {next.waitingSince && <span className="sub-line muted">Waiting {waitingLabel(next.waitingSince, now)}</span>}
+            </div>
+            {next.href && <Link className="btn" href={next.href}>{next.label}</Link>}
           </div>
         </section>
       )}

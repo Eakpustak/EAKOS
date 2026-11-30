@@ -18,7 +18,11 @@ function todayUtcStr() {
   return new Date().toISOString().slice(0, 10);
 }
 
-export function HandoverTable({ rows, empty, ackHours, children }: { rows: Row[]; empty: string; ackHours: number; children?: React.ReactNode }) {
+/**
+ * `actions` (UI/UX Phase 6, B2) renders inline buttons for a row, e.g. Accept / Ask for clarification for the receiver. It returns
+ * null for rows the viewer cannot act on.
+ */
+export function HandoverTable<R extends Row>({ rows, empty, ackHours, children, actions }: { rows: R[]; empty: string; ackHours: number; children?: React.ReactNode; actions?: (h: R) => React.ReactNode }) {
   if (rows.length === 0) {
     return (
       <div className="table-wrap">
@@ -27,18 +31,20 @@ export function HandoverTable({ rows, empty, ackHours, children }: { rows: Row[]
     );
   }
   const now = new Date();
+  // Drawn under the title rather than in a column of their own, so the table does not get wider than the page.
+  const cells = actions ? rows.map((h) => actions(h)) : [];
   return (
     <div className="table-wrap">
       <div className="table-scroll">
         <table className="responsive">
           <thead><tr><th>Handover</th><th>From</th><th>To</th><th>Status</th><th>Due</th></tr></thead>
           <tbody>
-            {rows.map((h) => {
+            {rows.map((h, i) => {
               const ackLate = isAckOverdue(h, now, ackHours);
               const late = h.status === "ACCEPTED" && !!h.dueAt && h.dueAt.toISOString().slice(0, 10) < todayUtcStr();
               return (
                 <tr key={h.id}>
-                  <td className="primary"><Link className="row-link" href={`/handovers/${h.id}`}>{h.title}</Link></td>
+                  <td className="primary"><Link className="row-link" href={`/handovers/${h.id}`}>{h.title}</Link>{cells[i] != null && <div className="cell-actions">{cells[i]}</div>}</td>
                   <td data-label="From"><Person name={h.sender.displayName} sub={h.fromDepartment.name} /></td>
                   <td data-label="To"><Person name={h.receiver.displayName} sub={h.toDepartment.name} /></td>
                   <td data-label="Status">

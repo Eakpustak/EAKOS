@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireUser } from "@/lib/auth";
+import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
 import { todayStr } from "@/lib/tasks";
 import { MANAGEMENT_SLUG, chooseApproverDepartment } from "@/lib/leave";
@@ -100,7 +101,7 @@ export async function actOnPurchase(formData: FormData) {
   const user = await requireUser();
   const id = g(formData, "purchaseId");
   const action = g(formData, "action");
-  const path = `/purchases/${id}`;
+  const path = returnPath(formData, `/purchases/${id}`);
 
   const x = await db.purchaseRequest.findUnique({ where: { id } });
   // Same reply for missing and forbidden so IDs cannot be probed.
@@ -147,5 +148,7 @@ export async function actOnPurchase(formData: FormData) {
     back(path, "error", "That could not be saved. Nothing was changed.");
   }
   revalidatePath("/purchases");
+  revalidatePath("/approvals");
+  revalidatePath("/");
   back(path, "ok", SUCCESS[act]);
 }

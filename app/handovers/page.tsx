@@ -6,11 +6,13 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
-import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff, visibleHandoverWhere } from "@/lib/handovers";
+import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, MAX_TEXT, ackCutoff, availableActions, visibleHandoverWhere } from "@/lib/handovers";
 import { HandoverTable } from "@/lib/handover-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { loadSla } from "@/lib/sla-server";
+import { ReasonSubmit } from "@/lib/confirm";
+import { actOnHandover } from "./actions";
 
 export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
@@ -38,7 +40,7 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
     db.handover.findMany({
       where, orderBy: { sentAt: "desc" }, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
       select: {
-        id: true, title: true, status: true, dueAt: true, sentAt: true,
+        id: true, title: true, status: true, dueAt: true, sentAt: true, senderId: true, receiverId: true, leadId: true,
         fromDepartment: { select: { name: true } }, toDepartment: { select: { name: true } },
         sender: { select: { displayName: true } }, receiver: { select: { displayName: true } },
       },
@@ -69,7 +71,32 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
         </Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/handovers", { scope })}>Clear</Link></div>
       </form>
-      <HandoverTable rows={rows} ackHours={ackHours} empty={status ? "No handovers match this status." : "No handovers here yet."}>
+      <HandoverTable rows={rows} ackHours={ackHours} empty={status ? "No handovers match this status." : "No handovers here yet."} actions={(h) => {
+        // B2: the receiver answers from the list. Only the named receiver gets buttons (RULES 1.7); the server checks again.
+        const can = availableActions(h, user.id);
+        if (!can.includes("accept") && !can.includes("request_clarification")) return null;
+        return (
+          <div className="row-actions">
+            {can.includes("accept") && (
+              <form action={actOnHandover}>
+                <input type="hidden" name="handoverId" value={h.id} />
+                <input type="hidden" name="action" value="accept" />
+                <input type="hidden" name="returnTo" value="/handovers" />
+                <SubmitButton className="sm" title={h.leadId ? "Also starts the delivery project, owned by you" : undefined}>{h.leadId ? "Accept and start" : "Accept"}</SubmitButton>
+              </form>
+            )}
+            {can.includes("request_clarification") && (
+              <form action={actOnHandover}>
+                <input type="hidden" name="handoverId" value={h.id} />
+                <input type="hidden" name="action" value="request_clarification" />
+                <input type="hidden" name="returnTo" value="/handovers" />
+                <ReasonSubmit label="Clarify" title={`Ask for clarification on "${h.title}"`} message="The sender is told and the handover waits for their answer."
+                  fieldLabel="What is unclear or missing?" maxLength={MAX_TEXT} confirmLabel="Send question" />
+              </form>
+            )}
+          </div>
+        );
+      }}>
         <Pager page={page} total={total} pageSize={PAGE_SIZE} href={href} />
       </HandoverTable>
     </Shell>

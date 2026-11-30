@@ -19,6 +19,8 @@ export type WorkItem = {
   overdue: boolean;
   /** When the item arose or was last touched; orders the undated ones, newest first. */
   at: Date;
+  /** UI/UX Phase 6, B4: set on "meeting ended, record the outcome" items so Home can offer the outcome buttons in the row. */
+  meetingId?: string;
 };
 
 const day = (d: Date) => d.toISOString().slice(0, 10);
@@ -103,7 +105,7 @@ export function meetingItems(rows: { id: string; title: string; status: string; 
   return rows.flatMap((m): WorkItem[] => {
     if (m.status !== "SCHEDULED") return [];
     const ended = m.endsAt.getTime() <= now.getTime();
-    if (m.organizerId === viewerId && ended) return [{ key: `mt-${m.id}`, kind: "meeting", title: m.title, detail: "Meeting ended: record the outcome", href: `/meetings/${enc(m.id)}`, dueAt: day(m.endsAt), overdue: true, at: m.endsAt }];
+    if (m.organizerId === viewerId && ended) return [{ key: `mt-${m.id}`, kind: "meeting", title: m.title, detail: "Meeting ended: record the outcome", href: `/meetings/${enc(m.id)}`, dueAt: day(m.endsAt), overdue: true, at: m.endsAt, meetingId: m.id }];
     if (m.organizerId !== viewerId && !ended && m.myResponse === "PENDING") return [{ key: `mt-${m.id}`, kind: "meeting", title: m.title, detail: "Invited: tell the organizer if you can attend", href: `/meetings/${enc(m.id)}`, dueAt: day(m.startsAt), overdue: false, at: m.startsAt }];
     return [];
   });

@@ -1003,3 +1003,20 @@ dialog.palette[open] { display: flex; }
   .check { min-height: 44px; }
   .check input { width: 1.25rem; height: 1.25rem; }
 }
+
+/* ---------- Workflow UX (docs/UI-UX-AUDIT.md, Phase 6) ---------- */
+/* B1: the deal's next step stays under the top bar while the tabs below scroll. */
+.card.next-action { position: sticky; top: var(--topbar-h); z-index: 5; margin-bottom: 1rem; border-left: 3px solid var(--primary); }
+.card.next-action .card-body { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.card.next-action .grow { flex: 1; min-width: 12rem; display: grid; gap: .15rem; }
+.eyebrow { font-size: .75rem; font-weight: 600; letter-spacing: .02em; text-transform: uppercase; color: var(--text-3); }
+/* B2-B4: inline row actions on lists. On narrow screens they drop under the row text instead of squeezing it. */
+.list li > .row-actions { flex: none; }
+@media (max-width: 40rem) {
+  .list li:has(> .row-actions) { flex-wrap: wrap; }
+  .list li > .row-actions { flex-basis: 100%; }
+}
+dialog .dlg-body .field { margin-top: .85rem; }
+dialog .dlg-body textarea { width: 100%; }
+/* B2: inline buttons sit under the row's title, so the table keeps its width. */
+.cell-actions { margin-top: .5rem; }

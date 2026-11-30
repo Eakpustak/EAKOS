@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
 import { todayStr } from "@/lib/tasks";
 import {
@@ -110,7 +111,7 @@ export async function actOnLeave(formData: FormData) {
   const user = await requireUser();
   const id = String(formData.get("leaveId") ?? "");
   const action = String(formData.get("action") ?? "");
-  const path = `/leave/${id}`;
+  const path = returnPath(formData, `/leave/${id}`);
 
   const l = await db.leaveRequest.findUnique({ where: { id } });
   // Same reply for missing and forbidden so IDs cannot be probed.
@@ -144,5 +145,7 @@ export async function actOnLeave(formData: FormData) {
     back(path, "error", "That could not be saved. Nothing was changed.");
   }
   revalidatePath("/leave");
+  revalidatePath("/approvals");
+  revalidatePath("/");
   back(path, "ok", SUCCESS[act]);
 }

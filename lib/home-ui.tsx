@@ -6,6 +6,9 @@ import type { WorkItem } from "./my-work";
 import type { HomeData } from "./home-server";
 import { stageLabel } from "./lead-stages";
 import { fmtDate } from "./tasks";
+import { MAX_OUTCOME, MAX_REASON as MAX_CANCEL_REASON } from "./meetings";
+import { ReasonSubmit } from "./confirm";
+import { cancelMeeting, completeMeeting, markMeetingMissed } from "@/app/meetings/actions";
 
 /** V3 slice 3.2: the Home sections. Presentation only; every rule is in lib/home.ts and every query in lib/home-server.ts. */
 
@@ -22,7 +25,30 @@ function WorkRow({ item, today }: { item: WorkItem; today: string }) {
         <span className="sub-line muted">{KIND_LABEL[item.kind]} · {item.detail}{item.dueAt ? ` · due ${fmtDate(new Date(`${item.dueAt}T00:00:00Z`))}` : ""}</span>
       </div>
       {flag}
+      {item.meetingId && <MeetingOutcome id={item.meetingId} title={item.title} />}
     </li>
+  );
+}
+
+/**
+ * B4: the organizer closes an ended meeting from Home. Same server actions as the meeting page (they check the organizer, the
+ * timing and the status again), and the reply comes back to Home. Rescheduling needs the full form, so it opens the meeting.
+ */
+function MeetingOutcome({ id, title }: { id: string; title: string }) {
+  const hidden = <><input type="hidden" name="id" value={id} /><input type="hidden" name="returnTo" value="/" /></>;
+  return (
+    <div className="row-actions" aria-label={`Outcome for ${title}`} role="group">
+      <form action={completeMeeting}>{hidden}
+        <ReasonSubmit label="Held" buttonClass="sm" name="outcome" title={`What came out of "${title}"?`} fieldLabel="Outcome" placeholder="What was decided or agreed" maxLength={MAX_OUTCOME} confirmLabel="Record outcome" />
+      </form>
+      <form action={markMeetingMissed}>{hidden}
+        <ReasonSubmit label="Not held" name="outcome" required={false} title={`"${title}" did not take place`} fieldLabel="Note (optional)" maxLength={MAX_OUTCOME} confirmLabel="Record as not held" />
+      </form>
+      <form action={cancelMeeting}>{hidden}
+        <ReasonSubmit label="Cancelled" name="reason" title={`Cancel "${title}"?`} message="Everyone is told, and Google removes it from their calendars." fieldLabel="Reason" maxLength={MAX_CANCEL_REASON} confirmLabel="Cancel meeting" danger />
+      </form>
+      <Link className="btn sm quiet" href={`/meetings/${encodeURIComponent(id)}/edit`}>Reschedule</Link>
+    </div>
   );
 }
 

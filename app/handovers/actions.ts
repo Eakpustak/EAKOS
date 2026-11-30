@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
+import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
 import { canAccessTask, parseDueDate, todayStr } from "@/lib/tasks";
 import {
@@ -182,7 +183,7 @@ export async function actOnHandover(formData: FormData) {
   const user = await requireUser();
   const id = String(formData.get("handoverId") ?? "");
   const action = String(formData.get("action") ?? "");
-  const path = `/handovers/${id}`;
+  const path = returnPath(formData, `/handovers/${id}`);
 
   const h = await db.handover.findUnique({ where: { id } });
   // Same reply for missing and forbidden so IDs cannot be probed.
