@@ -91,6 +91,8 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
       items: [
         e("pulse", "/pulse", "Company Pulse", "pulse", { count: n.pulseReview, countLabel: "waiting for review" }),
         e("hub", "/hub", "Company hub", "hub"),
+        e("reports", "/reports", "Reports", "reports"),
+        ...when(can(u, "admin.users.manage") || can(u, "finance.records.manage") || can(u, "hr.holidays.manage"), e("import", "/import", "Bulk import", "import")),
         ...when(can(u, "sales.sla.manage") || can(u, "tech.sla.manage"), e("sla", "/time-limits", "Time limits", "timelimits")),
         ...when(can(u, "sales.intake.manage"), e("intake", "/intake", "Enquiry assignment", "intake")),
         e("apps", "/apps", "Applications", "apps"),
