@@ -193,7 +193,7 @@ test("schema and migration agree: five nullable columns, SET NULL, indexed, noth
   assert.doesNotMatch(mig, /DROP |DELETE FROM|NOT NULL/i);
   // later than every V2 migration: the only migrations after it are the later V3 slices
   const all = readdirSync("prisma/migrations").filter((d) => !d.endsWith(".toml")).sort();
-  assert.deepEqual(all.slice(all.indexOf("20261220000000_v3_deal_links") + 1), ["20261221000000_lead_stage_values", "20261221000001_lead_lifecycle", "20261222000000_escalations", "20261223000000_enquiry_intake", "20261224000000_meetings", "20261225000000_salary", "20261226000000_presence", "20261227000000_google_connection", "20261228000000_meeting_owner_google_signin", "20261229000000_leave_changes", "20261230000000_leave_balances", "20261231000000_login_security"]);
+  assert.deepEqual(all.slice(all.indexOf("20261220000000_v3_deal_links") + 1), ["20261221000000_lead_stage_values", "20261221000001_lead_lifecycle", "20261222000000_escalations", "20261223000000_enquiry_intake", "20261224000000_meetings", "20261225000000_salary", "20261226000000_presence", "20261227000000_google_connection", "20261228000000_meeting_owner_google_signin", "20261229000000_leave_changes", "20261230000000_leave_balances", "20261231000000_login_security", "20270101000000_gst"]);
 });
 
 // ---- the deal's owner makes the quotation; Finance keeps the rest ----------------------------------------

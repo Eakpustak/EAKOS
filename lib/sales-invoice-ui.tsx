@@ -48,11 +48,12 @@ export function LineFields({ v }: { v: FormValues }) {
       <legend style={{ fontWeight: 600, marginBottom: ".5rem" }}>Line items</legend>
       <div className="table-scroll">
         <table>
-          <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax %</th></tr></thead>
+          <thead><tr><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Unit price</th><th>Tax %</th></tr></thead>
           <tbody>
             {Array.from({ length: LINE_SLOTS }, (_, i) => (
               <tr key={i}>
                 <td><input name={`d${i}`} aria-label={`Line ${i + 1} description`} maxLength={MAX_DESC} defaultValue={v[`d${i}`] ?? ""} /></td>
+                <td><input name={`h${i}`} aria-label={`Line ${i + 1} HSN or SAC code`} inputMode="numeric" size={8} maxLength={8} defaultValue={v[`h${i}`] ?? ""} /></td>
                 <td><input name={`q${i}`} aria-label={`Line ${i + 1} quantity`} inputMode="decimal" size={6} defaultValue={v[`q${i}`] ?? ""} /></td>
                 <td><input name={`p${i}`} aria-label={`Line ${i + 1} unit price`} inputMode="decimal" size={10} defaultValue={v[`p${i}`] ?? ""} /></td>
                 <td><input name={`t${i}`} aria-label={`Line ${i + 1} tax percent`} inputMode="decimal" size={5} defaultValue={v[`t${i}`] ?? ""} /></td>
@@ -61,7 +62,7 @@ export function LineFields({ v }: { v: FormValues }) {
           </tbody>
         </table>
       </div>
-      <p className="hint">Leave unused rows empty. Totals are calculated when you save.</p>
+      <p className="hint">Leave unused rows empty. Totals are calculated when you save. HSN/SAC is needed on taxed lines when GST is turned on.</p>
     </fieldset>
   );
 }

@@ -139,8 +139,8 @@ test("new quotations are pre-filled with the default terms without overriding wh
 });
 
 test("migration and schema agree on the columns, the single row and the checks", () => {
-  // The table was created by one migration and extended by a later one (the logo columns), so both are read.
-  const sql = read("prisma/migrations/20261209000000_doc_template/migration.sql") + read("prisma/migrations/20261215000000_template_logo/migration.sql");
+  // The table was created by one migration and extended by later ones (the logo columns, then the GST switch), so all are read.
+  const sql = read("prisma/migrations/20261209000000_doc_template/migration.sql") + read("prisma/migrations/20261215000000_template_logo/migration.sql") + read("prisma/migrations/20270101000000_gst/migration.sql");
   const schema = read("prisma/schema.prisma");
   const start = schema.indexOf("model DocTemplate");
   const model = schema.slice(start, schema.indexOf("\n}\n", start)); // this model only, not every model written after it

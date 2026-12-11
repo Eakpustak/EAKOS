@@ -1478,6 +1478,8 @@ model Client {
   phone       String?
   address     String?
   taxId       String?
+  /// GST state code of the client (place of supply), lib/gst.ts. Optional; with GST on and no state, the company's state is used.
+  stateCode   String?
   status      ClientStatus @default(ACTIVE)
   createdById String
   clientToken String?      @unique
@@ -1513,6 +1515,11 @@ model SalesInvoice {
   leadId        String?
   projectId     String?
   sentAt        DateTime?
+  /// GST (lib/gst.ts), fixed when the draft is saved while GST is on: INTRA (CGST+SGST) or INTER (IGST), the place of supply and both GSTINs.
+  gstMode       String?
+  placeOfSupply String?
+  sellerGstin   String?
+  buyerGstin    String?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
   client        Client             @relation(fields: [clientId], references: [id])
@@ -1537,6 +1544,8 @@ model SalesInvoiceLine {
   quantityMilli  Int
   unitPriceMinor Int
   taxBps         Int          @default(0)
+  /// HSN (goods) or SAC (services) code, 4-8 digits. Required on taxed lines while GST is on.
+  hsnSac         String?
   invoice        SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId, position])
@@ -1619,6 +1628,7 @@ model QuotationLine {
   quantityMilli  Int
   unitPriceMinor Int
   taxBps         Int       @default(0)
+  hsnSac         String?
   quotation      Quotation @relation(fields: [quotationId], references: [id], onDelete: Cascade)
 
   @@index([quotationId, position])
@@ -1672,6 +1682,9 @@ model DocTemplate {
   email         String?
   phone         String?
   taxId         String?
+  /// GST on invoices and quotations (lib/gst.ts). `taxId` is then the company GSTIN, and `gstStateCode` its state.
+  gstEnabled    Boolean  @default(false)
+  gstStateCode  String?
   footerText    String?
   paymentInfo   String?
   quoteTerms    String?

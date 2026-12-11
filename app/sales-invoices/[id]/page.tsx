@@ -14,6 +14,8 @@ import { SubmitButton } from "@/lib/submit-button";
 import { availableInvoiceActions, bpsToPercent, canEditInvoice, computeTotals, formatMoney, milliToQty, outstandingMinor } from "@/lib/sales-invoices";
 import { actOnInvoice } from "../actions";
 
+import { gstTaxRows, stateLabel, type GstMode } from "@/lib/gst";
+
 export const dynamic = "force-dynamic";
 const EVENT_LABEL: Record<string, string> = { send: "Sent to client", pay: "Payment recorded", cancel: "Cancelled" };
 
@@ -33,6 +35,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
   const today = todayStr();
   const actions = availableInvoiceActions(user, x);
   const t = computeTotals(x.lines, x.discountBps);
+  const gst = (x.gstMode === "INTRA" || x.gstMode === "INTER" ? x.gstMode : null) as GstMode | null;
   const m = (n: number) => formatMoney(n, x.currency);
   return (
     <Shell>
@@ -53,6 +56,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
               <div><dt>Issued</dt><dd className="num">{fmtDate(x.issueDate)}</dd></div>
               <div><dt>Due</dt><dd className="num">{fmtDate(x.dueDate)}</dd></div>
               <div><dt>Created by</dt><dd>{x.createdBy.displayName}</dd></div>
+              {gst && <div><dt>GST</dt><dd>{gst === "INTRA" ? "Within the state (CGST + SGST)" : "Between states (IGST)"} · place of supply {x.placeOfSupply ? stateLabel(x.placeOfSupply) : "—"}{x.buyerGstin ? ` · client GSTIN ${x.buyerGstin}` : " · unregistered client"}</dd></div>}
               {x.quotation && <div><dt>From quotation</dt><dd><Link href={`/quotations/${x.quotation.id}`}>{x.quotation.number}</Link></dd></div>}
             </dl>
             {x.notes && <p style={{ whiteSpace: "pre-line" }}><b>Notes</b><br />{x.notes}</p>}
@@ -63,7 +67,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
               <tbody>
                 {x.lines.map((l, i) => (
                   <tr key={l.id}>
-                    <td className="primary">{l.description}</td><td data-label="Qty" className="num">{milliToQty(l.quantityMilli)}</td><td data-label="Unit price" className="num">{m(l.unitPriceMinor)}</td>
+                    <td className="primary">{l.description}{l.hsnSac && <span className="sub-line muted">{l.hsnSac.startsWith("99") ? "SAC" : "HSN"} {l.hsnSac}</span>}</td><td data-label="Qty" className="num">{milliToQty(l.quantityMilli)}</td><td data-label="Unit price" className="num">{m(l.unitPriceMinor)}</td>
                     <td data-label="Tax" className="num">{l.taxBps ? `${bpsToPercent(l.taxBps)}%` : "—"}</td><td data-label="Amount" className="num">{m(t.lines[i].netMinor)}</td>
                   </tr>
                 ))}
@@ -71,7 +75,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
               <tfoot>
                 <tr><td colSpan={4}>Subtotal</td><td className="num">{m(x.subtotalMinor)}</td></tr>
                 {x.discountMinor > 0 && <tr><td colSpan={4}>Discount ({bpsToPercent(x.discountBps)}%)</td><td className="num">−{m(x.discountMinor)}</td></tr>}
-                <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>
+                {gst ? gstTaxRows(gst, x.lines, t.lines).map((r) => <tr key={r.label}><td colSpan={4}>{r.label}</td><td className="num">{m(r.minor)}</td></tr>) : <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>}
                 <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(x.totalMinor)}</b></td></tr>
                 <tr><td colSpan={4}>Paid</td><td className="num">{m(x.paidMinor)}</td></tr>
                 <tr><td colSpan={4}><b>Balance due</b></td><td className="num"><b>{m(outstandingMinor(x))}</b></td></tr>

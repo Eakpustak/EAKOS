@@ -8,13 +8,15 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
 
+import Link from "next/link";
 import { MAX_CLIENT_NAME } from "@/lib/clients";
+import { STATE_OPTIONS } from "@/lib/gst";
 import { SubmitButton } from "@/lib/submit-button";
 import { createClient, setClientStatus } from "../sales-invoices/actions";
 
 export const dynamic = "force-dynamic";
 
-type P = { error?: string; ok?: string; name?: string; email?: string; phone?: string; address?: string; taxId?: string };
+type P = { error?: string; ok?: string; name?: string; email?: string; phone?: string; address?: string; taxId?: string; stateCode?: string };
 
 export default async function Clients({ searchParams }: { searchParams: P }) {
   const user = await requireUser();
@@ -33,7 +35,10 @@ export default async function Clients({ searchParams }: { searchParams: P }) {
             <div className="full"><Field id="name" label="Client name" required><input id="name" name="name" required maxLength={MAX_CLIENT_NAME} autoComplete="off" defaultValue={v.name ?? ""} /></Field></div>
             <Field id="email" label="Email"><input id="email" name="email" type="email" maxLength={200} defaultValue={v.email ?? ""} /></Field>
             <Field id="phone" label="Phone"><input id="phone" name="phone" maxLength={40} defaultValue={v.phone ?? ""} /></Field>
-            <Field id="taxId" label="Tax number" hint="For example a GST number."><input id="taxId" name="taxId" maxLength={40} defaultValue={v.taxId ?? ""} /></Field>
+            <Field id="taxId" label="Tax number / GSTIN" hint="A GSTIN is checked for typos."><input id="taxId" name="taxId" maxLength={40} defaultValue={v.taxId ?? ""} /></Field>
+            <Field id="stateCode" label="GST state" hint="Place of supply for GST. Filled from the GSTIN when left empty.">
+              <select id="stateCode" name="stateCode" defaultValue={v.stateCode ?? ""}><option value="">—</option>{STATE_OPTIONS.map(([c, n]) => <option key={c} value={c}>{n} ({c})</option>)}</select>
+            </Field>
             <div className="full"><Field id="address" label="Address"><textarea id="address" name="address" rows={2} maxLength={500} defaultValue={v.address ?? ""} /></Field></div>
           </div>
           <div className="btn-row"><SubmitButton>Add client</SubmitButton></div>
@@ -48,7 +53,7 @@ export default async function Clients({ searchParams }: { searchParams: P }) {
             <tbody>
               {rows.map((c) => (
                 <tr key={c.id}>
-                  <td className="primary">{c.name}</td>
+                  <td className="primary">{manage ? <Link className="row-link" href={`/clients/${c.id}`}>{c.name}</Link> : c.name}</td>
                   <td data-label="Email">{c.email ?? "—"}</td>
                   <td data-label="Phone">{c.phone ?? "—"}</td>
                   <td data-label="Invoices" className="num">{c._count.invoices}</td>

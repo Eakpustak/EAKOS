@@ -1,3 +1,4 @@
+import { hsnProblem } from "./gst";
 import { CURRENCIES, MAX_MINOR, MAX_NOTE, formatMoney, isCurrency, parseAmount } from "./expenses";
 import { canManageRecords, canViewRecords } from "./finance-records";
 import type { ExpenseViewer } from "./expenses";
@@ -29,7 +30,8 @@ export const statusLabel = (s: string) => (Object.prototype.hasOwnProperty.call(
 
 // ---- Totals ---------------------------------------------------------------------------------------------
 
-export type LineInput = { description: string; quantityMilli: number; unitPriceMinor: number; taxBps: number };
+/** `hsnSac`: HSN or SAC code (lib/gst.ts), optional here; required on taxed lines only while GST is on (checked by the action). */
+export type LineInput = { description: string; quantityMilli: number; unitPriceMinor: number; taxBps: number; hsnSac: string | null };
 export type Totals = { subtotalMinor: number; discountMinor: number; taxMinor: number; totalMinor: number; lines: { netMinor: number; discountMinor: number; taxMinor: number }[] };
 
 const rnd = (n: number) => Math.round(n); // positive inputs only, so half rounds up
@@ -85,7 +87,7 @@ const BAD = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/;
 export { validDate, asUtc, DAY, BAD as BAD_CHARS };
 
 export const LINE_SLOTS = MAX_LINES;
-export type RawRow = { d: string; q: string; p: string; t: string };
+export type RawRow = { d: string; q: string; p: string; t: string; h?: string };
 export type InvoiceForm = { clientId: string; currency: string; issueDate: string; dueDate: string; discount: string; notes: string; rows: RawRow[] };
 export type InvoiceOk = { ok: true; clientId: string; currency: string; issueDate: string; dueDate: string; discountBps: number; notes: string | null; lines: LineInput[]; totals: Totals };
 
@@ -99,7 +101,8 @@ export function validateLines(rows: RawRow[], currency: string, discountBps: num
   for (let i = 0; i < Math.min(rows.length, MAX_LINES); i++) {
     const r = rows[i];
     const d = r.d.trim();
-    if (!d && !r.q.trim() && !r.p.trim() && !r.t.trim()) continue; // untouched row
+    const h = (r.h ?? "").trim();
+    if (!d && !r.q.trim() && !r.p.trim() && !r.t.trim() && !h) continue; // untouched row
     if (!d) return bad(`Line ${i + 1}: add a description.`);
     if (d.length > MAX_DESC) return bad(`Line ${i + 1}: the description is limited to ${MAX_DESC} characters.`);
     if (BAD.test(d)) return bad(`Line ${i + 1}: the description contains characters that are not allowed.`);
@@ -112,7 +115,9 @@ export function validateLines(rows: RawRow[], currency: string, discountBps: num
     const net = Math.round((q.milli * p.minor) / 1000);
     if (net <= 0) return bad(`Line ${i + 1}: the line amount rounds to zero.`);
     if (net > MAX_MINOR) return bad(`Line ${i + 1}: the line amount is above the limit of ${formatMoney(MAX_MINOR, currency)}.`);
-    lines.push({ description: d, quantityMilli: q.milli, unitPriceMinor: p.minor, taxBps: t.bps });
+    const hp = hsnProblem(h);
+    if (hp) return bad(`Line ${i + 1}: ${hp}`);
+    lines.push({ description: d, quantityMilli: q.milli, unitPriceMinor: p.minor, taxBps: t.bps, hsnSac: h || null });
   }
   if (lines.length === 0) return bad("Add at least one line item.");
   if (rows.length > MAX_LINES && rows.slice(MAX_LINES).some((r) => r.d.trim() || r.q.trim() || r.p.trim())) return bad(`${noun === "invoice" ? "An invoice" : "A quotation"} holds at most ${MAX_LINES} lines.`);

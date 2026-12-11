@@ -1,4 +1,5 @@
 "use server";
+import { invoiceGstFacts, missingHsn } from "@/lib/gst";
 import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -36,14 +37,14 @@ async function requireManager() {
 }
 
 function readForm(f: FormData) {
-  const rows = Array.from({ length: LINE_SLOTS }, (_, i) => ({ d: g(f, `d${i}`), q: g(f, `q${i}`), p: g(f, `p${i}`), t: g(f, `t${i}`) }));
+  const rows = Array.from({ length: LINE_SLOTS }, (_, i) => ({ d: g(f, `d${i}`), q: g(f, `q${i}`), p: g(f, `p${i}`), t: g(f, `t${i}`), h: g(f, `h${i}`) }));
   return { leadId: g(f, "leadId"), clientId: g(f, "clientId"), currency: g(f, "currency"), issueDate: g(f, "issueDate"), validUntil: g(f, "validUntil"), discount: g(f, "discount"), terms: g(f, "terms"), notes: g(f, "notes"), rows };
 }
 /** Everything the form held, as query parameters, so a rejected form is not lost. */
 function keepOf(form: ReturnType<typeof readForm>, token: string): Record<string, string> {
   const k: Record<string, string> = { clientId: form.clientId, currency: form.currency, issueDate: form.issueDate, validUntil: form.validUntil, discount: form.discount, terms: form.terms, notes: form.notes, clientToken: token };
   if (form.leadId) k.leadId = form.leadId;
-  form.rows.forEach((r, i) => { if (r.d) k[`d${i}`] = r.d; if (r.q) k[`q${i}`] = r.q; if (r.p) k[`p${i}`] = r.p; if (r.t) k[`t${i}`] = r.t; });
+  form.rows.forEach((r, i) => { if (r.d) k[`d${i}`] = r.d; if (r.q) k[`q${i}`] = r.q; if (r.p) k[`p${i}`] = r.p; if (r.t) k[`t${i}`] = r.t; if (r.h) k[`h${i}`] = r.h; });
   return k;
 }
 
@@ -81,6 +82,12 @@ export async function saveQuotation(formData: FormData) {
   }
   const v = validateQuotation(form);
   if (!v.ok) return fail(v.error);
+  // GST (lib/gst.ts): while it is on, taxed lines need HSN/SAC, so the invoice made from this quotation can be a valid tax invoice.
+  if ((await loadTemplate()).gst) {
+    if (v.currency !== "INR") fail("GST quotations are in INR. Change the currency, or turn GST off for this company.");
+    const missing = missingHsn(v.lines);
+    if (missing) fail(missing);
+  }
 
   let existing: { id: string; clientId: string; leadId: string | null } | null = null;
   if (editing) {
@@ -112,7 +119,7 @@ export async function saveQuotation(formData: FormData) {
     if (!client || (client.status !== "ACTIVE" && client.id !== existing?.clientId)) fail("Choose an active client.");
   }
 
-  const lineData = (id: string) => v.lines.map((l, i) => ({ quotationId: id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps }));
+  const lineData = (id: string) => v.lines.map((l, i) => ({ quotationId: id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps, hsnSac: l.hsnSac }));
   const money = { currency: v.currency, issueDate: day(v.issueDate), validUntil: day(v.validUntil), discountBps: v.discountBps, subtotalMinor: v.totals.subtotalMinor, discountMinor: v.totals.discountMinor, taxMinor: v.totals.taxMinor, totalMinor: v.totals.totalMinor, terms: v.terms, notes: v.notes };
 
   let id: string;
@@ -231,7 +238,7 @@ export async function convertQuotation(formData: FormData) {
   const path = `/quotations/${id}`;
   const q = await db.quotation.findUnique({
     where: { id },
-    include: { lines: { orderBy: { position: "asc" } }, client: { select: { status: true } } },
+    include: { lines: { orderBy: { position: "asc" } }, client: { select: { status: true, taxId: true, stateCode: true } } },
   });
   if (!q) back("/quotations", "error", "That quotation is not available.");
   const cur = q!;
@@ -266,13 +273,15 @@ export async function convertQuotation(formData: FormData) {
           number: formatDocNumber(tpl.invoicePrefix, tpl, year, c.next - 1), clientId: cur.clientId, currency: cur.currency, issueDate: day(today), dueDate: day(dueDate),
           discountBps: cur.discountBps, subtotalMinor: totals.subtotalMinor, discountMinor: totals.discountMinor, taxMinor: totals.taxMinor, totalMinor: totals.totalMinor,
           createdById: user.id, quotationId: cur.id, leadId: cur.leadId, projectId,
+          // GST facts fixed on the new draft, as when a draft is saved (lines missing HSN/SAC are caught when the draft is next saved).
+          ...(tpl.gst && cur.currency === "INR" ? invoiceGstFacts(tpl.gst, cur.client) : {}),
         },
       });
       if (cur.leadId) {
         await tx.leadInteraction.create({ data: { leadId: cur.leadId, actorId: user.id, type: "NOTE", summary: invoiceLeadNote(inv.number, user.displayName, cur.number) } });
         await tx.lead.updateMany({ where: { id: cur.leadId }, data: { lastActivityAt: new Date() } });
       }
-      await tx.salesInvoiceLine.createMany({ data: cur.lines.map((l, i) => ({ invoiceId: inv.id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps })) });
+      await tx.salesInvoiceLine.createMany({ data: cur.lines.map((l, i) => ({ invoiceId: inv.id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps, hsnSac: l.hsnSac })) });
       await tx.salesInvoiceEvent.create({ data: { invoiceId: inv.id, actorId: user.id, action: "create", toStatus: "DRAFT", comment: `Converted from ${cur.number}` } });
       await tx.quotationEvent.create({ data: { quotationId: cur.id, actorId: user.id, action: "convert", fromStatus: "ACCEPTED", toStatus: "CONVERTED", comment: inv.number } });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "quotation.convert", resourceType: "quotation", resourceId: cur.id, outcome: "success", metadata: { invoiceId: inv.id, totalMinor: totals.totalMinor, currency: cur.currency } } });

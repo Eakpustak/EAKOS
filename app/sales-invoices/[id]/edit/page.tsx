@@ -25,7 +25,7 @@ export default async function EditSalesInvoice({ params, searchParams }: { param
     clientId: inv.clientId, currency: inv.currency, issueDate: iso(inv.issueDate), dueDate: iso(inv.dueDate),
     discount: inv.discountBps ? bpsToPercent(inv.discountBps) : "", notes: inv.notes ?? "",
   };
-  inv.lines.forEach((l, i) => { stored[`d${i}`] = l.description; stored[`q${i}`] = milliToQty(l.quantityMilli); stored[`p${i}`] = minorToInput(l.unitPriceMinor); stored[`t${i}`] = l.taxBps ? bpsToPercent(l.taxBps) : ""; });
+  inv.lines.forEach((l, i) => { stored[`d${i}`] = l.description; stored[`q${i}`] = milliToQty(l.quantityMilli); stored[`p${i}`] = minorToInput(l.unitPriceMinor); stored[`t${i}`] = l.taxBps ? bpsToPercent(l.taxBps) : ""; stored[`h${i}`] = l.hsnSac ?? ""; });
   const v = searchParams.error ? searchParams : stored;
   return (
     <Shell>

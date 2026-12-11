@@ -1,3 +1,4 @@
+import { gstSettingsProblem, normaliseGstin } from "./gst";
 import { canManageRecords } from "./finance-records";
 import type { ExpenseViewer } from "./expenses";
 import { BAD_CHARS } from "./sales-invoices";
@@ -47,6 +48,8 @@ export type Template = {
   numberDigits: number;
   /** Present only when a logo is stored. Not part of the form, so `validateTemplate` never returns it and `changedFields` never lists it. */
   logo?: LogoMeta;
+  /** Present only while GST is on and set up (lib/gst.ts): the company GSTIN (the tax number) and its state. Saved by its own form. */
+  gst?: { gstin: string; stateCode: string };
 };
 
 /** What every document uses until the head of Finance saves a template. Numbering defaults match the numbers already issued. */
@@ -146,12 +149,13 @@ export function validateTemplate(f: TemplateForm): TemplateOk | { ok: false; err
 
 /** Field names whose value differs; the audit event lists these names, never the values (payment details are not copied into the log). */
 export function changedFields(before: Template, after: Template): string[] {
-  return (Object.keys(after) as (keyof Template)[]).filter((k) => k !== "logo" && before[k] !== after[k]);
+  return (Object.keys(after) as (keyof Template)[]).filter((k) => k !== "logo" && k !== "gst" && before[k] !== after[k]);
 }
 
 /** Row from the database (or null) to the template every page uses. A missing row means the defaults. */
-export type TemplateRow = Omit<Template, "logo"> & {
+export type TemplateRow = Omit<Template, "logo" | "gst"> & {
   id?: string;
+  gstEnabled?: boolean; gstStateCode?: string | null;
   logoKey?: string | null; logoMime?: string | null; logoWidth?: number | null; logoHeight?: number | null; logoBytes?: number | null; logoSha256?: string | null;
 };
 
@@ -167,7 +171,9 @@ export function templateFrom(row: TemplateRow | null | undefined, envCompany?: s
   if (!row) return { ...DEFAULT_TEMPLATE, companyName: envCompany?.trim() || DEFAULT_TEMPLATE.companyName };
   const { companyName, tagline, address, email, phone, taxId, footerText, paymentInfo, quoteTerms, accentColor, invoicePrefix, quotePrefix, numberYear, numberDigits } = row;
   const logo = logoFrom(row);
-  return { companyName, tagline, address, email, phone, taxId, footerText, paymentInfo, quoteTerms, accentColor, invoicePrefix, quotePrefix, numberYear, numberDigits, ...(logo ? { logo } : {}) };
+  // GST only counts when the switch is on AND the settings still pass the check (a later edit of the tax number cannot leave it half set).
+  const gst = row.gstEnabled && !gstSettingsProblem(true, taxId, row.gstStateCode ?? null) ? { gstin: normaliseGstin(taxId!), stateCode: row.gstStateCode! } : undefined;
+  return { companyName, tagline, address, email, phone, taxId, footerText, paymentInfo, quoteTerms, accentColor, invoicePrefix, quotePrefix, numberYear, numberDigits, ...(logo ? { logo } : {}), ...(gst ? { gst } : {}) };
 }
 
 /** Example numbers shown on the settings page so the effect of a numbering choice is visible before saving. */
