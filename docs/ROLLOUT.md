@@ -22,7 +22,7 @@ These are decisions the code made so it could be built. Each is listed in the se
 | Topic | Assumed | See MEMORY |
 |---|---|---|
 | Who counts as "management" | Management head + Sales head see the pipeline summary | 21 |
-| Leave | Placeholder types, no balances, calendar days, approver = department head else Management head | 19 |
+| Leave | Types and yearly quotas are set by an Administrator or the HR head on `/leave/types` (none until then); day count is a setting; approver = department head else Management head | 19, 89 |
 | Checklists | Placeholder templates; only the HR head runs them | 22 |
 | Employee documents | Employee reads own; HR head reads all and adds/removes; nobody else, including admins | 24 |
 | Expenses / purchases | Approver = department head else Management head; Finance records payment; Operations orders | 25, 27 |

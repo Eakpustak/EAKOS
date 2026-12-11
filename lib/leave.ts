@@ -5,8 +5,8 @@ import type { Prisma } from "@prisma/client";
  * Leave request rules (WORKFLOWS 6, PHASES 6). Pure: no DB, no session.
  *
  * UNCONFIRMED by stakeholders (WORKFLOWS says leave types, balances and the approval chain must be confirmed):
- *  - Leave TYPES below are placeholders; they are plain strings so they can change without a migration.
- *  - NO leave balances. Days are counted as calendar days, inclusive. Nothing is deducted or enforced.
+ *  - Leave TYPES below are the fallback list, offered only while no LeavePolicy is active (lib/leave-balance.ts); types are plain strings.
+ *  - Balances and quotas live in lib/leave-balance.ts. `leaveDays` here is calendar days, inclusive, for display.
  *  - Approval chain: the head of one of the requester's departments (never the requester). If the requester has
  *    no other head to ask (they are a head, or their department has none), the Management head decides.
  *    The approver department is fixed when the request is submitted.

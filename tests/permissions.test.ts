@@ -52,8 +52,9 @@ test("a plain member of a department (not head) gets only what membership gives"
 test("RULES 2.7: the Administrator role alone grants administration and two named exceptions, no private records", () => {
   const got = grantedKeys(person("ADMIN")).sort();
   const admin = PERMISSIONS.filter((p) => p.key.startsWith("admin.")).map((p) => p.key);
-  assert.deepEqual(got, [...admin, "content.author", "content.publish_company", "people.inactive.read"].sort());
-  for (const k of got) assert.ok(!/^(hr|finance|tech|sales|operations)\./.test(k), `Administrator must not reach ${k}`);
+  // hr.leave_types.manage is configuration (type names, quotas, day count), not anyone's record: the user chose that an Administrator sets it up.
+  assert.deepEqual(got, [...admin, "content.author", "content.publish_company", "hr.leave_types.manage", "people.inactive.read"].sort());
+  for (const k of got.filter((x) => x !== "hr.leave_types.manage")) assert.ok(!/^(hr|finance|tech|sales|operations)\./.test(k), `Administrator must not reach ${k}`);
 });
 
 test("department heads get their own area and nothing from an unrelated one", () => {

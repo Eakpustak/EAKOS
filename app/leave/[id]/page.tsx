@@ -8,6 +8,9 @@ import { Flash } from "@/lib/task-ui";
 import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { occurrencesInRange } from "@/lib/holiday-calendar";
 import { MAX_REASON, availableLeaveActions, canViewLeave, leaveDays } from "@/lib/leave";
+import { chargeableDays } from "@/lib/leave-balance";
+import { balancesForUser, loadDayCount, loadHolidaySet } from "@/lib/leave-balance-server";
+import { BalanceList } from "@/lib/leave-balance-ui";
 import { actOnLeave, decideLeaveExtension, requestLeaveChange } from "../actions";
 import { CHANGE_KIND_LABEL, CHANGE_STATUS_LABEL, addDaysStr, changeOptions, decideExtension, leavePhase, onLeaveBanner, type ChangeKind } from "@/lib/leave-change";
 import { LeaveChangeDialog } from "@/lib/leave-change-ui";
@@ -41,6 +44,10 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
   const mine = l.requesterId === user.id;
   const days = leaveDays(l.startDate, l.endDate);
+  // Leave balances: the requester's balance for the year the leave starts, for the person, the approver and HR (all may read this request).
+  const balYear = l.startDate.getUTCFullYear();
+  const [balances, dayCount] = await Promise.all([balancesForUser(l.requesterId, balYear), loadDayCount()]);
+  const charged = dayCount === "calendar" ? days : chargeableDays(l.startDate, l.endDate, dayCount, await loadHolidaySet(balYear, l.endDate.getUTCFullYear(), dayCount));
   const holidays = occurrencesInRange(await db.holiday.findMany({ where: { OR: [{ date: { gte: l.startDate, lte: l.endDate } }, { recurring: true }] } }), l.startDate.toISOString().slice(0, 10), l.endDate.toISOString().slice(0, 10));
 
   return (
@@ -146,12 +153,14 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
             </section>
           )}
           {actions.length === 0 && !mine && !canDecideExt && <Alert kind="info">You can read this request. Only a head of {l.approverDepartment.name} can decide it.</Alert>}
+          {balances.length > 0 && <BalanceList balances={balances} year={balYear} title={mine ? "Your leave balance" : `${l.requester.displayName}'s balance`} />}
           <section className="card">
             <div className="card-head"><h2>Details</h2></div>
             <div className="card-body">
               <dl className="props">
                 <div><dt>Person</dt><dd><Person name={l.requester.displayName} /></dd></div>
                 <div><dt>Type</dt><dd>{l.leaveType}</dd></div>
+                {charged !== days && <div><dt>Charged to balance</dt><dd>{charged} working day{charged === 1 ? "" : "s"}</dd></div>}
                 {holidays.length > 0 && <div><dt>Company holidays inside</dt><dd>{holidays.map((h) => `${fmtDate(new Date(`${h.date}T00:00:00.000Z`))} ${h.name}`).join(", ")}</dd></div>}
                 {l.originalEndDate && <div><dt>First approved until</dt><dd>{fmtDate(l.originalEndDate)}</dd></div>}
                 <div><dt>Approver</dt><dd>Head of {l.approverDepartment.name}</dd></div>
