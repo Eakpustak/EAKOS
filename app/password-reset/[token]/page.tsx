@@ -1,3 +1,4 @@
+import { LogoPlate } from "@/lib/brand";
 import Link from "next/link";
 import { AlertCircle } from "lucide-react";
 import { db } from "@/lib/db";
@@ -24,6 +25,7 @@ export default async function ChooseNewPassword({ params, searchParams }: { para
     <div className="auth">
       <main className="auth-main" id="main">
         <div className="auth-card">
+          <LogoPlate />
           <h1>Choose a new password</h1>
           {!usable ? (
             <>

@@ -1,3 +1,4 @@
+import { BrandMark } from "@/lib/brand";
 import type { Metadata } from "next";
 import { ShieldCheck, Mail, Users } from "lucide-react";
 import { issueFormToken } from "@/lib/enquiry";
@@ -14,7 +15,7 @@ export default function EnquiryPage() {
     <div className="auth">
       <aside className="auth-aside">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">EP</span>
+          <BrandMark />
           <span className="brand-name">EAK PUSTAK<small>Enquiries</small></span>
         </div>
         <div>

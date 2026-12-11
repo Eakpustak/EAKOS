@@ -1,3 +1,4 @@
+import { LogoPlate } from "@/lib/brand";
 import Link from "next/link";
 import { CheckCircle2, AlertCircle } from "lucide-react";
 import { RESET_SENT_MESSAGE } from "@/lib/login-guard";
@@ -19,6 +20,7 @@ export default function PasswordReset({ searchParams }: { searchParams: { sent?:
     <div className="auth">
       <main className="auth-main" id="main">
         <div className="auth-card">
+          <LogoPlate />
           <h1>Forgot password</h1>
           <p className="sub">We&apos;ll email you a link to choose a new password.</p>
           {searchParams.sent === "1" ? (

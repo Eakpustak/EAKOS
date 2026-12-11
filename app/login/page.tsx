@@ -1,4 +1,5 @@
 "use client";
+import { BrandMark, LogoPlate } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { googleLoginError, loginNotice } from "@/lib/account";
@@ -53,7 +54,7 @@ export default function LoginPage() {
     <div className="auth">
       <aside className="auth-aside">
         <div className="brand">
-          <span className="brand-mark" aria-hidden="true">EP</span>
+          <BrandMark />
           <span className="brand-name">EAK PUSTAK<small>Workspace</small></span>
         </div>
         <div>
@@ -68,6 +69,7 @@ export default function LoginPage() {
       </aside>
       <main className="auth-main" id="main">
         <div className="auth-card">
+          <LogoPlate />
           <h1>Sign in</h1>
           <p className="sub">Use the account your administrator created for you.</p>
           <form onSubmit={onSubmit} noValidate={false}>

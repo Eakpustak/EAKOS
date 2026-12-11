@@ -6,9 +6,12 @@
    Light and dark are both first class: follows the OS, and the toggle in the top bar can override it.
    Every text/background pairing below was checked for WCAG AA (4.5:1 text, 3:1 control borders).
 
-   Palette (final design tokens)
-     Primary background  #111827   Sidebar         #263449   Primary accent    #2563EB   Secondary accent #60A5FA
-     Light background    #F8FAFC   Main text       #172033   Muted text        #64748B   Cards            #FFFFFF */
+   Palette: the EAK PUSTAK logo (template-logo.png). Two brand colours and one neutral, nothing else:
+     Navy   #04347E  primary — buttons, links, the sidebar          (white on navy 11.7:1)
+     Orange #EF6D2F  secondary — focus ring, active marker, badges  (3.0:1: shapes only, never text)
+            #B84A14  the same orange when it must be TEXT            (5.2:1 on white)
+     Grey   #37383D  third — main text, like the logo's tagline     (11.7:1 on white)
+   Every text/background pairing was checked for WCAG AA (4.5:1 text, 3:1 shapes and control borders). */
 
 :root {
   color-scheme: light;
@@ -16,7 +19,7 @@
   --surface: #ffffff;            /* cards */
   --surface-muted: #f1f5f9;
   --elevated: #ffffff;
-  --text: #172033;
+  --text: #37383d;               /* logo grey */
   --text-2: #475569;
   --text-3: #64748b;             /* muted text: AA on white and on --bg */
   --text-3-on-muted: #5b6b82;    /* same role, used where text sits on --surface-muted (badges, tags) */
@@ -24,14 +27,17 @@
   --border-strong: #cbd5e1;
   --input-border: #8091a7;       /* 3:1 against the field background */
 
-  --primary: #2563eb;            /* buttons, fills */
-  --primary-hover: #1d4ed8;
-  --primary-soft: #eef4ff;
+  --primary: #04347e;            /* logo navy: buttons, fills */
+  --primary-hover: #032a66;
+  --primary-soft: #e8eef8;
   --primary-ink: #ffffff;
-  --link: #2563eb;               /* accent used as TEXT (links, active labels) */
-  --link-hover: #1d4ed8;
-  --accent-2: #60a5fa;           /* secondary accent: highlights, chart-like fills */
-  --focus: #2563eb;
+  --link: #04347e;               /* navy used as TEXT (links, active labels) */
+  --link-hover: #b84a14;         /* hover turns to the logo orange (text-safe shade) */
+  --accent: #ef6d2f;             /* logo orange: markers, bars, badges — never text */
+  --accent-text: #b84a14;        /* logo orange as text */
+  --accent-soft: #fdeee6;
+  --accent-2: #ef6d2f;           /* highlights, selection, chart-like fills */
+  --focus: #ef6d2f;
 
   --success: #13763a;  --success-soft: #e7f5ec;
   --warning: #955205;  --warning-soft: #fdf2dc;
@@ -39,16 +45,16 @@
   --info:    #1d4ed8;  --info-soft:    #e8f0fb;
 
   /* Sidebar: dark slate in both light and dark mode, so these never change with the theme. */
-  --sb-bg: #263449;
-  --sb-text: #e2e8f0;
-  --sb-text-2: #cbd5e1;
-  --sb-muted: #9fb0c7;
+  --sb-bg: #04347e;              /* logo navy */
+  --sb-text: #eef3fb;
+  --sb-text-2: #c9d6ee;
+  --sb-muted: #a9bbdc;
   --sb-border: rgb(255 255 255 / .1);
   --sb-hover: rgb(255 255 255 / .07);
-  --sb-active: rgb(96 165 250 / .18);
-  --sb-active-text: #dbeafe;
-  --sb-accent: #60a5fa;
-  --sb-accent-ink: #0f172a;
+  --sb-active: rgb(239 109 47 / .2);
+  --sb-active-text: #ffffff;
+  --sb-accent: #f58a55;          /* logo orange, lifted to 4.8:1 on the navy sidebar */
+  --sb-accent-ink: #1f1206;
   --sb-card: rgb(255 255 255 / .06);
 
   --radius-sm: 6px;
@@ -81,13 +87,17 @@
     --border-strong: #3a4a63;
     --input-border: #5b6b84;
 
-    --primary: #2563eb;
-    --primary-hover: #1d4ed8;
-    --primary-soft: #1b2d52;
+    --primary: #2b5fb8;
+    --primary-hover: #234f9c;
+    --primary-soft: #1a2a4a;
     --primary-ink: #ffffff;
-    --link: #60a5fa;
-    --link-hover: #93c5fd;
-    --focus: #60a5fa;
+    --link: #8fb3f0;
+    --link-hover: #f58a55;
+    --accent: #f58a55;
+    --accent-text: #f58a55;
+    --accent-soft: #3a2116;
+    --accent-2: #f58a55;
+    --focus: #f58a55;
 
     --success: #4ade80;  --success-soft: #12301f;
     --warning: #fbbf24;  --warning-soft: #33260c;
@@ -113,13 +123,17 @@
   --border-strong: #3a4a63;
   --input-border: #5b6b84;
 
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-soft: #1b2d52;
+  --primary: #2b5fb8;
+  --primary-hover: #234f9c;
+  --primary-soft: #1a2a4a;
   --primary-ink: #ffffff;
-  --link: #60a5fa;
-  --link-hover: #93c5fd;
-  --focus: #60a5fa;
+  --link: #8fb3f0;
+  --link-hover: #f58a55;
+  --accent: #f58a55;
+  --accent-text: #f58a55;
+  --accent-soft: #3a2116;
+  --accent-2: #f58a55;
+  --focus: #f58a55;
 
   --success: #4ade80;  --success-soft: #12301f;
   --warning: #fbbf24;  --warning-soft: #33260c;
@@ -161,11 +175,11 @@ svg.ic { width: 1.1rem; height: 1.1rem; flex: none; }
 .brand { display: flex; align-items: center; gap: .65rem; padding: .2rem .55rem .85rem; text-decoration: none; color: var(--text); }
 .brand:hover { color: var(--text); }
 .sidebar .brand { color: var(--sb-text); }
-.brand-mark {
-  display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 9px;
-  background: var(--primary); color: var(--primary-ink); font-family: var(--font-display); font-weight: 800; font-size: .78rem; letter-spacing: .02em;
-  box-shadow: inset 0 -2px 0 rgb(0 0 0 / .14);
-}
+.brand-mark { display: block; width: 2.1rem; height: 2.1rem; flex: none; border-radius: 50%; }
+.sidebar .brand-mark, .auth-aside .brand-mark { box-shadow: 0 0 0 2px rgb(255 255 255 / .85); }
+/* The full logo has navy and grey lettering, so it always sits on a white plate (also in dark mode). */
+.logo-plate { display: flex; justify-content: center; background: #fff; border-radius: var(--radius-lg); padding: .75rem 1rem; margin: 0 0 1.25rem; }
+.logo-plate img { width: 100%; max-width: 15rem; height: auto; }
 .brand-name { font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
 .brand-name small { display: block; font-family: var(--font); font-weight: 500; font-size: .75rem; color: var(--text-3); letter-spacing: 0; }
 .sidebar .brand-name small { color: var(--sb-muted); }
@@ -206,7 +220,7 @@ svg.ic { width: 1.1rem; height: 1.1rem; flex: none; }
 .sidebar-foot .who { min-width: 0; flex: 1; line-height: 1.25; }
 .sidebar-foot .who b { display: block; font-size: .85rem; font-weight: 600; color: var(--sb-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-foot .who span { display: block; font-size: .75rem; color: var(--sb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sidebar .avatar { background: rgb(96 165 250 / .2); color: var(--sb-active-text); }
+.sidebar .avatar { background: rgb(245 138 85 / .22); color: var(--sb-active-text); }
 .sidebar button.ghost { color: var(--sb-text-2); }
 .sidebar button.ghost:hover { background: var(--sb-hover); color: #fff; }
 
@@ -510,7 +524,7 @@ dialog .dlg-foot { display: flex; justify-content: flex-end; gap: .5rem; padding
 .auth { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); min-height: 100vh; background: var(--bg); }
 .auth-aside {
   position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; padding: 2.75rem;
-  background: #111827; color: #e8edf5; border-right: 1px solid var(--sb-bg);
+  background: #04347e; color: #eef3fb; border-right: 1px solid var(--sb-bg);
 }
 .auth-aside::before {
   content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
@@ -519,13 +533,13 @@ dialog .dlg-foot { display: flex; justify-content: flex-end; gap: .5rem; padding
 }
 .auth-aside > * { position: relative; }
 .auth-aside .brand { color: inherit; padding: 0; }
-.auth-aside .brand-mark { background: #2563eb; color: #fff; }
-.auth-aside .brand-name small { color: #94a3b8; }
+.auth-aside .brand-mark { background: transparent; }
+.auth-aside .brand-name small { color: #c9d6ee; }
 .auth-aside h2 { font-size: 2rem; line-height: 1.18; letter-spacing: -.025em; margin: 0 0 1.1rem; max-width: 17ch; font-weight: 800; color: #fff; }
-.auth-aside ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; color: #cbd5e1; }
+.auth-aside ul { list-style: none; padding: 0; margin: 0; display: grid; gap: .75rem; color: #dfe7f5; }
 .auth-aside li { display: flex; gap: .65rem; align-items: center; }
-.auth-aside li .ic { color: #60a5fa; }
-.auth-aside small { color: #94a3b8; }
+.auth-aside li .ic { color: #f58a55; }
+.auth-aside small { color: #c9d6ee; }
 .auth-main { display: grid; place-items: center; padding: 2rem 1.25rem; }
 .auth-card { width: 100%; max-width: 24rem; padding: 2rem; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-md); }
 .auth-card h1 { font-size: 1.55rem; letter-spacing: -.025em; margin: 0 0 .35rem; }
@@ -1029,7 +1043,7 @@ dialog .dlg-body textarea { width: 100%; }
 .qr svg { width: 100%; height: 100%; display: block; }
 .recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem 1.5rem; list-style: none; padding: 0; margin: .75rem 0 1rem; font-size: 1rem; }
 ol.steps { padding-left: 1.25rem; display: grid; gap: .6rem; margin: 0 0 1rem; }
-.mention { color: var(--accent, inherit); font-weight: 600; }
+.mention { color: var(--accent-text); font-weight: 600; }
 
 /* Calendar (app/calendar) */
 .cal { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
@@ -1038,7 +1052,7 @@ ol.steps { padding-left: 1.25rem; display: grid; gap: .6rem; margin: 0 0 1rem; }
 .cal-day { min-height: 6.5rem; padding: .3rem .35rem; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: .78rem; }
 .cal-row > .cal-day:last-child { border-right: 0; }
 .cal-day.out { opacity: .5; }
-.cal-day.today .cal-num { background: var(--accent, #2563eb); color: #fff; border-radius: 999px; padding: 0 .4rem; }
+.cal-day.today .cal-num { background: var(--primary); color: var(--primary-ink); border-radius: 999px; padding: 0 .4rem; }
 .cal-num { font-weight: 600; }
 .cal-day ul { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; }
 .cal-item { display: block; padding: .05rem .3rem; border-radius: 4px; border-left: 3px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1046,8 +1060,8 @@ ol.steps { padding-left: 1.25rem; display: grid; gap: .6rem; margin: 0 0 1rem; }
 .cal-item.holiday { border-left-color: #16a34a; }
 .cal-item.leave { border-left-color: #9333ea; }
 .cal-item.team-leave { border-left-color: #c084fc; }
-.cal-item.meeting { border-left-color: #2563eb; }
-.cal-item.task { border-left-color: #ea580c; }
+.cal-item.meeting { border-left-color: var(--primary); }
+.cal-item.task { border-left-color: var(--accent); }
 .cal-item.done { text-decoration: line-through; opacity: .7; }
 .cal-legend { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
 .cal-legend .cal-item { display: inline-block; }

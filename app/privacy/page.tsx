@@ -1,3 +1,4 @@
+import { BrandMark } from "@/lib/brand";
 import type { Metadata } from "next";
 import Link from "next/link";
 
@@ -11,7 +12,7 @@ export default function PrivacyPage() {
   return (
     <main className="legal" id="main">
       <header className="legal-head">
-        <Link href="/login" className="legal-brand"><span className="brand-mark" aria-hidden="true">EP</span>EAK PUSTAK Workspace</Link>
+        <Link href="/login" className="legal-brand"><BrandMark />EAK PUSTAK Workspace</Link>
         <h1>Privacy policy</h1>
         <p className="legal-meta">Last updated {UPDATED}</p>
       </header>
