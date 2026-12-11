@@ -1,11 +1,12 @@
 import "./globals.css";
 import type { Metadata, Viewport } from "next";
-import { Inter, Manrope } from "next/font/google";
+import localFont from "next/font/local";
 import { NavProgress } from "@/lib/nav-progress";
 
-// Self-hosted at build time by next/font: no runtime request to Google, no layout shift. Manrope = headings and numbers, Inter = body.
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-manrope", display: "swap", weight: ["600", "700", "800"] });
+// Fonts ship with the app (app/fonts, SIL Open Font License, from Fontsource), so the build never downloads from Google
+// Fonts: that download broke CI builds. Variable fonts: one file covers every weight. Manrope = headings and numbers, Inter = body.
+const inter = localFont({ src: "./fonts/inter-latin.woff2", variable: "--font-inter", display: "swap", weight: "100 900" });
+const manrope = localFont({ src: "./fonts/manrope-latin.woff2", variable: "--font-manrope", display: "swap", weight: "200 800" });
 
 export const metadata: Metadata = { title: { default: "EAK PUSTAK Workspace", template: "%s · EAK PUSTAK" }, description: "Company workspace for tasks and coordination." };
 /** Deep Navy: colours the browser bar on phones. */
