@@ -19,6 +19,8 @@ import { LIVE_PROJECT_STATUSES } from "@/lib/projects";
 import { BLOCKER_REASON_MAX, blockedFor, currentProjectBlocker } from "@/lib/blockers";
 import { SubmitButton } from "@/lib/submit-button";
 
+import { AttachmentsCard } from "@/lib/attachments-ui";
+
 export const dynamic = "force-dynamic";
 
 export default async function ProjectDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
@@ -414,6 +416,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
               )}
             </div>
           </section>
+          <AttachmentsCard type="project" id={p.id} userId={user.id} status={p.status} />
         </aside>
       </div>
     </Shell>

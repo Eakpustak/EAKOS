@@ -10,6 +10,8 @@ import { MAX_NOTE, MAX_ORDERREF, availablePurchaseActions, canViewPurchase, form
 import { actOnPurchase } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
+import { AttachmentsCard } from "@/lib/attachments-ui";
+
 export const dynamic = "force-dynamic";
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", approve: "Approved", reject: "Rejected", cancel: "Cancelled", order: "Order recorded", receive: "Marked as received" };
@@ -145,6 +147,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
               </dl>
             </div>
           </section>
+          <AttachmentsCard type="purchase" id={x.id} userId={user.id} status={x.status} />
         </aside>
       </div>
     </Shell>

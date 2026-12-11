@@ -11,6 +11,8 @@ import { availableServiceActions, canAssign, canViewService, priorityLabel } fro
 import { actOnService, assignService } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
+import { AttachmentsCard } from "@/lib/attachments-ui";
+
 export const dynamic = "force-dynamic";
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", assign: "Assigned", start: "Work started", resolve: "Marked as resolved", reopen: "Reopened", close: "Closed", decline: "Declined", cancel: "Cancelled" };
@@ -155,6 +157,7 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
               </dl>
             </div>
           </section>
+          <AttachmentsCard type="service" id={x.id} userId={user.id} status={x.status} />
         </aside>
       </div>
     </Shell>
