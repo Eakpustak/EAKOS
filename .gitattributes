@@ -1,2 +1,6 @@
-# Never convert line endings in binary files (fonts break if they change).
+# Never convert line endings in binary files (a PDF, image or font breaks if they change).
+*.pdf binary
+*.png binary
+*.ico binary
+*.jpg binary
 *.woff2 binary
