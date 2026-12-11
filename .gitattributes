@@ -1,0 +1,5 @@
+# Never convert line endings in binary files (a PDF breaks if they change).
+*.pdf binary
+*.png binary
+*.ico binary
+*.jpg binary
