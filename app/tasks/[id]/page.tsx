@@ -16,6 +16,8 @@ import { SubmitButton } from "@/lib/submit-button";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
+import { splitMentions } from "@/lib/mentions";
+
 export const dynamic = "force-dynamic";
 
 export default async function TaskDetail({
@@ -99,7 +101,7 @@ export default async function TaskDetail({
                       <Avatar name={c.author.displayName} />
                       <div className="comment-body">
                         <header><b>{c.author.displayName}</b><time className="muted" dateTime={c.createdAt.toISOString()}>{fmtDateTime(c.createdAt)}</time></header>
-                        <p className="desc">{c.body}</p>
+                        <p className="desc">{splitMentions(c.body).map((part, i) => part.mention ? <b key={i} className="mention">{part.text}</b> : part.text)}</p>
                       </div>
                     </li>
                   ))}
@@ -107,7 +109,7 @@ export default async function TaskDetail({
               )}
               <form action={addComment}>
                 <input type="hidden" name="taskId" value={task.id} />
-                <Field id="body" label="Add a comment" required>
+                <Field id="body" label="Add a comment" required hint="To tell a colleague, type @ and the part of their email before the @ (for example @asha). Only people who can open this task are told.">
                   <textarea id="body" name="body" rows={3} maxLength={4000} required placeholder="Share an update or ask a question" />
                 </Field>
                 <div className="btn-row" style={{ marginTop: ".75rem" }}><SubmitButton ><Send className="ic" aria-hidden="true" />Post comment</SubmitButton></div>

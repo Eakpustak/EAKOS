@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { verifyAssignment, verifyReassignment } from "@/lib/assignment-server";
 import { parseBlockerReason } from "@/lib/blockers";
+import { extractHandles, resolveHandles } from "@/lib/mentions";
 import { canAccessTask, dueStr, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL } from "@/lib/tasks";
 import { fail, issueField, runForm } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
@@ -234,6 +235,17 @@ export async function addComment(formData: FormData) {
   const { user, task } = await loadAccessible(id);
   const body = z.string().trim().min(1, "Write a comment first").max(4000, "Comment is too long (max 4000)").safeParse(formData.get("body") ?? "");
   if (!body.success) back(path, "error", body.error.issues[0].message);
+  // @mentions (lib/mentions.ts): only colleagues who can already open this task are told; anyone else is silently ignored.
+  const handles = extractHandles(body.data!);
+  const mentioned = new Set<string>();
+  if (handles.length) {
+    const people = await db.user.findMany({
+      where: { status: "ACTIVE", OR: handles.map((h) => ({ email: { startsWith: `${h}@`, mode: "insensitive" as const } })) },
+      select: { id: true, email: true, systemRole: true, memberships: { select: { departmentId: true, type: true, isPrimary: true, department: { select: { slug: true } } } } },
+    });
+    const ids = new Set(resolveHandles(handles, people).values());
+    for (const p of people) if (ids.has(p.id) && p.id !== user.id && canAccessTask(p as unknown as Parameters<typeof canAccessTask>[0], task)) mentioned.add(p.id);
+  }
   try {
     await db.$transaction(async (tx) => {
       await tx.taskComment.create({ data: { taskId: task.id, authorId: user.id, body: body.data } });
@@ -241,7 +253,11 @@ export async function addComment(formData: FormData) {
       const notify = new Set([task.creatorId, task.assigneeId]);
       notify.delete(user.id);
       for (const uid of notify) {
+        if (mentioned.has(uid)) continue;
         await tx.notification.create({ data: { userId: uid, type: "task.comment", title: "New comment on a task", taskId: task.id } });
+      }
+      for (const uid of mentioned) {
+        await tx.notification.create({ data: { userId: uid, type: "task.mention", title: "You were mentioned in a task comment", taskId: task.id } });
       }
     });
   } catch (e) {

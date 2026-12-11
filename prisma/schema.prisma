@@ -144,6 +144,9 @@ model User {
   leaveAdjustments  LeaveBalanceAdjustment[] @relation("LeaveAdjustmentFor")
   leaveAdjustmentsMade LeaveBalanceAdjustment[] @relation("LeaveAdjustmentBy")
   attachmentsUploaded Attachment[] @relation("AttachmentUploader")
+  taskSchedulesCreated TaskSchedule[] @relation("TaskScheduleCreator")
+  taskSchedulesOwned   TaskSchedule[] @relation("TaskScheduleAssignee")
+  timeEntries          TimeEntry[]
 }
 
 model Department {
@@ -163,6 +166,7 @@ model Department {
   purchasesToReview PurchaseRequest[]
   serviceRequests   ServiceRequest[]
   monitors           Monitor[]
+  taskSchedules TaskSchedule[]
 }
 
 model DepartmentMembership {
@@ -190,6 +194,52 @@ model AuditEvent {
 
   @@index([createdAt])
   @@index([resourceType, resourceId])
+}
+
+/// A task that repeats (lib/task-schedules.ts). The housekeeping job creates the next task `leadDays` before it is due.
+model TaskSchedule {
+  id           String       @id @default(cuid())
+  title        String
+  description  String?
+  priority     TaskPriority @default(NORMAL)
+  creatorId    String
+  assigneeId   String
+  departmentId String?
+  /// DAILY, WEEKDAYS, WEEKLY or MONTHLY; `interval` = every N days, weeks or months (1 for WEEKDAYS).
+  frequency    String
+  interval     Int          @default(1)
+  /// MONTHLY: the day of the month asked for (29-31 fall back to the month's last day).
+  anchorDay    Int?
+  nextDueOn    DateTime     @db.Date
+  leadDays     Int          @default(0)
+  active       Boolean      @default(true)
+  lastRunOn    DateTime?    @db.Date
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  creator      User         @relation("TaskScheduleCreator", fields: [creatorId], references: [id])
+  assignee     User         @relation("TaskScheduleAssignee", fields: [assigneeId], references: [id])
+  department   Department?  @relation(fields: [departmentId], references: [id])
+  tasks        Task[]
+
+  @@index([active, nextDueOn])
+}
+
+/// Time spent, by a person, on a day (lib/timesheets.ts). Optionally against a task or project they can open.
+model TimeEntry {
+  id        String   @id @default(cuid())
+  userId    String
+  workDate  DateTime @db.Date
+  minutes   Int
+  taskId    String?
+  projectId String?
+  note      String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  task      Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, workDate])
+  @@index([workDate])
 }
 
 enum TaskStatus {
@@ -241,6 +291,12 @@ model Task {
   @@index([departmentId])
   @@index([dueAt])
   @@index([leadId])
+  /// Recurring tasks (lib/task-schedules.ts): the schedule that created this task, if any.
+  scheduleId    String?
+  schedule      TaskSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  timeEntries   TimeEntry[]
+
+  @@index([scheduleId])
 }
 
 model TaskComment {
@@ -591,6 +647,7 @@ model Project {
   @@index([departmentId, status])
   @@index([ownerId, status])
   monitors           Monitor[]
+  timeEntries   TimeEntry[]
 }
 
 /// One line of a project's history: creation and every status change (with who and an optional note). Never edited or deleted,
