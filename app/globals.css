@@ -1020,3 +1020,6 @@ dialog .dlg-body .field { margin-top: .85rem; }
 dialog .dlg-body textarea { width: 100%; }
 /* B2: inline buttons sit under the row's title, so the table keeps its width. */
 .cell-actions { margin-top: .5rem; }
+
+/* Leave balances: radio choices stacked, no fieldset chrome. */
+.radio-list { display: grid; gap: .5rem; border: 0; padding: 0; margin: 0 0 .75rem; }

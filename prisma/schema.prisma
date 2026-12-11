@@ -130,6 +130,9 @@ model User {
   serviceRequested  ServiceRequest[]      @relation("ServiceRequester")
   serviceAssigned   ServiceRequest[]      @relation("ServiceAssignee")
   serviceEvents     ServiceEvent[]
+  leavePoliciesCreated LeavePolicy[]       @relation("LeavePolicyCreator")
+  leaveAdjustments  LeaveBalanceAdjustment[] @relation("LeaveAdjustmentFor")
+  leaveAdjustmentsMade LeaveBalanceAdjustment[] @relation("LeaveAdjustmentBy")
 }
 
 model Department {
@@ -746,6 +749,42 @@ model LeaveRequest {
   @@index([requesterId, status])
   @@index([approverDepartmentId, status])
   @@index([startDate, endDate])
+}
+
+/// Leave types and yearly quotas (lib/leave-balance.ts). Managed by an Administrator or the HR head. The table starts empty: while no
+/// active type exists the fixed list in lib/leave.ts is offered and nothing is limited. Requests match a type by name, so `name` never changes.
+model LeavePolicy {
+  id              String   @id @default(cuid())
+  name            String   @unique
+  /// Days per calendar year. Null = no limit (for example Unpaid): counted, never refused for balance.
+  annualDays      Int?
+  /// Unused days carried into the next year, at most this many.
+  carryForwardMax Int      @default(0)
+  active          Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  createdBy       User     @relation("LeavePolicyCreator", fields: [createdById], references: [id])
+  adjustments     LeaveBalanceAdjustment[]
+}
+
+/// A change to one person's balance of one type for one year, made by the HR head with a reason (joining mid-year, comp-off, correction).
+/// Never edited or deleted: a mistake is undone with an opposite adjustment.
+model LeaveBalanceAdjustment {
+  id          String      @id @default(cuid())
+  userId      String
+  policyId    String
+  year        Int
+  days        Int
+  reason      String
+  createdById String
+  createdAt   DateTime    @default(now())
+  user        User        @relation("LeaveAdjustmentFor", fields: [userId], references: [id])
+  createdBy   User        @relation("LeaveAdjustmentBy", fields: [createdById], references: [id])
+  policy      LeavePolicy @relation(fields: [policyId], references: [id])
+
+  @@index([userId, year])
 }
 
 /// Company holiday (reference data, one per calendar date). Date-only (midnight UTC). Informational:

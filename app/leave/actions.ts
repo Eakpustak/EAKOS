@@ -12,9 +12,13 @@ import { CHANGE_NOTIFY, decideExtension, decideLeaveChange } from "@/lib/leave-c
 import { changeWatchers, recordPayAdjustments } from "@/lib/leave-change-server";
 import { todayStr } from "@/lib/tasks";
 import {
-  LEAVE_NOTIFY, MANAGEMENT_SLUG, MAX_REASON, canViewLeave, chooseApproverDepartment, decideLeave, isLeaveType, overlaps,
+  LEAVE_NOTIFY, MANAGEMENT_SLUG, MAX_REASON, canViewLeave, chooseApproverDepartment, decideLeave, overlaps,
   validateLeaveDates, type LeaveAction,
 } from "@/lib/leave";
+import { checkBalance, loadOfferedTypes } from "@/lib/leave-balance-server";
+
+/** Thrown inside a transaction when the leave balance would go below zero; the message is for the person. */
+class BalanceError extends Error {}
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(path: string, kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -51,7 +55,7 @@ async function submitLeaveBody(formData: FormData) {
     if (dup.requesterId !== user.id) fail("Could not submit the request.");
     redirect(`/leave/${dup.id}`);
   }
-  if (!isLeaveType(d.leaveType)) fail("Choose a leave type.", "leaveType");
+  if (!(await loadOfferedTypes()).includes(d.leaveType)) fail("Choose a leave type.", "leaveType");
   const dateError = validateLeaveDates(d.startDate, d.endDate, todayStr());
   if (dateError) fail(dateError);
   const start = new Date(`${d.startDate}T00:00:00.000Z`);
@@ -80,6 +84,9 @@ async function submitLeaveBody(formData: FormData) {
   let leaveId: string;
   try {
     const l = await db.$transaction(async (tx) => {
+      // Leave balances: pending requests hold their days, so the new one must fit what is left.
+      const short = await checkBalance(tx, user.id, { leaveType: d.leaveType, startDate: start, endDate: end, status: "PENDING" }, null);
+      if (short) throw new BalanceError(short);
       const created = await tx.leaveRequest.create({
         data: { requesterId: user.id, leaveType: d.leaveType, startDate: start, endDate: end, reason: d.reason || null, approverDepartmentId: approverDepartmentId!, clientToken: d.clientToken },
       });
@@ -91,6 +98,7 @@ async function submitLeaveBody(formData: FormData) {
     });
     leaveId = l.id;
   } catch (e) {
+    if (e instanceof BalanceError) fail(e.message, "leaveType");
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const again = await db.leaveRequest.findUnique({ where: { clientToken: d.clientToken } });
       if (again && again.requesterId === user.id) redirect(`/leave/${again.id}`);
@@ -128,6 +136,11 @@ export async function actOnLeave(formData: FormData) {
   try {
     await db.$transaction(async (tx) => {
       const decided = act === "approve" || act === "reject";
+      // Leave balances: re-checked at approval, because a type's quota or the person's other leave may have changed since the request.
+      if (act === "approve") {
+        const short = await checkBalance(tx, l.requesterId, { leaveType: l.leaveType, startDate: l.startDate, endDate: l.endDate, status: "APPROVED" }, l.id);
+        if (short) throw new BalanceError(short);
+      }
       const res = await tx.leaveRequest.updateMany({
         where: { id: l.id, status: l.status },
         data: { status: ok.to, ...(decided ? { decidedById: user.id, decidedAt: new Date(), decisionNote: ok.note } : {}) },
@@ -147,6 +160,7 @@ export async function actOnLeave(formData: FormData) {
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This request changed since you opened it. Review it and try again.");
+    if (e instanceof BalanceError) back(path, "error", `It can't be approved: ${e.message}`);
     console.error("actOnLeave failed", e);
     back(path, "error", "That could not be saved. Nothing was changed.");
   }
@@ -194,6 +208,11 @@ export async function requestLeaveChange(formData: FormData) {
   try {
     await db.$transaction(async (tx) => {
       const watchers = await changeWatchers(tx, l);
+      // Leave balances: an extension is checked when asked (so nobody waits on one that can't be approved) and again when approved.
+      if (ok.kind === "EXTEND") {
+        const short = await checkBalance(tx, l.requesterId, { leaveType: l.leaveType, startDate: l.startDate, endDate: ok.toEnd, status: "APPROVED" }, l.id);
+        if (short) throw new BalanceError(short);
+      }
       const change = await tx.leaveChange.create({
         data: { leaveId: l.id, kind: ok.kind, fromEnd: l.endDate, toEnd: ok.toEnd, status: ok.status, reason: ok.reason, requestedById: user.id },
       });
@@ -220,6 +239,7 @@ export async function requestLeaveChange(formData: FormData) {
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This leave changed since you opened it. Review it and try again.");
+    if (e instanceof BalanceError) back(path, "error", e.message);
     // The partial unique index allows one waiting extension per leave.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") back(path, "ok", "An extension is already waiting for a decision.");
     console.error("requestLeaveChange failed", e);
@@ -253,6 +273,8 @@ export async function decideLeaveExtension(formData: FormData) {
       const res = await tx.leaveChange.updateMany({ where: { id: c.id, status: "PENDING" }, data: { status: ok.to, decidedById: user.id, decidedAt: now, decisionNote: ok.note } });
       if (res.count !== 1) throw new Error("STALE");
       if (ok.to === "APPROVED") {
+        const short = await checkBalance(tx, l.requesterId, { leaveType: l.leaveType, startDate: l.startDate, endDate: c.toEnd, status: "APPROVED" }, l.id);
+        if (short) throw new BalanceError(short);
         const moved = await tx.leaveRequest.updateMany({
           where: { id: l.id, status: "APPROVED", endDate: c.fromEnd },
           data: { endDate: c.toEnd, ...(l.originalEndDate ? {} : { originalEndDate: l.endDate }) },
@@ -273,6 +295,7 @@ export async function decideLeaveExtension(formData: FormData) {
     });
   } catch (e) {
     if (e instanceof Error && e.message === "STALE") back(path, "error", "This leave changed since the extension was asked. Nothing was changed.");
+    if (e instanceof BalanceError) back(path, "error", `The extension can't be approved: ${e.message}`);
     console.error("decideLeaveExtension failed", e);
     back(path, "error", "That could not be saved. Nothing was changed.");
   }

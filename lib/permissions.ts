@@ -108,6 +108,8 @@ export const PERMISSIONS: readonly Permission[] = [
   P("hr.documents.read_all", "hr", "Open every employee document, including private ones", "company", "The head of Human Resources", isDocHrHead),
   P("hr.documents.manage", "hr", "Add and remove employee documents (never your own)", "company", "The head of Human Resources", isDocHrHead),
   P("hr.leave.read_all", "hr", "See every leave request", "company", "The head of Human Resources", isHrHead),
+  P("hr.leave_types.manage", "hr", "Define leave types, yearly quotas and how leave days are counted", "company", "An Administrator or the head of Human Resources", (u) => isAdmin(u) || isHrHead(u)),
+  P("hr.leave_balances.manage", "hr", "See everyone's leave balance and adjust it with a reason (never your own)", "company", "The head of Human Resources", isHrHead),
   P("hr.salary.manage", "hr", "Maintain salary records and structure, and prepare, publish and mark payslips paid (never your own)", "company", "The head of Human Resources", canManageSalary),
   P("hr.holidays.manage", "hr", "Manage the holiday calendar", "company", "The head of Human Resources", canManageHolidays),
   P("hr.checklists.manage", "hr", "Run onboarding and offboarding checklists", "company", "The head of Human Resources", canManageCases),
