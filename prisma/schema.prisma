@@ -143,6 +143,7 @@ model User {
   leavePoliciesCreated LeavePolicy[]       @relation("LeavePolicyCreator")
   leaveAdjustments  LeaveBalanceAdjustment[] @relation("LeaveAdjustmentFor")
   leaveAdjustmentsMade LeaveBalanceAdjustment[] @relation("LeaveAdjustmentBy")
+  attachmentsUploaded Attachment[] @relation("AttachmentUploader")
 }
 
 model Department {
@@ -948,6 +949,25 @@ model EmployeeDocument {
   @@index([subjectId, createdAt])
   @@index([visibility])
   @@index([expiresOn])
+}
+
+/// A file attached to a work item (lib/attachments.ts): a task, project, service request, expense or purchase request.
+/// Polymorphic on purpose (one table, one download route); who may open it is decided by the parent's own access rule, checked on
+/// every read. Bytes live in the private document store under `storageKey`, never in the database.
+model Attachment {
+  id           String   @id @default(cuid())
+  parentType   String
+  parentId     String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  storageKey   String   @unique
+  uploadedById String
+  createdAt    DateTime @default(now())
+  uploadedBy   User     @relation("AttachmentUploader", fields: [uploadedById], references: [id])
+
+  @@index([parentType, parentId, createdAt])
 }
 
 enum DocumentVisibility {

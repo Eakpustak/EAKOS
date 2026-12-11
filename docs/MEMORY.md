@@ -1979,3 +1979,11 @@ User decision: GST is a switch that can be turned on or off.
 - `lib/invoice-reminders.ts` (pure): stages `before` (N days ahead, 0 = off), `due`, `overdue-1..max` every `repeatDays`; only SENT / PARTIALLY_PAID with money owed. Settings in AppSetting `invoices.reminders`; client emails start OFF.
 - `lib/invoice-reminders-server.ts`: `runInvoiceReminders` runs in the housekeeping worker (every 15 minutes). The day after the due date the invoice's creator (or the Finance heads, if the creator left) gets one "An invoice is overdue" notification, always. Client emails only when switched on and SMTP is set; the row is claimed before sending, so a stage never goes twice; a down job sends only the CURRENT stage. Failures are recorded and shown, not retried.
 - Invoice page: reminder log + "Email a reminder" (Finance managers, once a day by hand). Settings page `/sales-invoices/reminders`.
+
+## 93. File attachments (2026-12-11, WRITTEN; RULES AND WIRING TESTED; TYPE-CHECKED; MIGRATION NOT APPLIED; NOT CLICKED IN A BROWSER)
+
+- Migration `20270102000000_attachments` (additive): one `Attachment` table, polymorphic on (`parentType`, `parentId`) for task, project, service, expense, purchase. Bytes in the existing private document store (`DOCUMENTS_DIR`).
+- `lib/attachments.ts` (pure): PDF/PNG/JPEG by content sniffing, 5 MB, 20 per item, cleaned file names; removal by the uploader only, and on expenses/purchases only while SUBMITTED (receipts are evidence once decided).
+- `lib/attachments-server.ts` `parentAccess` applies the parent's own rule (canAccessTask, canAccessProject, canViewService, canViewExpense, canViewPurchase) on every upload, removal and download (`/api/attachments/[id]`, audited when denied). Missing and forbidden look the same.
+- `AttachmentsCard` sits at the end of the side column on the five item pages. No notification on upload (deliberately quiet).
+- Parents are never hard-deleted today, so no cascade is needed; if one ever is, delete its attachments too.

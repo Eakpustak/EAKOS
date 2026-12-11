@@ -14,6 +14,8 @@ import { canReassignTask, sortPeople } from "@/lib/assignment";
 import { addComment, editTask, reassignTask, updateStatus } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
+import { AttachmentsCard } from "@/lib/attachments-ui";
+
 export const dynamic = "force-dynamic";
 
 export default async function TaskDetail({
@@ -206,6 +208,7 @@ export default async function TaskDetail({
               </details>
             )}
           </section>
+          <AttachmentsCard type="task" id={task.id} userId={user.id} status={task.status} />
         </aside>
       </div>
     </Shell>

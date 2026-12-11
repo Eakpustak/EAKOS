@@ -10,6 +10,8 @@ import { MAX_NOTE, MAX_PAYREF, availableExpenseActions, canViewExpense, formatMo
 import { actOnExpense } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
+import { AttachmentsCard } from "@/lib/attachments-ui";
+
 export const dynamic = "force-dynamic";
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", approve: "Approved", reject: "Rejected", cancel: "Cancelled", pay: "Marked as paid" };
@@ -116,6 +118,7 @@ export default async function ExpenseDetail({ params, searchParams }: { params: 
               </dl>
             </div>
           </section>
+          <AttachmentsCard type="expense" id={x.id} userId={user.id} status={x.status} />
         </aside>
       </div>
     </Shell>

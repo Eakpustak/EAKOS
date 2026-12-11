@@ -159,7 +159,7 @@ const RECORD_LEVEL = new Set([
   // decided on a loaded record (owner, assignee, member), so the catalogue lists them as `work.*` with no role-level answer
   "canAccessLead", "canManageLead", "canHandOverLead", "canAccessProject", "canManageProject", "canCreateFromHandover", "canAccessTask",
   "canAccessHandover", "canReadDocument", "canManageDocuments", "canViewProfile", "canViewLeave", "canViewExpense", "canViewPurchase",
-  "canViewService", "canViewCase", "canOwnItem", "canAssign", "canAssignRole", "canConvert", "canAssignIncident", "canReadItem",
+  "canViewService", "canViewCase", "canOwnItem", "canAssign", "canAssignRole", "canConvert", "canAssignIncident", "canReadItem", "canRemoveAttachment",
   "canEditItem", "canManageItem", "canPublishItem", "canPublishTo", "canEditInvoice", "canEditQuotation",
   // V3: decided on a loaded lead (owner or Sales head, and its stage); listed in the catalogue as work.quotations.draft. Send, accept and convert stay finance.records.manage
   "canQuoteLead", "canReadDealQuotation", "canEditDealQuotation",
