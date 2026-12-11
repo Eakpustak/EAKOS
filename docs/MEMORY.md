@@ -1987,3 +1987,10 @@ User decision: GST is a switch that can be turned on or off.
 - `lib/attachments-server.ts` `parentAccess` applies the parent's own rule (canAccessTask, canAccessProject, canViewService, canViewExpense, canViewPurchase) on every upload, removal and download (`/api/attachments/[id]`, audited when denied). Missing and forbidden look the same.
 - `AttachmentsCard` sits at the end of the side column on the five item pages. No notification on upload (deliberately quiet).
 - Parents are never hard-deleted today, so no cascade is needed; if one ever is, delete its attachments too.
+
+## 94. CSV export, bulk import, reports (2026-12-11, WRITTEN; PURE PARTS AND WIRING TESTED; TYPE-CHECKED; NO MIGRATION; NOT CLICKED IN A BROWSER)
+
+- `lib/csv.ts`: RFC 4180 parse/write, formula-injection guard (= + - @ tab CR get an apostrophe), BOM for Excel, row/cell caps.
+- Exports `/api/export/[kind]` (`lib/csv-export.ts`): tasks (visibleTaskWhere), leave (all for the HR head, else own), expenses (all for the Finance head, else own), sales invoices and clients (`finance.records.read`), people (admin). Same rules as the list pages; leave reasons and decision notes are never exported; every export is audited (`export.csv`). Department heads export only their OWN expenses/leave (not their department's) — simpler, and they still see them on screen.
+- Import `/import` (`lib/csv-import.ts`, `app/import/actions.ts`): people (admin, max 200; random unknown password, the person uses "Forgot password?"), clients (Finance manager), holidays (`hr.holidays.manage`). "Check only" is ticked by default; any bad row = nothing created; existing records are never updated. Templates at `/api/import-template/[kind]`.
+- Reports `/reports` (`lib/reports.ts`): tasks (open, overdue, done per month, per person) for everyone over what they can see; sales invoiced/collected per month + receivables aging (finance.records.read); expenses by category (Finance head); leave days by type (HR head, counted like leave balances). Never adds currencies together.
