@@ -147,6 +147,13 @@ model User {
   taskSchedulesCreated TaskSchedule[] @relation("TaskScheduleCreator")
   taskSchedulesOwned   TaskSchedule[] @relation("TaskScheduleAssignee")
   timeEntries          TimeEntry[]
+  reviewCyclesCreated  ReviewCycle[]     @relation("ReviewCycleCreator")
+  reviewsAbout         PerformanceReview[] @relation("ReviewEmployee")
+  reviewsToWrite       PerformanceReview[] @relation("ReviewReviewer")
+  equipmentHeld        Equipment[]       @relation("EquipmentHolder")
+  equipmentEvents      EquipmentEvent[]  @relation("EquipmentActor")
+  pollsCreated         Poll[]            @relation("PollCreator")
+  pollVotes            PollVote[]
 }
 
 model Department {
@@ -2135,3 +2142,124 @@ model PayAdjustment {
   @@index([employeeId, appliedPayslipId])
 }
 
+
+/// A round of performance reviews (lib/reviews.ts). Run by the head of Human Resources.
+model ReviewCycle {
+  id          String   @id @default(cuid())
+  name        String
+  periodStart DateTime @db.Date
+  periodEnd   DateTime @db.Date
+  dueOn       DateTime @db.Date
+  /// DRAFT (being set up), OPEN (reviews written), CLOSED (read-only).
+  status      String   @default("DRAFT")
+  createdById String
+  createdAt   DateTime @default(now())
+  openedAt    DateTime?
+  closedAt    DateTime?
+  createdBy   User     @relation("ReviewCycleCreator", fields: [createdById], references: [id])
+  reviews     PerformanceReview[]
+}
+
+/// One person's review in a cycle: their self review, then their reviewer's, shared with them, then acknowledged.
+model PerformanceReview {
+  id                 String      @id @default(cuid())
+  cycleId            String
+  employeeId         String
+  reviewerId         String
+  selfText           String?
+  selfRating         Int?
+  selfSubmittedAt    DateTime?
+  managerText        String?
+  managerRating      Int?
+  /// The reviewer shared the review with the person (it is final from here).
+  sharedAt           DateTime?
+  acknowledgedAt     DateTime?
+  employeeComment    String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+  cycle              ReviewCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  employee           User        @relation("ReviewEmployee", fields: [employeeId], references: [id])
+  reviewer           User        @relation("ReviewReviewer", fields: [reviewerId], references: [id])
+
+  @@unique([cycleId, employeeId])
+  @@index([reviewerId])
+}
+
+/// Company equipment (laptops, phones, monitors...) and who holds it (lib/equipment.ts).
+model Equipment {
+  id           String    @id @default(cuid())
+  tag          String    @unique
+  name         String
+  category     String
+  serial       String?
+  purchasedOn  DateTime? @db.Date
+  notes        String?
+  /// IN_STOCK, ASSIGNED, REPAIR, RETIRED.
+  status       String    @default("IN_STOCK")
+  holderId     String?
+  assignedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  holder       User?     @relation("EquipmentHolder", fields: [holderId], references: [id])
+  events       EquipmentEvent[]
+
+  @@index([holderId])
+  @@index([status])
+}
+
+model EquipmentEvent {
+  id          String    @id @default(cuid())
+  equipmentId String
+  actorId     String
+  action      String
+  toUserId    String?
+  note        String?
+  createdAt   DateTime  @default(now())
+  equipment   Equipment @relation(fields: [equipmentId], references: [id], onDelete: Cascade)
+  actor       User      @relation("EquipmentActor", fields: [actorId], references: [id])
+
+  @@index([equipmentId, createdAt])
+}
+
+/// A quick company poll (lib/polls.ts). Votes of an anonymous poll are stored with the voter only to stop double voting; no page shows who voted.
+model Poll {
+  id          String       @id @default(cuid())
+  question    String
+  anonymous   Boolean      @default(true)
+  /// Results visible to voters before the poll closes.
+  showResults Boolean      @default(true)
+  closesAt    DateTime
+  closedAt    DateTime?
+  createdById String
+  createdAt   DateTime     @default(now())
+  createdBy   User         @relation("PollCreator", fields: [createdById], references: [id])
+  options     PollOption[]
+  votes       PollVote[]
+
+  @@index([closesAt])
+}
+
+model PollOption {
+  id       String     @id @default(cuid())
+  pollId   String
+  label    String
+  position Int
+  poll     Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes    PollVote[]
+
+  @@unique([pollId, position])
+}
+
+model PollVote {
+  id        String     @id @default(cuid())
+  pollId    String
+  optionId  String
+  userId    String
+  createdAt DateTime   @default(now())
+  poll      Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  option    PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id])
+
+  @@unique([pollId, userId])
+  @@index([optionId])
+}

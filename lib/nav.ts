@@ -80,6 +80,8 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("leave", "/leave", "Leave", "leave"),
         e("holidays", "/holidays", "Holidays", "holidays"),
         e("directory", "/directory", "Directory", "people"),
+        e("reviews", "/reviews", "Performance reviews", "reviews"),
+        e("equipment", "/equipment", can(u, "people.equipment.manage") ? "Equipment" : "My equipment", "equipment"),
         // /presence sends anyone who leads no department straight to their own page, so one link serves both.
         e("presence", "/presence", can(u, "people.presence.read") ? "Team activity" : "My activity", "monitoring"),
         ...when(can(u, "hr.leave.read_all"), e("hr", "/hr", "HR overview", "hr")),
@@ -93,6 +95,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
       items: [
         e("pulse", "/pulse", "Company Pulse", "pulse", { count: n.pulseReview, countLabel: "waiting for review" }),
         e("hub", "/hub", "Company hub", "hub"),
+        e("polls", "/polls", "Polls", "polls"),
         e("reports", "/reports", "Reports", "reports"),
         ...when(can(u, "admin.users.manage") || can(u, "finance.records.manage") || can(u, "hr.holidays.manage"), e("import", "/import", "Bulk import", "import")),
         ...when(can(u, "sales.sla.manage") || can(u, "tech.sla.manage"), e("sla", "/time-limits", "Time limits", "timelimits")),

@@ -53,14 +53,15 @@ test("RULES 2.7: the Administrator role alone grants administration and two name
   const got = grantedKeys(person("ADMIN")).sort();
   const admin = PERMISSIONS.filter((p) => p.key.startsWith("admin.")).map((p) => p.key);
   // hr.leave_types.manage is configuration (type names, quotas, day count), not anyone's record: the user chose that an Administrator sets it up.
-  assert.deepEqual(got, [...admin, "content.author", "content.publish_company", "hr.leave_types.manage", "people.inactive.read"].sort());
+  // people.equipment.manage is the equipment register (laptops, phones), not an HR record.
+  assert.deepEqual(got, [...admin, "content.author", "content.polls.manage", "content.publish_company", "hr.leave_types.manage", "people.equipment.manage", "people.inactive.read"].sort());
   for (const k of got.filter((x) => x !== "hr.leave_types.manage")) assert.ok(!/^(hr|finance|tech|sales|operations)\./.test(k), `Administrator must not reach ${k}`);
 });
 
 test("department heads get their own area and nothing from an unrelated one", () => {
   const expect: Record<string, RegExp> = {
-    [SLUGS.hr]: /^(hr|people|content\.author)/, [SLUGS.fin]: /^finance\.|^operations\.(vendors|renewals)\.read$|^content\.author$/, [SLUGS.ops]: /^operations\.|^finance\.records\.read$|^content\.author$/,
-    [SLUGS.tech]: /^tech\.|^content\.author$/, [SLUGS.sales]: /^sales\.|^content\.author$/, [SLUGS.mgmt]: /^content\.|^sales\.pipeline\.read$/,
+    [SLUGS.hr]: /^(hr|people|content\.(author|polls\.manage))/, [SLUGS.fin]: /^finance\.|^operations\.(vendors|renewals)\.read$|^content\.(author|polls\.manage)$/, [SLUGS.ops]: /^operations\.|^people\.equipment\.manage$|^finance\.records\.read$|^content\.(author|polls\.manage)$/,
+    [SLUGS.tech]: /^tech\.|^content\.(author|polls\.manage)$/, [SLUGS.sales]: /^sales\.|^content\.(author|polls\.manage)$/, [SLUGS.mgmt]: /^content\.|^sales\.pipeline\.read$/,
   };
   for (const [slug, re] of Object.entries(expect)) {
     const got = grantedKeys(person("MEMBER", dept(slug, "HEAD")));
@@ -92,12 +93,12 @@ test("specific rules the application depends on", () => {
 
 test("a head of the wrong department is not a head of Technology (slug is what counts)", () => {
   const u = person("MEMBER", { departmentId: "d-technology", type: "HEAD", department: { slug: "other" } });
-  assert.deepEqual(grantedKeys(u).sort(), ["content.author", "people.presence.read"], "head of something, but not Technology");
+  assert.deepEqual(grantedKeys(u).sort(), ["content.author", "content.polls.manage", "people.presence.read"], "head of something, but not Technology");
 });
 
 test("a membership without its department loaded grants nothing (fails closed)", () => {
   const u = person("MEMBER", { departmentId: "d1", type: "HEAD", department: null } as never);
-  assert.deepEqual(grantedKeys(u).sort(), ["content.author", "people.presence.read"], "presence scope is by department id, which needs no slug");
+  assert.deepEqual(grantedKeys(u).sort(), ["content.author", "content.polls.manage", "people.presence.read"], "presence scope is by department id, which needs no slug");
   assert.equal(can(u, "tech.assets.read"), false);
 });
 
@@ -159,7 +160,7 @@ const RECORD_LEVEL = new Set([
   // decided on a loaded record (owner, assignee, member), so the catalogue lists them as `work.*` with no role-level answer
   "canAccessLead", "canManageLead", "canHandOverLead", "canAccessProject", "canManageProject", "canCreateFromHandover", "canAccessTask",
   "canAccessHandover", "canReadDocument", "canManageDocuments", "canViewProfile", "canViewLeave", "canViewExpense", "canViewPurchase",
-  "canViewService", "canViewCase", "canOwnItem", "canAssign", "canAssignRole", "canConvert", "canAssignIncident", "canReadItem", "canRemoveAttachment",
+  "canViewService", "canViewCase", "canOwnItem", "canAssign", "canAssignRole", "canConvert", "canAssignIncident", "canReadItem", "canRemoveAttachment", "canSeeResults",
   "canEditItem", "canManageItem", "canPublishItem", "canPublishTo", "canEditInvoice", "canEditQuotation",
   // V3: decided on a loaded lead (owner or Sales head, and its stage); listed in the catalogue as work.quotations.draft. Send, accept and convert stay finance.records.manage
   "canQuoteLead", "canReadDealQuotation", "canEditDealQuotation",

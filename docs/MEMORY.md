@@ -2002,3 +2002,10 @@ User decision: GST is a switch that can be turned on or off.
 - @mentions (`lib/mentions.ts`): in task comments, `@` + email local part. Only people who can already open the task are notified ("You were mentioned in a task comment"); ambiguous handles match nobody.
 - Timesheets (`/timesheets`): log time per day, optionally on an open task you own or a project you are in; not in the future; days older than 60 days closed; max 24 h a day. Heads see members' weekly totals. Not yet in CSV export.
 - Calendar (`/calendar`): month grid of your due tasks, your meetings, your leave, holidays; heads also see members' approved leave (no reasons).
+
+## 96. Performance reviews, equipment, polls (2026-12-11, WRITTEN; PURE PARTS AND WIRING TESTED; TYPE-CHECKED; MIGRATION NOT APPLIED; NOT CLICKED IN A BROWSER)
+
+- Migration `20270104000000_people_tools` (additive): ReviewCycle, PerformanceReview, Equipment, EquipmentEvent, Poll, PollOption, PollVote.
+- Reviews (`lib/reviews.ts`, `/reviews`): HR head (`hr.reviews.manage`) creates and opens a cycle -> one review per active person; reviewer = head of primary department, else Management head, else HR head, never self. Self review (final) -> reviewer drafts, shares (final) -> person acknowledges with an optional comment. Draft never visible to the person; reviewer sees the self review only once submitted; HR head reads all except their own (views audited); admin has no access. Closing makes all read-only.
+- Equipment (`lib/equipment.ts`, `/equipment`): `people.equipment.manage` = Administrator or Operations head (named exception in the admin test: a register, not an HR record). IN_STOCK/ASSIGNED/REPAIR/RETIRED with guarded transitions and history; holder notified; everyone sees their own items. Not yet linked into offboarding.
+- Polls (`lib/polls.ts`, `/polls`): `content.polls.manage` (same people as hub authors). One final vote per person (unique key); anonymous by default (voter stored only to stop double votes, never shown); named polls show names to the creator only; results per `canSeeResults`.

@@ -16,6 +16,7 @@ import { canViewPipelineSummary } from "./pipeline";
 import { canSeeInactive } from "./employees";
 import { canManageSalary } from "./salary";
 import { canViewTeamPresence } from "./presence";
+import { canManageEquipment } from "./equipment";
 
 /**
  * V2 3.4 Role-Based Access Control, slice 1: ONE READABLE CATALOGUE of who may do what. Pure: no DB, no session.
@@ -92,6 +93,7 @@ export const PERMISSIONS: readonly Permission[] = [
   P("admin.status.manage", "admin", "Set the Uptime Kuma status page address (everyone can see the page)", "company", "Administrator role", isAdmin),
 
   // ---- People ----
+  P("people.equipment.manage", "people", "Keep the equipment register and hand equipment to people (everyone sees what they hold)", "company", "Administrator role or the head of Operations", canManageEquipment),
   P("people.inactive.read", "people", "List and open deactivated people", "company", "Administrator role or the head of Human Resources", canSeeInactive),
 
   P("people.presence.read", "people", "See when people were last online, their last sign-in and their active and away time (whole company for the heads of Human Resources and Management, otherwise your own department)", "department", "Any department head. Everyone sees their own record", canViewTeamPresence),
@@ -108,6 +110,7 @@ export const PERMISSIONS: readonly Permission[] = [
   P("hr.documents.read_all", "hr", "Open every employee document, including private ones", "company", "The head of Human Resources", isDocHrHead),
   P("hr.documents.manage", "hr", "Add and remove employee documents (never your own)", "company", "The head of Human Resources", isDocHrHead),
   P("hr.leave.read_all", "hr", "See every leave request", "company", "The head of Human Resources", isHrHead),
+  P("hr.reviews.manage", "hr", "Run performance review cycles and read every review (never their own before it is shared)", "company", "The head of Human Resources", isHrHead),
   P("hr.leave_types.manage", "hr", "Define leave types, yearly quotas and how leave days are counted", "company", "An Administrator or the head of Human Resources", (u) => isAdmin(u) || isHrHead(u)),
   P("hr.leave_balances.manage", "hr", "See everyone's leave balance and adjust it with a reason (never your own)", "company", "The head of Human Resources", isHrHead),
   P("hr.salary.manage", "hr", "Maintain salary records and structure, and prepare, publish and mark payslips paid (never your own)", "company", "The head of Human Resources", canManageSalary),
@@ -116,6 +119,7 @@ export const PERMISSIONS: readonly Permission[] = [
 
   // ---- Company hub ----
   P("content.author", "content", "Write drafts in the company hub", "department", "Administrator role, the head of Management, or any department head", canAuthor),
+  P("content.polls.manage", "content", "Create company polls and close them early", "company", "Administrator role, the head of Management, or any department head", canAuthor),
   P("content.publish_company", "content", "Publish to the whole company", "company", "Administrator role or the head of Management", canPublishCompanyWide),
 
   // ---- Finance ----
