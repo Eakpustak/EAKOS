@@ -78,3 +78,22 @@ export function renderTestEmail(opts: { name: string; settingsUrl: string | null
   });
   return { ...body, subject: `[${BRAND}] Test email` };
 }
+
+/** "Forgot password" email: the link and how long it lasts, nothing else. The link is the only secret, so it is never logged. */
+export function renderPasswordResetEmail(opts: { name: string; url: string; minutes: number }): RenderedEmail {
+  const subject = `[${BRAND}] Choose a new password`;
+  const text = [
+    `Hello ${opts.name},`,
+    "",
+    "Someone (hopefully you) asked to reset the password of your workspace account. To choose a new password, open this link:",
+    "",
+    opts.url,
+    "",
+    `It works once, for ${opts.minutes} minutes. If you did not ask for this, ignore this email: your password stays as it is.`,
+  ].join("\n");
+  const html = `<p>Hello ${escapeHtml(opts.name)},</p>
+<p>Someone (hopefully you) asked to reset the password of your workspace account.</p>
+<p><a href="${escapeHtml(opts.url)}" style="display:inline-block;padding:10px 16px;background:#2563eb;color:#fff;border-radius:6px;text-decoration:none">Choose a new password</a></p>
+<p>It works once, for ${opts.minutes} minutes. If you did not ask for this, ignore this email: your password stays as it is.</p>`;
+  return { subject, text, html };
+}

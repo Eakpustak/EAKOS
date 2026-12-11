@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { googleLoginError, loginNotice } from "@/lib/account";
+import { LOGIN_ERROR, loginErrorMessage } from "@/lib/login-error";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, ShieldCheck } from "lucide-react";
 
 export default function LoginPage() {
@@ -10,6 +11,8 @@ export default function LoginPage() {
   const [show, setShow] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [google, setGoogle] = useState(false);
+  // Two-step sign-in: shown after the password was accepted for an account that has an authenticator app set up.
+  const [needCode, setNeedCode] = useState(false);
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     setNotice(loginNotice(q.get("notice")));
@@ -36,11 +39,14 @@ export default function LoginPage() {
     const res = await signIn("credentials", {
       email: f.get("email"),
       password: f.get("password"),
+      code: needCode ? f.get("code") : "",
       redirect: false,
     });
     setBusy(false);
-    if (res?.ok) window.location.href = "/";
-    else setError("Email or password is incorrect, or the account is not active.");
+    if (res?.ok) { window.location.href = "/"; return; }
+    if (res?.error === LOGIN_ERROR.CODE_REQUIRED) { setNeedCode(true); setError(""); return; }
+    if (res?.error === LOGIN_ERROR.CODE_WRONG) setNeedCode(true);
+    setError(loginErrorMessage(res?.error));
   }
 
   return (
@@ -84,10 +90,18 @@ export default function LoginPage() {
                 </button>
               </div>
             </div>
+            {needCode && (
+              <div className="field">
+                <label htmlFor="code">Authenticator code</label>
+                <input id="code" name="code" inputMode="text" autoComplete="one-time-code" required autoFocus maxLength={14} aria-describedby="code-hint" />
+                <p className="hint" id="code-hint">The 6-digit code from your authenticator app. Lost your phone? Type one of your recovery codes instead.</p>
+              </div>
+            )}
             <button type="submit" disabled={busy}>
               {busy ? <><Loader2 className="ic spin" aria-hidden="true" />Signing in…</> : "Sign in"}
             </button>
           </form>
+          <p className="sub" style={{ marginTop: ".75rem" }}><a href="/password-reset">Forgot password?</a></p>
           {google && (
             <>
               <div className="or-rule" role="separator" aria-label="or" style={{ display: "flex", alignItems: "center", gap: ".75rem", margin: "1rem 0", color: "var(--muted, #6b7280)", fontSize: ".85rem" }}>

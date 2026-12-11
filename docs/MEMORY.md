@@ -1947,3 +1947,16 @@ First feature of the "missing features" round (user request 2026-12-11). Decisio
 
 **Not verified:** the migration against Postgres, the pages in a browser, `pg_advisory_xact_lock` under concurrent submits.
 **Next action:** `npx prisma migrate deploy`; as the Administrator add Casual 12 / Sick 12 / Earned 15 (carry 30) / Unpaid (blank); as an employee request 13 Casual days (refused with the days left), then 2 (sent); as the HR head adjust someone -6 with a reason and see it on their page and notifications; approve a request after lowering its type's quota below what is used (refused).
+
+## 90. Login security: lockout, optional two-step sign-in, forgot password (2026-12-11, WRITTEN; PURE RULES AND WIRING TESTED; TYPE-CHECKED; MIGRATION NOT APPLIED TO POSTGRES; NOT CLICKED IN A BROWSER)
+
+User decision: two-step sign-in is OPTIONAL for everyone.
+
+- Migration `20261231000000_login_security` (additive): User `totpSecretEnc` (sealed, lib/secret-box.ts), `totpEnabledAt`, `totpLastStep`, `totpRecoveryHashes`, `totpPendingEnc`; tables `LoginAttempt` (hashes of email and IP only) and `PasswordResetToken` (hash only).
+- Lockout (`lib/login-guard.ts`, `lib/login-guard-server.ts`): 5 failed sign-ins for one email within 15 minutes lock it for 15 minutes after the last failure; 30 failures from one address in 15 minutes block that address. Checked in `authorize` BEFORE the password; a refusal while locked is not counted again (nobody can keep a colleague locked out forever). A wrong two-step code counts as a failure.
+- Two-step (`lib/totp.ts`, RFC 6238, no library; QR via the `qrcode` package): set up in Account settings (scan, confirm with a code, 10 recovery codes shown once, only hashes kept). Codes cannot be reused (last step stored, guarded update). Turning off needs password + code. An Administrator can turn it off for someone who lost their phone (`/admin/users/[id]`, never self, audited, person notified). Google sign-in does not ask for the code (Google's own sign-in is the second factor there).
+- Forgot password: public `/password-reset` (middleware exemption `password-reset`). Same reply for every address; 3 emails per account and 10 per address per hour; link works once for 30 minutes; only the newest link works; using it ends every sign-in (`passwordChangedAt`). Needs SMTP and APP_URL, otherwise the page says to ask an administrator.
+- `lib/housekeeping-worker.ts`: a 15-minute background chore runner (started in instrumentation.ts); first job prunes sign-in attempts older than a day.
+- Sealing key: the two-step secret uses the same key as the Google token (GOOGLE_TOKEN_KEY, else NEXTAUTH_SECRET). Changing that key breaks everyone's authenticator codes; recovery codes still work and an admin can reset.
+
+**Next action:** apply the migration; sign in wrong 5 times (locked message, right password still refused for 15 minutes); set up two-step with a phone, sign out and in (code asked), use a recovery code once (works) and again (refused); ask for a reset link with SMTP set, use it, and confirm the old session is signed out and the link refuses a second use.

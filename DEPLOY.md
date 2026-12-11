@@ -61,6 +61,12 @@ Notes
 - A failed send is retried 5 times (1, 2, 4, 8 minutes), then marked failed. Notifications older than a day are never emailed. Existing notifications at upgrade time are not emailed.
 - Deliverability: send from a domain you control and add SPF and DKIM records for it at your DNS provider, or messages will land in spam.
 
+## Sign-in security
+
+- **Forgot password** sends a one-time link by email, so it needs the SMTP settings above and `APP_URL`. Without them the page tells people to ask an administrator for a temporary password.
+- **Two-step sign-in** is optional; anyone can turn it on in Account settings. The authenticator secret is encrypted with `GOOGLE_TOKEN_KEY` (or `NEXTAUTH_SECRET`). Do not change that key casually: everyone's codes stop working (recovery codes still work, and an administrator can turn two-step off for a person in Manage people).
+- **Lockout:** 5 wrong passwords for one account in 15 minutes lock it for 15 minutes. The app reads the visitor's address from `X-Forwarded-For`, which Caddy sets.
+
 ## Meetings and Google Meet
 
 One company Google account creates every meeting's calendar event and Meet link; Google emails the invitations. A free Gmail account is enough, no Workspace and no payment. Use a dedicated account such as `meetings.yourcompany@gmail.com`, not someone's personal one.

@@ -85,6 +85,7 @@ export function isLockedOut(recentDenied: number, limit: number = PASSWORD_ATTEM
 /** Only a few fixed notices are accepted from the login URL, so the query string can't inject text. */
 export const LOGIN_NOTICES = {
   "password-changed": "Your password was changed. Sign in again with the new password.",
+  "password-reset": "Your new password is set. Sign in with it now.",
 } as const;
 export function loginNotice(key: string | null | undefined): string | null {
   if (!key || !Object.prototype.hasOwnProperty.call(LOGIN_NOTICES, key)) return null;
