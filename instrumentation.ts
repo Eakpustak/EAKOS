@@ -7,5 +7,7 @@ export async function register() {
     startEscalationWorker();
     const { startMeetingWorker } = await import("./lib/meeting-worker");
     startMeetingWorker();
+    const { startHousekeepingWorker } = await import("./lib/housekeeping-worker");
+    startHousekeepingWorker();
   }
 }

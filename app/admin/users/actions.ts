@@ -392,3 +392,24 @@ export async function reactivatePerson(formData: FormData) {
   revalidatePath("/directory");
   backToPerson(id, "ok", `${target.displayName} is active again with a temporary password. They have no departments yet: add them below, then share the password privately.`);
 }
+
+/**
+ * Login security: turn off someone's two-step sign-in when they lost their phone and their recovery codes. Admin only, never for
+ * yourself (use Account settings), audited, and the person is told. Their password still works, so they can set it up again.
+ */
+export async function resetTwoStep(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) back("error", "Choose a person first.");
+  if (id === admin.id) backToPerson(id, "error", "Turn your own two-step sign-in off in Account settings.");
+  const target = await db.user.findUnique({ where: { id }, select: { displayName: true, totpEnabledAt: true } });
+  if (!target) back("error", "That person no longer exists.");
+  if (!target.totpEnabledAt) backToPerson(id, "ok", `${target.displayName} does not use two-step sign-in.`);
+  await db.$transaction([
+    db.user.update({ where: { id }, data: { totpSecretEnc: null, totpEnabledAt: null, totpLastStep: null, totpRecoveryHashes: [], totpPendingEnc: null } }),
+    db.notification.create({ data: { userId: id, type: "account.two_step_off", title: "An administrator turned off two-step sign-in for your account" } }),
+    db.auditEvent.create({ data: { actorUserId: admin.id, action: "user.two_step_reset", resourceType: "user", resourceId: id, outcome: "success" } }),
+  ]);
+  revalidatePath(`/admin/users/${id}`);
+  backToPerson(id, "ok", `Two-step sign-in is off for ${target.displayName}. They sign in with their password and can set it up again in Account settings.`);
+}

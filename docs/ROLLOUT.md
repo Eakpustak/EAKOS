@@ -53,7 +53,7 @@ Do not open every module at once.
 - **Never run against a database or a browser:** everything from phase 3 onward (see Part 1).
 - **No scheduler:** nothing reminds or escalates. Unacknowledged handovers, overdue follow-ups, undecided leave, due renewals and unpaid invoices are only shown when someone opens a page.
 - **No email.** Notifications are in-app only. Forgotten passwords are reset by an administrator.
-- **No login throttling**, two-factor sign-in or session list.
+- **Sign-in:** lockout after failed attempts, optional two-step sign-in and forgot-password links exist (MEMORY 90). No list of active sessions.
 - **Tests:** access rules and state machines are unit-tested as pure functions. There are no database-backed authorization tests yet, and no end-to-end tests.
 - **Files:** employee documents only (PDF, PNG, JPEG, 5 MB). No malware scanning, no retention timers, no attachments on tasks, expenses or invoices.
 - **Money:** integer minor units with a currency; no accounting, no GST, no cross-currency totals, no spending limits or budgets.

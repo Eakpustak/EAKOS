@@ -39,6 +39,16 @@ model User {
   googleEmail       String?
   googleLinkedAt    DateTime?
   googleTickets     GoogleLoginTicket[]
+  /// Two-step sign-in (lib/totp.ts), optional. The authenticator secret, sealed with lib/secret-box.ts; null = off.
+  totpSecretEnc     String?
+  totpEnabledAt     DateTime?
+  /// Last accepted 30-second step, so a code cannot be used twice.
+  totpLastStep      Int?
+  /// SHA-256 hashes of the unused recovery codes.
+  totpRecoveryHashes String[]              @default([])
+  /// Setup in progress: sealed JSON { secret, codes } shown on the settings page until confirmed with a code.
+  totpPendingEnc    String?
+  passwordResets    PasswordResetToken[]
   /// Job title shown in the directory. Free text, optional.
   designation       String?
   /// Date the person joined the company (date only, midnight UTC). Optional.
@@ -785,6 +795,33 @@ model LeaveBalanceAdjustment {
   policy      LeavePolicy @relation(fields: [policyId], references: [id])
 
   @@index([userId, year])
+}
+
+/// One sign-in or password-reset attempt (lib/login-guard.ts), for lockout and throttling. Hashes only: no email or IP in clear.
+/// Rows older than a day have no use and may be deleted by the cleanup job.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  kind      String
+  emailHash String
+  ipHash    String
+  success   Boolean
+  at        DateTime @default(now())
+
+  @@index([emailHash, at])
+  @@index([ipHash, at])
+}
+
+/// A "forgot password" link. Only the hash of the token is kept; it works once, for 30 minutes.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
 }
 
 /// Company holiday (reference data, one per calendar date). Date-only (midnight UTC). Informational:

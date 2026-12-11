@@ -7,7 +7,7 @@ import { db } from "@/lib/db";
 import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
 import { Alert, Avatar, DepartmentTags, Field, PageHeader } from "@/lib/ui";
-import { offboardPerson, reactivatePerson, updateMemberships, updateProfile } from "../actions";
+import { offboardPerson, reactivatePerson, resetTwoStep, updateMemberships, updateProfile } from "../actions";
 import { OFFBOARD_REASONS, OFFBOARD_REASON_LABEL, describeWork, needsTakeover, offboardReasonLabel, totalWork } from "@/lib/offboarding";
 import { loadOpenRecords, loadOpenWork } from "@/lib/offboarding-server";
 import { fmtDateTime } from "@/lib/tasks";
@@ -21,7 +21,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
     db.user.findUnique({
       where: { id: params.id },
       select: {
-        id: true, displayName: true, email: true, designation: true, joinedOn: true, status: true, systemRole: true, emailNotifications: true, offboardedAt: true, offboardReason: true, offboardNote: true,
+        id: true, displayName: true, email: true, designation: true, totpEnabledAt: true, joinedOn: true, status: true, systemRole: true, emailNotifications: true, offboardedAt: true, offboardReason: true, offboardNote: true,
         memberships: { select: { departmentId: true, type: true, isPrimary: true, department: { select: { name: true } } } },
       },
     }),
@@ -148,7 +148,15 @@ export default async function ManagePerson({ params, searchParams }: { params: {
                     ? <span className="inline-ic"><Bell className="ic" aria-hidden="true" /> On</span>
                     : <span className="inline-ic muted"><BellOff className="ic" aria-hidden="true" /> Off (their choice)</span>}</dd>
                 </div>
+                <div><dt>Two-step sign-in</dt><dd>{person.totpEnabledAt ? <span className="badge ok">On</span> : <span className="muted">Off</span>}</dd></div>
               </dl>
+              {person.totpEnabledAt && !isSelf && (
+                <form action={resetTwoStep} style={{ marginTop: ".75rem" }}>
+                  <input type="hidden" name="id" value={person.id} />
+                  <p className="hint">Lost their phone and recovery codes? Check it really is them first (in person or by phone), then:</p>
+                  <SubmitButton className="quiet danger-text">Turn off their two-step sign-in</SubmitButton>
+                </form>
+              )}
             </div>
           </div>
         </aside>

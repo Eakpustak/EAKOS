@@ -8,6 +8,10 @@ import { isSessionStale } from "./account";
 import { recordLogin } from "./presence-server";
 import { hashTicket } from "./google-signin";
 import { requestCache } from "./request-cache";
+import { LOGIN_ERROR, clientIp } from "./login-guard";
+import { loginRefusal, recordAttempt } from "./login-guard-server";
+import { open as openSealed, secretKey } from "./secret-box";
+import { redeemRecoveryCode, verifyTotp } from "./totp";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
@@ -15,21 +19,56 @@ export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
       name: "Email and password",
-      credentials: { email: {}, password: {} },
-      async authorize(creds) {
+      credentials: { email: {}, password: {}, code: {} },
+      async authorize(creds, req) {
         const email = String(creds?.email ?? "").trim().toLowerCase();
         const password = String(creds?.password ?? "");
         if (!email || !password) return null;
+        // Login security: a locked account or network address is refused before the password is even checked, and the refusal
+        // is not recorded as another failure (so nobody can keep someone else locked out forever by guessing).
+        const ip = clientIp(req?.headers as Record<string, string | string[] | undefined> | undefined);
+        const refused = await loginRefusal(email, ip);
+        if (refused) {
+          await db.auditEvent.create({ data: { action: "auth.login", resourceType: "user", outcome: "denied", metadata: { email, reason: "locked" } } });
+          throw new Error(`${LOGIN_ERROR.LOCKED}:${refused}`);
+        }
         const user = await db.user.findUnique({ where: { email } });
         const ok = user?.passwordHash
           ? await bcrypt.compare(password, user.passwordHash)
           : false;
         if (!user || !ok || user.status !== "ACTIVE") {
+          await recordAttempt("login", email, ip, false);
           await db.auditEvent.create({
             data: { action: "auth.login", resourceType: "user", outcome: "denied", metadata: { email } },
           });
           return null;
         }
+        // Two-step sign-in (optional per person): the password was right, now the authenticator code or a recovery code.
+        if (user.totpSecretEnc && user.totpEnabledAt) {
+          const code = String(creds?.code ?? "").trim();
+          if (!code) throw new Error(LOGIN_ERROR.CODE_REQUIRED);
+          let passed = false;
+          const secret = (() => { try { return openSealed(user.totpSecretEnc!, secretKey()); } catch { return null; } })();
+          const step = secret ? verifyTotp(secret, code, Date.now(), user.totpLastStep) : null;
+          if (step !== null) {
+            // Guarded write: if two sign-ins race with the same code, only one moves the step forward.
+            const moved = await db.user.updateMany({ where: { id: user.id, OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }] }, data: { totpLastStep: step } });
+            passed = moved.count === 1;
+          } else {
+            const left = redeemRecoveryCode(user.totpRecoveryHashes, code);
+            if (left) {
+              const moved = await db.user.updateMany({ where: { id: user.id, totpRecoveryHashes: { equals: user.totpRecoveryHashes } }, data: { totpRecoveryHashes: left } });
+              passed = moved.count === 1;
+              if (passed) await db.auditEvent.create({ data: { actorUserId: user.id, action: "auth.recovery_code", resourceType: "user", resourceId: user.id, outcome: "success", metadata: { left: left.length } } });
+            }
+          }
+          if (!passed) {
+            await recordAttempt("login", email, ip, false);
+            await db.auditEvent.create({ data: { actorUserId: user.id, action: "auth.login", resourceType: "user", resourceId: user.id, outcome: "denied", metadata: { reason: "code" } } });
+            throw new Error(LOGIN_ERROR.CODE_WRONG);
+          }
+        }
+        await recordAttempt("login", email, ip, true);
         await db.auditEvent.create({
           data: { actorUserId: user.id, action: "auth.login", resourceType: "user", resourceId: user.id, outcome: "success" },
         });

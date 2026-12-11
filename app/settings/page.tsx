@@ -8,6 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { MAX_NAME, MAX_PASSWORD_BYTES, MIN_PASSWORD } from "@/lib/account";
 import { changePassword, setEmailNotifications, unlinkGoogle, updateProfile } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { TwoStepCard } from "@/lib/two-step-ui";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +81,8 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
           </div>
         </section>
       )}
+
+      <TwoStepCard user={user} />
 
       <section className="card form-narrow" aria-labelledby="password-h">
         <div className="card-head"><h2 id="password-h"><KeyRound className="ic" aria-hidden="true" /> Change password</h2></div>
