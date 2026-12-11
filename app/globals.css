@@ -1029,3 +1029,26 @@ dialog .dlg-body textarea { width: 100%; }
 .qr svg { width: 100%; height: 100%; display: block; }
 .recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem 1.5rem; list-style: none; padding: 0; margin: .75rem 0 1rem; font-size: 1rem; }
 ol.steps { padding-left: 1.25rem; display: grid; gap: .6rem; margin: 0 0 1rem; }
+.mention { color: var(--accent, inherit); font-weight: 600; }
+
+/* Calendar (app/calendar) */
+.cal { border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.cal-row { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-head div { padding: .4rem .5rem; font-size: .8rem; font-weight: 600; background: var(--surface-2, transparent); border-bottom: 1px solid var(--border); }
+.cal-day { min-height: 6.5rem; padding: .3rem .35rem; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); font-size: .78rem; }
+.cal-row > .cal-day:last-child { border-right: 0; }
+.cal-day.out { opacity: .5; }
+.cal-day.today .cal-num { background: var(--accent, #2563eb); color: #fff; border-radius: 999px; padding: 0 .4rem; }
+.cal-num { font-weight: 600; }
+.cal-day ul { list-style: none; margin: .2rem 0 0; padding: 0; display: grid; gap: .15rem; }
+.cal-item { display: block; padding: .05rem .3rem; border-radius: 4px; border-left: 3px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-item a { color: inherit; text-decoration: none; }
+.cal-item.holiday { border-left-color: #16a34a; }
+.cal-item.leave { border-left-color: #9333ea; }
+.cal-item.team-leave { border-left-color: #c084fc; }
+.cal-item.meeting { border-left-color: #2563eb; }
+.cal-item.task { border-left-color: #ea580c; }
+.cal-item.done { text-decoration: line-through; opacity: .7; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+.cal-legend .cal-item { display: inline-block; }
+@media (max-width: 720px) { .cal-day { min-height: 4.5rem; font-size: .7rem; } .cal-item { white-space: normal; } }

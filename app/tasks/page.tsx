@@ -54,7 +54,7 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
   return (
     <Shell>
       <PageHeader title="Tasks" description="Work assigned to you, work you gave to others, and your departments' work if you head one."
-        actions={<Link className="btn" href="/tasks/new"><Plus className="ic" aria-hidden="true" />New task</Link>} />
+        actions={<span className="btn-row"><Link className="btn quiet" href="/tasks/recurring">Recurring</Link><Link className="btn" href="/tasks/new"><Plus className="ic" aria-hidden="true" />New task</Link></span>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Task scope" items={scopes.map(([k, l]) => ({ label: l, href: listHref("/tasks", { scope: k }), active: k === scope }))} />
       <form className="filters card" method="get" action="/tasks">
