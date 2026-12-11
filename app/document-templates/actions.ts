@@ -9,6 +9,7 @@ import { DEFAULT_TEMPLATE, changedFields, templateFrom, validateTemplate } from 
 import { validateLogo } from "@/lib/doc-logo";
 import { putFile, removeFile, sha256 } from "@/lib/document-storage";
 import type { TemplateForm } from "@/lib/doc-template";
+import { gstSettingsProblem, isStateCode, normaliseGstin } from "@/lib/gst";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). */
 function back(kind: "error" | "ok", msg: string, keep?: Record<string, string>): never {
@@ -148,4 +149,26 @@ export async function removeLogo(formData: FormData) {
   await removeFile(oldKey).catch((x) => console.error("removeLogo: row updated but the file remains", x));
   revalidatePath("/document-templates");
   back("ok", "Logo removed. Documents print without one.");
+}
+
+/**
+ * GST switch (lib/gst.ts). Its own small form: on needs the company GSTIN (the template's tax number) and a matching state. Turning it
+ * on or off changes drafts the next time they are saved; invoices already sent keep the GST facts fixed on them.
+ */
+export async function saveGstSettings(formData: FormData) {
+  const user = await requireUser();
+  if (!can(user, "finance.templates.manage")) redirect("/");
+  const enabled = g(formData, "gstEnabled") === "on";
+  const stateCode = g(formData, "gstStateCode").trim() || null;
+  const row = await db.docTemplate.findUnique({ where: { id: "default" }, select: { taxId: true } });
+  if (!row) back("error", "Save the template above first (company name and tax number), then turn GST on.");
+  const problem = gstSettingsProblem(enabled, row!.taxId, stateCode);
+  if (problem) back("error", problem);
+  if (stateCode !== null && !isStateCode(stateCode)) back("error", "Choose a state from the list.");
+  await db.$transaction([
+    db.docTemplate.update({ where: { id: "default" }, data: { gstEnabled: enabled, gstStateCode: stateCode, ...(enabled ? { taxId: normaliseGstin(row!.taxId!) } : {}) } }),
+    db.auditEvent.create({ data: { actorUserId: user.id, action: "doc-template.gst", resourceType: "doc-template", outcome: "success", metadata: { enabled, stateCode } } }),
+  ]);
+  revalidatePath("/document-templates");
+  back("ok", enabled ? "GST is on. New and edited invoices show CGST and SGST, or IGST, and need HSN/SAC codes on taxed lines." : "GST is off. Invoices show one tax line again.");
 }

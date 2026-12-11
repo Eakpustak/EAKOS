@@ -10,7 +10,8 @@ import { SubmitButton } from "@/lib/submit-button";
 import { ConfirmSubmit } from "@/lib/confirm";
 import { MAX_LOGO_BYTES, MAX_LOGO_SIDE, MIN_LOGO_SIDE, PRINT_BOX, fitLogo, logoVersion } from "@/lib/doc-logo";
 import { MAX_ADDRESS, MAX_COMPANY, MAX_CONTACT, MAX_FOOTER, MAX_PAYMENT, MAX_QUOTE_TERMS, MAX_TAGLINE, MAX_TAXID, MAX_DIGITS, MIN_DIGITS, exampleNumbers, templateFrom } from "@/lib/doc-template";
-import { removeLogo, saveTemplate, uploadLogo } from "./actions";
+import { removeLogo, saveGstSettings, saveTemplate, uploadLogo } from "./actions";
+import { STATE_OPTIONS } from "@/lib/gst";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Document template" };
@@ -36,6 +37,20 @@ export default async function DocumentTemplate({ searchParams }: { searchParams:
         description="The letterhead, footer and numbering used on every invoice and quotation. Numbers already issued never change."
         actions={<span className="btn-row"><Link className="btn ghost" href="/document-templates/preview">Preview invoice</Link><Link className="btn ghost" href="/document-templates/preview?kind=quotation">Preview quotation</Link></span>} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
+      <section className="panel form-narrow" aria-labelledby="gst-h" style={{ marginBottom: "1.5rem" }}>
+        <h2 id="gst-h">GST</h2>
+        <p className="hint">For a GST-registered company in India. When on, the tax number above is your GSTIN; invoices become tax invoices showing CGST and SGST (client in your state) or IGST (other states), the place of supply and each line&apos;s HSN/SAC code.</p>
+        <form action={saveGstSettings}>
+          <label className="check"><input type="checkbox" name="gstEnabled" defaultChecked={!!row?.gstEnabled} /> GST is on</label>
+          <Field id="gstStateCode" label="Company's GST state" hint="Must match the first two digits of your GSTIN.">
+            <select id="gstStateCode" name="gstStateCode" defaultValue={row?.gstStateCode ?? ""}>
+              <option value="">Choose…</option>
+              {STATE_OPTIONS.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
+            </select>
+          </Field>
+          <div className="btn-row"><SubmitButton className="btn ghost">Save GST setting</SubmitButton></div>
+        </form>
+      </section>
       <section className="panel form-narrow" aria-labelledby="logo-h">
         <h2 id="logo-h">Logo</h2>
         <p className="muted">Printed at the top left of every invoice and quotation, above the company name. PNG or JPEG, up to {MAX_LOGO_BYTES / 1024} KB, {MIN_LOGO_SIDE} to {MAX_LOGO_SIDE} pixels on each side. A wide logo on a white or transparent background works best.</p>

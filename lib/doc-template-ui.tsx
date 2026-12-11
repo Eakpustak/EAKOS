@@ -17,7 +17,7 @@ export function Letterhead({ t, children }: { t: Template; children: ReactNode }
         {t.tagline && <div>{t.tagline}</div>}
         {t.address && <div style={{ whiteSpace: "pre-line" }}>{t.address}</div>}
         {line && <div>{line}</div>}
-        {t.taxId && <div>Tax no. {t.taxId}</div>}
+        {t.taxId && <div>{t.gst ? "GSTIN" : "Tax no."} {t.taxId}</div>}
       </div>
       <div style={{ textAlign: "right" }}>{children}</div>
     </header>

@@ -2,6 +2,7 @@ import type { Template } from "./doc-template";
 import { bpsToPercent, computeTotals, formatMoney, milliToQty, outstandingMinor, statusLabel } from "./sales-invoices";
 import { quoteStatusLabel } from "./quotations";
 import { fmtDate } from "./tasks";
+import { gstSummaryText, gstTaxRows, stateLabel, type GstMode } from "./gst";
 
 /**
  * What a downloadable PDF of a sales invoice or quotation contains (V2 Phase 4.1 / 4.2 "Generate PDF").
@@ -39,7 +40,7 @@ export type PdfDoc = {
 };
 
 type ClientRow = { name: string; email: string | null; address: string | null; taxId: string | null };
-type LineRow = { description: string; quantityMilli: number; unitPriceMinor: number; taxBps: number };
+type LineRow = { description: string; quantityMilli: number; unitPriceMinor: number; taxBps: number; hsnSac?: string | null };
 
 const company = (t: Template): PdfDoc["company"] => ({
   name: t.companyName, tagline: t.tagline, address: t.address,
@@ -53,7 +54,7 @@ function party(c: ClientRow): string[] {
 
 function lineRows(lines: LineRow[], t: ReturnType<typeof computeTotals>, currency: string): PdfLine[] {
   return lines.map((l, i) => ({
-    description: l.description,
+    description: l.hsnSac ? `${l.description} (${l.hsnSac.startsWith("99") ? "SAC" : "HSN"} ${l.hsnSac})` : l.description,
     qty: milliToQty(l.quantityMilli),
     unit: formatMoney(l.unitPriceMinor, currency),
     tax: l.taxBps ? `${bpsToPercent(l.taxBps)}%` : "—",
@@ -73,21 +74,30 @@ export type InvoiceRow = {
   number: string; status: string; currency: string; issueDate: Date; dueDate: Date; notes: string | null;
   subtotalMinor: number; discountMinor: number; discountBps: number; taxMinor: number; totalMinor: number; paidMinor: number;
   client: ClientRow; lines: LineRow[];
+  gstMode?: string | null; placeOfSupply?: string | null; sellerGstin?: string | null; buyerGstin?: string | null;
 };
 
 export function invoicePdf(x: InvoiceRow, tpl: Template): PdfDoc {
   const t = computeTotals(x.lines, x.discountBps);
   const m = (n: number) => formatMoney(n, x.currency);
-  const totals = totalsFor(x.currency, x);
+  const gst = (x.gstMode === "INTRA" || x.gstMode === "INTER" ? x.gstMode : null) as GstMode | null;
+  let totals = totalsFor(x.currency, x);
+  // GST invoice: CGST + SGST, or IGST, in place of the single tax line; the split always adds up to the stored tax.
+  if (gst) totals = totals.flatMap((r) => (r.label === "Tax" ? gstTaxRows(gst, x.lines, t.lines).map((g) => ({ label: g.label, value: m(g.minor) })) : [r]));
   if (x.paidMinor > 0) totals.push({ label: "Paid", value: m(x.paidMinor) }, { label: "Balance due", value: m(outstandingMinor(x)), bold: true });
   const sections: PdfSection[] = [];
+  if (gst && x.taxMinor > 0) sections.push({ heading: "GST summary", text: gstSummaryText(gst, x.lines, t.lines, m) });
   if (x.notes) sections.push({ heading: "Notes", text: x.notes });
   if (tpl.paymentInfo) sections.push({ heading: "Payment information", text: tpl.paymentInfo });
   return {
-    kind: "invoice", title: "Invoice", number: x.number, statusLine: `Status: ${statusLabel(x.status)}`,
+    kind: "invoice", title: gst ? "Tax invoice" : "Invoice", number: x.number, statusLine: `Status: ${statusLabel(x.status)}`,
     mark: x.status === "DRAFT" ? "DRAFT — not sent" : x.status === "CANCELLED" ? "CANCELLED" : null,
-    company: company(tpl), logo: tpl.logo ? { mime: tpl.logo.mime, width: tpl.logo.width, height: tpl.logo.height } : null, accent: tpl.accentColor,
-    partyLabel: "Bill to", party: party(x.client),
+    company: gst && x.sellerGstin ? { ...company(tpl), taxId: `GSTIN ${x.sellerGstin}` } : company(tpl),
+    logo: tpl.logo ? { mime: tpl.logo.mime, width: tpl.logo.width, height: tpl.logo.height } : null, accent: tpl.accentColor,
+    partyLabel: "Bill to",
+    party: gst
+      ? [...party({ ...x.client, taxId: null }), x.buyerGstin ? `GSTIN ${x.buyerGstin}` : "Unregistered buyer (no GSTIN)", ...(x.placeOfSupply ? [`Place of supply: ${stateLabel(x.placeOfSupply)}`] : [])]
+      : party(x.client),
     dates: [{ label: "Issued", value: fmtDate(x.issueDate) }, { label: "Due", value: fmtDate(x.dueDate) }],
     lines: lineRows(x.lines, t, x.currency), totals, sections, footer: tpl.footerText,
   };

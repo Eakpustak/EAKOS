@@ -9,6 +9,9 @@ import { PrintButton } from "@/lib/print-button";
 import { loadTemplate } from "@/lib/doc-template-store";
 import { DocFooter, Letterhead } from "@/lib/doc-template-ui";
 
+import { gstTaxRows, type GstMode } from "@/lib/gst";
+import { GstPartyLines, GstSummaryTable } from "@/lib/gst-ui";
+
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice" };
 
@@ -23,6 +26,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
   if (!x) redirect("/sales-invoices");
   await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.print", resourceType: "sales-invoice", resourceId: x.id, outcome: "success" } });
   const t = computeTotals(x.lines, x.discountBps);
+  const gst = (x.gstMode === "INTRA" || x.gstMode === "INTER" ? x.gstMode : null) as GstMode | null;
   const m = (n: number) => formatMoney(n, x.currency);
   const tpl = await loadTemplate();
   return (
@@ -35,7 +39,8 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
       {x.status === "DRAFT" && <p className="invoice-mark">DRAFT — not sent</p>}
       {x.status === "CANCELLED" && <p className="invoice-mark">CANCELLED</p>}
       <Letterhead t={tpl}>
-        <h2>Invoice</h2>
+        <h2>{gst ? "Tax invoice" : "Invoice"}</h2>
+        {gst && x.sellerGstin && <div>GSTIN {x.sellerGstin}</div>}
         <div className="num">{x.number}</div>
         <div>Status: {statusLabel(x.status)}</div>
       </Letterhead>
@@ -45,7 +50,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
           <div>{x.client.name}</div>
           {x.client.address && <div style={{ whiteSpace: "pre-line" }}>{x.client.address}</div>}
           {x.client.email && <div>{x.client.email}</div>}
-          {x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
+          {gst ? <GstPartyLines buyerGstin={x.buyerGstin} placeOfSupply={x.placeOfSupply} /> : x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
         </div>
         <div style={{ textAlign: "right" }}>
           <div>Issued: <span className="num">{fmtDate(x.issueDate)}</span></div>
@@ -57,7 +62,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
         <tbody>
           {x.lines.map((l, i) => (
             <tr key={l.id}>
-              <td>{l.description}</td><td className="num">{milliToQty(l.quantityMilli)}</td><td className="num">{m(l.unitPriceMinor)}</td>
+              <td>{l.description}{l.hsnSac && <div className="muted">{l.hsnSac.startsWith("99") ? "SAC" : "HSN"} {l.hsnSac}</div>}</td><td className="num">{milliToQty(l.quantityMilli)}</td><td className="num">{m(l.unitPriceMinor)}</td>
               <td className="num">{l.taxBps ? `${bpsToPercent(l.taxBps)}%` : "—"}</td><td className="num">{m(t.lines[i].netMinor)}</td>
             </tr>
           ))}
@@ -65,12 +70,13 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
         <tfoot>
           <tr><td colSpan={4}>Subtotal</td><td className="num">{m(x.subtotalMinor)}</td></tr>
           {x.discountMinor > 0 && <tr><td colSpan={4}>Discount ({bpsToPercent(x.discountBps)}%)</td><td className="num">−{m(x.discountMinor)}</td></tr>}
-          <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>
+          {gst ? gstTaxRows(gst, x.lines, t.lines).map((r) => <tr key={r.label}><td colSpan={4}>{r.label}</td><td className="num">{m(r.minor)}</td></tr>) : <tr><td colSpan={4}>Tax</td><td className="num">{m(x.taxMinor)}</td></tr>}
           <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(x.totalMinor)}</b></td></tr>
           {x.paidMinor > 0 && <tr><td colSpan={4}>Paid</td><td className="num">{m(x.paidMinor)}</td></tr>}
           {x.paidMinor > 0 && <tr><td colSpan={4}><b>Balance due</b></td><td className="num"><b>{m(outstandingMinor(x))}</b></td></tr>}
         </tfoot>
       </table>
+      {gst && x.taxMinor > 0 && <GstSummaryTable mode={gst} lines={x.lines} computed={t.lines} currency={x.currency} />}
       {x.notes && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Notes</b><br />{x.notes}</p>}
       <DocFooter t={tpl} payment />
     </main>

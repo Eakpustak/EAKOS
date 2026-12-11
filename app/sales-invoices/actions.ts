@@ -1,4 +1,9 @@
 "use server";
+import { REMINDER_SETTING, isRemindable, manualStage, parseReminderForm } from "@/lib/invoice-reminders";
+import { sendReminderEmail } from "@/lib/invoice-reminders-server";
+import { loadSmtpConfig } from "@/lib/mail";
+import { todayStr } from "@/lib/tasks";
+import { invoiceGstFacts, missingHsn } from "@/lib/gst";
 import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -32,7 +37,7 @@ const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
 export async function createClient(formData: FormData) {
   const user = await requireManager();
-  const raw = { name: g(formData, "name"), email: g(formData, "email"), phone: g(formData, "phone"), address: g(formData, "address"), taxId: g(formData, "taxId") };
+  const raw = { name: g(formData, "name"), email: g(formData, "email"), phone: g(formData, "phone"), address: g(formData, "address"), taxId: g(formData, "taxId"), stateCode: g(formData, "stateCode") };
   const token = g(formData, "clientToken");
   const fail = (m: string): never => back("/clients", "error", m, raw);
   if (token.length < 8 || token.length > 80) fail("Could not submit the form. Reload and try again.");
@@ -41,7 +46,7 @@ export async function createClient(formData: FormData) {
   if (!v.ok) return fail(v.error);
   try {
     await db.$transaction(async (tx) => {
-      const c = await tx.client.create({ data: { name: v.name, nameKey: v.nameKey, email: v.email, phone: v.phone, address: v.address, taxId: v.taxId, createdById: user.id, clientToken: token } });
+      const c = await tx.client.create({ data: { name: v.name, nameKey: v.nameKey, email: v.email, phone: v.phone, address: v.address, taxId: v.taxId, stateCode: v.stateCode, createdById: user.id, clientToken: token } });
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "client.create", resourceType: "client", resourceId: c.id, outcome: "success" } });
     });
   } catch (e) {
@@ -52,6 +57,24 @@ export async function createClient(formData: FormData) {
   }
   revalidatePath("/clients");
   back("/clients", "ok", "Client added.");
+}
+
+/** Edit a client's contact and tax details (not the name, which keys the duplicate check). Draft invoices pick up the change when saved. */
+export async function updateClient(formData: FormData) {
+  const user = await requireManager();
+  const id = g(formData, "id");
+  const path = `/clients/${encodeURIComponent(id)}`;
+  const cur = await db.client.findUnique({ where: { id }, select: { id: true, name: true } });
+  if (!cur) back("/clients", "error", "That client no longer exists.");
+  const v = validateClient({ name: cur!.name, email: g(formData, "email"), phone: g(formData, "phone"), address: g(formData, "address"), taxId: g(formData, "taxId"), stateCode: g(formData, "stateCode") });
+  if (!v.ok) back(path, "error", v.error);
+  const ok = v as Extract<typeof v, { ok: true }>;
+  await db.$transaction([
+    db.client.update({ where: { id }, data: { email: ok.email, phone: ok.phone, address: ok.address, taxId: ok.taxId, stateCode: ok.stateCode } }),
+    db.auditEvent.create({ data: { actorUserId: user.id, action: "client.update", resourceType: "client", resourceId: id, outcome: "success" } }),
+  ]);
+  revalidatePath("/clients"); revalidatePath(path);
+  back(path, "ok", "Client saved. Invoices already sent keep the details they were sent with.");
 }
 
 export async function setClientStatus(formData: FormData) {
@@ -67,7 +90,7 @@ export async function setClientStatus(formData: FormData) {
 // ---- Invoices -------------------------------------------------------------------------------------------
 
 function readForm(f: FormData) {
-  const rows = Array.from({ length: LINE_SLOTS }, (_, i) => ({ d: g(f, `d${i}`), q: g(f, `q${i}`), p: g(f, `p${i}`), t: g(f, `t${i}`) }));
+  const rows = Array.from({ length: LINE_SLOTS }, (_, i) => ({ d: g(f, `d${i}`), q: g(f, `q${i}`), p: g(f, `p${i}`), t: g(f, `t${i}`), h: g(f, `h${i}`) }));
   return { leadId: g(f, "leadId"), projectId: g(f, "projectId"), clientId: g(f, "clientId"), currency: g(f, "currency"), issueDate: g(f, "issueDate"), dueDate: g(f, "dueDate"), discount: g(f, "discount"), notes: g(f, "notes"), rows };
 }
 /** Everything the form held, as query parameters, so a rejected form is not lost. */
@@ -75,7 +98,7 @@ function keepOf(form: ReturnType<typeof readForm>, token: string): Record<string
   const k: Record<string, string> = { clientId: form.clientId, currency: form.currency, issueDate: form.issueDate, dueDate: form.dueDate, discount: form.discount, notes: form.notes, clientToken: token };
   if (form.leadId) k.leadId = form.leadId;
   if (form.projectId) k.projectId = form.projectId;
-  form.rows.forEach((r, i) => { if (r.d) k[`d${i}`] = r.d; if (r.q) k[`q${i}`] = r.q; if (r.p) k[`p${i}`] = r.p; if (r.t) k[`t${i}`] = r.t; });
+  form.rows.forEach((r, i) => { if (r.d) k[`d${i}`] = r.d; if (r.q) k[`q${i}`] = r.q; if (r.p) k[`p${i}`] = r.p; if (r.t) k[`t${i}`] = r.t; if (r.h) k[`h${i}`] = r.h; });
   return k;
 }
 
@@ -102,8 +125,17 @@ export async function saveInvoice(formData: FormData) {
     if (!existing) back(`/sales-invoices/${invoiceId}`, "error", "Only a draft can be edited.");
   }
   // The client is read server-side. A new invoice needs an active client; an existing draft may keep its (possibly deactivated) one.
-  const client = await db.client.findUnique({ where: { id: v.clientId }, select: { id: true, status: true } });
+  const client = await db.client.findUnique({ where: { id: v.clientId }, select: { id: true, status: true, taxId: true, stateCode: true } });
   if (!client || (client.status !== "ACTIVE" && client.id !== existing?.clientId)) fail("Choose an active client.");
+
+  // GST (lib/gst.ts): while it is on, taxed lines need HSN/SAC, and the supply type, place of supply and GSTINs are fixed on the draft.
+  const tplNow = await loadTemplate();
+  const gstFacts = tplNow.gst ? invoiceGstFacts(tplNow.gst, client!) : { gstMode: null, placeOfSupply: null, sellerGstin: null, buyerGstin: null };
+  if (tplNow.gst) {
+    if (v.currency !== "INR") fail("GST invoices are in INR. Change the currency, or turn GST off for this company.");
+    const missing = missingHsn(v.lines);
+    if (missing) fail(missing);
+  }
 
   // V3: a new invoice may belong to a deal and its delivery project. The ids are only requests; they are read here, must agree with each other
   // and with the deal's client, and are stored once (an existing draft keeps the links it was created with).
@@ -119,8 +151,8 @@ export async function saveInvoice(formData: FormData) {
     leadId = okLinks.leadId; projectId = okLinks.projectId;
   }
 
-  const lineData = (id: string) => v.lines.map((l, i) => ({ invoiceId: id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps }));
-  const money = { currency: v.currency, issueDate: day(v.issueDate), dueDate: day(v.dueDate), discountBps: v.discountBps, subtotalMinor: v.totals.subtotalMinor, discountMinor: v.totals.discountMinor, taxMinor: v.totals.taxMinor, totalMinor: v.totals.totalMinor, notes: v.notes, clientId: v.clientId };
+  const lineData = (id: string) => v.lines.map((l, i) => ({ invoiceId: id, position: i + 1, description: l.description, quantityMilli: l.quantityMilli, unitPriceMinor: l.unitPriceMinor, taxBps: l.taxBps, hsnSac: l.hsnSac }));
+  const money = { currency: v.currency, issueDate: day(v.issueDate), dueDate: day(v.dueDate), discountBps: v.discountBps, subtotalMinor: v.totals.subtotalMinor, discountMinor: v.totals.discountMinor, taxMinor: v.totals.taxMinor, totalMinor: v.totals.totalMinor, notes: v.notes, clientId: v.clientId, ...gstFacts };
 
   let id: string;
   try {
@@ -192,4 +224,43 @@ export async function actOnInvoice(formData: FormData) {
   }
   revalidatePath("/sales-invoices");
   back(path, "ok", SUCCESS[action as InvoiceAction]);
+}
+
+// ---- Payment reminders (lib/invoice-reminders.ts) --------------------------------------------------------------------
+
+/** Email the client a reminder now. At most one by hand per invoice per day; SMTP must be set up. */
+export async function sendInvoiceReminder(formData: FormData) {
+  const user = await requireManager();
+  const id = g(formData, "invoiceId");
+  const path = `/sales-invoices/${encodeURIComponent(id)}`;
+  const inv = await db.salesInvoice.findUnique({
+    where: { id },
+    select: { id: true, number: true, status: true, currency: true, dueDate: true, totalMinor: true, paidMinor: true, createdById: true, client: { select: { name: true, email: true } } },
+  });
+  if (!inv) back("/sales-invoices", "error", "That invoice is not available.");
+  if (!isRemindable(inv!)) back(path, "error", "Only sent invoices with money still owed can be reminded.");
+  if (!inv!.client.email) back(path, "error", "The client has no email address.");
+  if (!loadSmtpConfig()) back(path, "error", "Email is not set up on this server (SMTP), so nothing was sent.");
+  const r = await sendReminderEmail(inv!, manualStage(todayStr()), user.id);
+  await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.remind", resourceType: "sales-invoice", resourceId: id, outcome: r === "sent" ? "success" : "failure" } });
+  revalidatePath(path);
+  if (r === "skipped") back(path, "error", "A reminder was already sent by hand today.");
+  if (r === "failed") back(path, "error", "The email could not be sent. The reason is shown under Payment reminders.");
+  back(path, "ok", "Reminder emailed.");
+}
+
+/** Reminder settings (Finance managers). Client emails stay off until switched on. */
+export async function saveReminderSettings(formData: FormData) {
+  const user = await requireManager();
+  const raw: Record<string, string> = {};
+  for (const k of ["clientEmails", "daysBefore", "repeatDays", "maxOverdue"]) raw[k] = g(formData, k);
+  const p = parseReminderForm(raw);
+  if (!p.ok) back("/sales-invoices/reminders", "error", p.message);
+  const value = JSON.stringify((p as { value: object }).value);
+  await db.$transaction([
+    db.appSetting.upsert({ where: { key: REMINDER_SETTING }, create: { key: REMINDER_SETTING, value, updatedById: user.id }, update: { value, updatedById: user.id } }),
+    db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.reminder_settings", resourceType: "app_setting", resourceId: REMINDER_SETTING, outcome: "success" } }),
+  ]);
+  revalidatePath("/sales-invoices/reminders");
+  back("/sales-invoices/reminders", "ok", "Reminder settings saved.");
 }

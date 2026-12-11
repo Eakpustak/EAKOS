@@ -27,7 +27,7 @@ export default async function EditQuotation({ params, searchParams }: { params: 
     clientId: q.clientId, currency: q.currency, issueDate: iso(q.issueDate), validUntil: iso(q.validUntil),
     discount: q.discountBps ? bpsToPercent(q.discountBps) : "", terms: q.terms ?? "", notes: q.notes ?? "",
   };
-  q.lines.forEach((l, i) => { stored[`d${i}`] = l.description; stored[`q${i}`] = milliToQty(l.quantityMilli); stored[`p${i}`] = minorToInput(l.unitPriceMinor); stored[`t${i}`] = l.taxBps ? bpsToPercent(l.taxBps) : ""; });
+  q.lines.forEach((l, i) => { stored[`d${i}`] = l.description; stored[`q${i}`] = milliToQty(l.quantityMilli); stored[`p${i}`] = minorToInput(l.unitPriceMinor); stored[`t${i}`] = l.taxBps ? bpsToPercent(l.taxBps) : ""; stored[`h${i}`] = l.hsnSac ?? ""; });
   const v = searchParams.error ? searchParams : stored;
   return (
     <Shell>

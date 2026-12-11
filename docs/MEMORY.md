@@ -1960,3 +1960,22 @@ User decision: two-step sign-in is OPTIONAL for everyone.
 - Sealing key: the two-step secret uses the same key as the Google token (GOOGLE_TOKEN_KEY, else NEXTAUTH_SECRET). Changing that key breaks everyone's authenticator codes; recovery codes still work and an admin can reset.
 
 **Next action:** apply the migration; sign in wrong 5 times (locked message, right password still refused for 15 minutes); set up two-step with a phone, sign out and in (code asked), use a recovery code once (works) and again (refused); ask for a reset link with SMTP set, use it, and confirm the old session is signed out and the link refuses a second use.
+
+## 91. GST invoices (2026-12-11, WRITTEN; PURE RULES, PDF MODEL AND WIRING TESTED; TYPE-CHECKED; MIGRATION NOT APPLIED; NOT CLICKED IN A BROWSER)
+
+User decision: GST is a switch that can be turned on or off.
+
+- Migration `20270101000000_gst` (additive): DocTemplate `gstEnabled` (default false) + `gstStateCode`; Client `stateCode`; SalesInvoice `gstMode` (INTRA/INTER), `placeOfSupply`, `sellerGstin`, `buyerGstin`; `hsnSac` on invoice and quotation lines. CHECKs on codes and on the GST facts being all-or-nothing.
+- `lib/gst.ts` (pure): state codes, GSTIN format + check character, HSN/SAC (4/6/8 digits), place of supply (buyer GSTIN's state, else client state, else company state), CGST/SGST split per line (odd paisa to SGST, always sums to the stored tax), rate-wise summary. Existing totals maths is unchanged.
+- Switch on Document template (`saveGstSettings`): needs the template's tax number to be a valid GSTIN and a matching state. `templateFrom` exposes `tpl.gst` only while on AND valid.
+- While on: invoice and quotation saves require INR and an HSN/SAC on every taxed line; the draft invoice stores the GST facts (also on quotation -> invoice conversion). Sent invoices keep their facts if settings change later.
+- Shown on the invoice page, the print view ("Tax invoice", GSTINs, place of supply, HSN/SAC under each line, CGST/SGST or IGST rows, GST summary table) and the PDF (same, via `invoicePdf`).
+- Clients: GSTIN checked for typos, state filled from it, new edit page `/clients/[id]` (Finance managers).
+- Not done: e-invoicing (IRN/QR from the government portal), reverse charge, exports/SEZ, credit notes.
+
+## 92. Payment reminders (2026-12-11, WRITTEN; PURE RULES AND WIRING TESTED; TYPE-CHECKED; MIGRATION NOT APPLIED; NO REAL EMAIL SENT)
+
+- Migration `20270101000001_invoice_reminders` (additive): `InvoiceReminder` log, unique on (invoice, stage, channel); `Notification.salesInvoiceId`.
+- `lib/invoice-reminders.ts` (pure): stages `before` (N days ahead, 0 = off), `due`, `overdue-1..max` every `repeatDays`; only SENT / PARTIALLY_PAID with money owed. Settings in AppSetting `invoices.reminders`; client emails start OFF.
+- `lib/invoice-reminders-server.ts`: `runInvoiceReminders` runs in the housekeeping worker (every 15 minutes). The day after the due date the invoice's creator (or the Finance heads, if the creator left) gets one "An invoice is overdue" notification, always. Client emails only when switched on and SMTP is set; the row is claimed before sending, so a stage never goes twice; a down job sends only the CURRENT stage. Failures are recorded and shown, not retried.
+- Invoice page: reminder log + "Email a reminder" (Finance managers, once a day by hand). Settings page `/sales-invoices/reminders`.
