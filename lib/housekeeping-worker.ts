@@ -1,4 +1,5 @@
 import { pruneLoginAttempts } from "./login-guard-server";
+import { runInvoiceReminders } from "./invoice-reminders-server";
 
 /**
  * Small periodic chores, started once when the server boots (instrumentation.ts), like the other workers. Each job is safe to run
@@ -10,6 +11,7 @@ const INTERVAL_MS = 15 * 60_000;
 type Job = { name: string; run: () => Promise<number> };
 export const HOUSEKEEPING_JOBS: Job[] = [
   { name: "prune sign-in attempts", run: () => pruneLoginAttempts() },
+  { name: "invoice payment reminders", run: () => runInvoiceReminders() },
 ];
 
 export async function runHousekeeping(): Promise<void> {

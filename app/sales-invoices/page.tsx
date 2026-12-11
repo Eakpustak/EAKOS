@@ -44,7 +44,7 @@ export default async function SalesInvoices({ searchParams }: { searchParams: SP
   return (
     <Shell>
       <PageHeader title="Sales invoices" description="Invoices you send to clients. Amounts in different currencies are never added together."
-        actions={can(user, "finance.records.manage") && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link></span>} />
+        actions={can(user, "finance.records.manage") && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn quiet" href="/sales-invoices/reminders">Reminders</Link><Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link></span>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <div className="stats">
         <div className="stat"><span className="stat-top">Owed to us</span><span className="stat-num">{outstandingLabel([...byCur].map(([currency, g]) => ({ currency, ...g })))}</span></div>

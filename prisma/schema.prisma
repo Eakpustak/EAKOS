@@ -287,6 +287,8 @@ model Notification {
   releaseId  String?
   meetingId  String?
   payslipId  String?
+  /// Payment reminders: an overdue sales invoice (Finance only; the page checks access).
+  salesInvoiceId String?
   readAt     DateTime?
   createdAt  DateTime  @default(now())
   /// Email outbox: PENDING -> SENDING -> SENT | FAILED | SKIPPED. Rows are created PENDING by default, so no call site needs to change.
@@ -311,10 +313,12 @@ model Notification {
   release    Release?     @relation(fields: [releaseId], references: [id], onDelete: Cascade)
   meeting    Meeting?     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
   payslip    Payslip?     @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  salesInvoice SalesInvoice? @relation(fields: [salesInvoiceId], references: [id], onDelete: Cascade)
 
   @@index([userId, readAt])
   @@index([userId, createdAt])
   @@index([emailStatus, createdAt])
+  @@index([salesInvoiceId])
 }
 
 enum HandoverStatus {
@@ -1529,6 +1533,8 @@ model SalesInvoice {
   project       Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
   lines         SalesInvoiceLine[]
   events        SalesInvoiceEvent[]
+  reminders     InvoiceReminder[]
+  notifications Notification[]
 
   @@index([status, dueDate])
   @@index([clientId])
@@ -1549,6 +1555,24 @@ model SalesInvoiceLine {
   invoice        SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId, position])
+}
+
+/// One payment reminder for a sales invoice (lib/invoice-reminders.ts): an email to the client, or the internal overdue notice.
+/// Unique per invoice, stage and channel, so the background job can run any number of times and never sends a stage twice.
+model InvoiceReminder {
+  id        String       @id @default(cuid())
+  invoiceId String
+  stage     String
+  channel   String
+  status    String       @default("SENT")
+  sentTo    String?
+  error     String?
+  sentById  String?
+  createdAt DateTime     @default(now())
+  invoice   SalesInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@unique([invoiceId, stage, channel])
+  @@index([createdAt])
 }
 
 model SalesInvoiceEvent {

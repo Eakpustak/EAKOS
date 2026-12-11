@@ -8,11 +8,12 @@ export type NotificationRefs = {
   leaveId?: string | null; caseId?: string | null; expenseId?: string | null; purchaseId?: string | null;
   serviceId?: string | null; taskId?: string | null; incidentId?: string | null;
   documentId?: string | null; releaseId?: string | null; meetingId?: string | null; payslipId?: string | null;
+  salesInvoiceId?: string | null;
   /** Optional. A `deal.*` notification points at the deal page, not the lead page (see `notificationPath`). */
   type?: string | null;
 };
 
-export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "document" | "release" | "meeting" | "payslip" | "repository" | "general";
+export type NotificationKind = "handover" | "hub" | "lead" | "project" | "leave" | "checklist" | "expense" | "purchase" | "service" | "task" | "incident" | "document" | "release" | "meeting" | "payslip" | "sales-invoice" | "repository" | "general";
 
 export const DEAL_TYPE_PREFIX = "deal.";
 
@@ -32,6 +33,7 @@ const TABLE: { key: keyof NotificationRefs; kind: NotificationKind; base: string
   { key: "releaseId", kind: "release", base: "/releases", label: "Release" },
   { key: "meetingId", kind: "meeting", base: "/meetings", label: "Meeting" },
   { key: "payslipId", kind: "payslip", base: "/salary/payslips", label: "Payslip" },
+  { key: "salesInvoiceId", kind: "sales-invoice", base: "/sales-invoices", label: "Sales invoice" },
 ];
 
 function hit(n: NotificationRefs) {

@@ -1972,3 +1972,10 @@ User decision: GST is a switch that can be turned on or off.
 - Shown on the invoice page, the print view ("Tax invoice", GSTINs, place of supply, HSN/SAC under each line, CGST/SGST or IGST rows, GST summary table) and the PDF (same, via `invoicePdf`).
 - Clients: GSTIN checked for typos, state filled from it, new edit page `/clients/[id]` (Finance managers).
 - Not done: e-invoicing (IRN/QR from the government portal), reverse charge, exports/SEZ, credit notes.
+
+## 92. Payment reminders (2026-12-11, WRITTEN; PURE RULES AND WIRING TESTED; TYPE-CHECKED; MIGRATION NOT APPLIED; NO REAL EMAIL SENT)
+
+- Migration `20270101000001_invoice_reminders` (additive): `InvoiceReminder` log, unique on (invoice, stage, channel); `Notification.salesInvoiceId`.
+- `lib/invoice-reminders.ts` (pure): stages `before` (N days ahead, 0 = off), `due`, `overdue-1..max` every `repeatDays`; only SENT / PARTIALLY_PAID with money owed. Settings in AppSetting `invoices.reminders`; client emails start OFF.
+- `lib/invoice-reminders-server.ts`: `runInvoiceReminders` runs in the housekeeping worker (every 15 minutes). The day after the due date the invoice's creator (or the Finance heads, if the creator left) gets one "An invoice is overdue" notification, always. Client emails only when switched on and SMTP is set; the row is claimed before sending, so a stage never goes twice; a down job sends only the CURRENT stage. Failures are recorded and shown, not retried.
+- Invoice page: reminder log + "Email a reminder" (Finance managers, once a day by hand). Settings page `/sales-invoices/reminders`.

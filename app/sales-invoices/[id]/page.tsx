@@ -12,7 +12,8 @@ import { fmtDate, fmtDateTime, todayStr } from "@/lib/tasks";
 import { SalesStatusBadge } from "@/lib/sales-invoice-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { availableInvoiceActions, bpsToPercent, canEditInvoice, computeTotals, formatMoney, milliToQty, outstandingMinor } from "@/lib/sales-invoices";
-import { actOnInvoice } from "../actions";
+import { actOnInvoice, sendInvoiceReminder } from "../actions";
+import { STAGE_LABEL, isRemindable } from "@/lib/invoice-reminders";
 
 import { gstTaxRows, stateLabel, type GstMode } from "@/lib/gst";
 
@@ -29,6 +30,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
       createdBy: { select: { displayName: true } }, quotation: { select: { id: true, number: true } },
       lines: { orderBy: { position: "asc" } },
       events: { orderBy: { createdAt: "asc" }, include: { actor: { select: { displayName: true } } } },
+      reminders: { orderBy: { createdAt: "asc" } },
     },
   });
   if (!x) redirect("/sales-invoices?error=" + encodeURIComponent("That invoice is not available."));
@@ -37,6 +39,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
   const t = computeTotals(x.lines, x.discountBps);
   const gst = (x.gstMode === "INTRA" || x.gstMode === "INTER" ? x.gstMode : null) as GstMode | null;
   const m = (n: number) => formatMoney(n, x.currency);
+  const remindable = isRemindable(x);
   return (
     <Shell>
       <PageHeader title={x.number} crumbs={[{ label: "Sales invoices", href: "/sales-invoices" }, { label: x.number }]}
@@ -102,6 +105,24 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
                 <form action={actOnInvoice} className="stack"><input type="hidden" name="invoiceId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                   <Field id="cancel-reason" label={x.status === "SENT" ? "Reason for cancelling" : "Reason (optional)"} required={x.status === "SENT"}><input id="cancel-reason" name="text" maxLength={500} required={x.status === "SENT"} /></Field>
                   <ConfirmSubmit label="Cancel invoice" title="Cancel this invoice?" message="A cancelled invoice cannot be reopened." confirmLabel="Cancel invoice" danger /></form>
+              )}
+            </div></section>
+          )}
+          {(remindable || x.reminders.length > 0) && (
+            <section className="card"><div className="card-body">
+              <h2>Payment reminders</h2>
+              <ul className="list">
+                {x.reminders.map((r) => (
+                  <li key={r.id}><div className="grow"><b>{STAGE_LABEL(r.stage)}</b>
+                    <span className="sub-line muted">{r.channel === "email" ? `Email to ${r.sentTo ?? "client"}` : "Notice to Finance"} · {fmtDateTime(r.createdAt)}
+                      {r.status === "FAILED" ? ` · not delivered: ${r.error ?? "unknown error"}` : r.status === "SENDING" ? " · sending" : ""}</span></div></li>
+                ))}
+                {x.reminders.length === 0 && <li className="muted">None yet.</li>}
+              </ul>
+              {remindable && can(user, "finance.records.manage") && (
+                x.client.email
+                  ? <form action={sendInvoiceReminder} className="btn-row"><input type="hidden" name="invoiceId" value={x.id} /><SubmitButton className="ghost">Email a reminder to {x.client.email}</SubmitButton></form>
+                  : <p className="muted">Add an email address to the client to send reminders.</p>
               )}
             </div></section>
           )}

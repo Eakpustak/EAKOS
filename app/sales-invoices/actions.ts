@@ -1,4 +1,8 @@
 "use server";
+import { REMINDER_SETTING, isRemindable, manualStage, parseReminderForm } from "@/lib/invoice-reminders";
+import { sendReminderEmail } from "@/lib/invoice-reminders-server";
+import { loadSmtpConfig } from "@/lib/mail";
+import { todayStr } from "@/lib/tasks";
 import { invoiceGstFacts, missingHsn } from "@/lib/gst";
 import { can } from "@/lib/permissions";
 import { revalidatePath } from "next/cache";
@@ -220,4 +224,43 @@ export async function actOnInvoice(formData: FormData) {
   }
   revalidatePath("/sales-invoices");
   back(path, "ok", SUCCESS[action as InvoiceAction]);
+}
+
+// ---- Payment reminders (lib/invoice-reminders.ts) --------------------------------------------------------------------
+
+/** Email the client a reminder now. At most one by hand per invoice per day; SMTP must be set up. */
+export async function sendInvoiceReminder(formData: FormData) {
+  const user = await requireManager();
+  const id = g(formData, "invoiceId");
+  const path = `/sales-invoices/${encodeURIComponent(id)}`;
+  const inv = await db.salesInvoice.findUnique({
+    where: { id },
+    select: { id: true, number: true, status: true, currency: true, dueDate: true, totalMinor: true, paidMinor: true, createdById: true, client: { select: { name: true, email: true } } },
+  });
+  if (!inv) back("/sales-invoices", "error", "That invoice is not available.");
+  if (!isRemindable(inv!)) back(path, "error", "Only sent invoices with money still owed can be reminded.");
+  if (!inv!.client.email) back(path, "error", "The client has no email address.");
+  if (!loadSmtpConfig()) back(path, "error", "Email is not set up on this server (SMTP), so nothing was sent.");
+  const r = await sendReminderEmail(inv!, manualStage(todayStr()), user.id);
+  await db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.remind", resourceType: "sales-invoice", resourceId: id, outcome: r === "sent" ? "success" : "failure" } });
+  revalidatePath(path);
+  if (r === "skipped") back(path, "error", "A reminder was already sent by hand today.");
+  if (r === "failed") back(path, "error", "The email could not be sent. The reason is shown under Payment reminders.");
+  back(path, "ok", "Reminder emailed.");
+}
+
+/** Reminder settings (Finance managers). Client emails stay off until switched on. */
+export async function saveReminderSettings(formData: FormData) {
+  const user = await requireManager();
+  const raw: Record<string, string> = {};
+  for (const k of ["clientEmails", "daysBefore", "repeatDays", "maxOverdue"]) raw[k] = g(formData, k);
+  const p = parseReminderForm(raw);
+  if (!p.ok) back("/sales-invoices/reminders", "error", p.message);
+  const value = JSON.stringify((p as { value: object }).value);
+  await db.$transaction([
+    db.appSetting.upsert({ where: { key: REMINDER_SETTING }, create: { key: REMINDER_SETTING, value, updatedById: user.id }, update: { value, updatedById: user.id } }),
+    db.auditEvent.create({ data: { actorUserId: user.id, action: "sales-invoice.reminder_settings", resourceType: "app_setting", resourceId: REMINDER_SETTING, outcome: "success" } }),
+  ]);
+  revalidatePath("/sales-invoices/reminders");
+  back("/sales-invoices/reminders", "ok", "Reminder settings saved.");
 }
