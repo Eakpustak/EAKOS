@@ -2015,3 +2015,12 @@ User decision: GST is a switch that can be turned on or off.
 - Source: `assets/template-logo.png`. Generated: `app/favicon.ico`, `app/icon.png` (512), `app/apple-icon.png` (180, white background), `assets/brand-mark.png` (round EP mark), `assets/logo.png` (full logo, trimmed). Middleware lets `icon.png` and `apple-icon.png` through before sign-in.
 - `lib/brand.tsx`: `BrandMark` replaces the old "EP" square everywhere (sidebar, top bar, sign-in, enquiry, privacy); `LogoPlate` shows the full logo on a white plate on the sign-in and password-reset cards (its navy/grey lettering needs a light background in dark mode too).
 - Palette = the logo's colours only: navy #04347E primary (buttons, links, sidebar), orange #EF6D2F secondary (focus ring, active marker, badges, selection; never text — #B84A14 when it must be text, #F58A55 on navy/dark), grey #37383D main text. New tokens `--accent`, `--accent-text`, `--accent-soft`. Dark mode: primary #2B5FB8, links #8FB3F0, accent #F58A55. All pairings AA-checked. Browser `theme-color` #04347E. Status colours (success/warning/danger/info) unchanged.
+
+- Update (same day): the user supplied the EAKOS colour palette, which replaced the logo-derived colours. EAK Blue #0B3D91 primary,
+  Slate Blue #1E3A8A hover/active, Light Blue #E6F0FF soft, EAK Orange #F57C00 accent (fills/marks only on light surfaces; text on it
+  is Deep Navy; orange text on light = #C2410C), Deep Navy #0A1F44 sidebar + sign-in panel + theme-color, Charcoal #1F2937 text
+  (light) / cards (dark), Cool Gray #6B7280 muted text + input borders, Light Gray #F3F4F6 muted surfaces, Success/Warning/Danger
+  fills #16A34A/#F59E0B/#DC2626 with AA text shades (#15803D, #B45309, #DC2626). Dark mode: bg #0B1220, links and focus #F57C00.
+  Focus ring is EAK Blue in light mode (orange is only 2.7:1 on white). Sign-in/enquiry side panel: Deep Navy with blue and orange
+  glows and the full logo on a white plate (the logo circle is only 1.4:1 against Deep Navy); the card shows the logo only on
+  narrow screens, where the panel is hidden.
