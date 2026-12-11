@@ -1,4 +1,5 @@
 "use client";
+import { BrandMark } from "./brand";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -137,7 +138,7 @@ export function ShellFrame({ sidebar, context, unread, userName, palette, childr
           <button ref={toggle} type="button" className="icon-btn menu-btn" aria-label={open ? "Close menu" : "Open menu"} aria-expanded={open} aria-controls="sidebar" onClick={() => setOpen((v) => !v)}>
             {open ? <X className="ic" aria-hidden="true" /> : <Menu className="ic" aria-hidden="true" />}
           </button>
-          <span className="brand"><span className="brand-mark" aria-hidden="true">EP</span><span className="brand-name">EAK PUSTAK</span></span>
+          <span className="brand"><BrandMark /><span className="brand-name">EAK PUSTAK</span></span>
           <div className="topbar-ctx">{context}</div>
           <div className="topbar-actions">
             <CommandPalette items={palette} />

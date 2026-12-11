@@ -62,7 +62,7 @@ export default async function Polls({ searchParams }: { searchParams: { error?: 
                   <ul className="list">
                     {rows.map((r) => (
                       <li key={r.id}><div className="grow"><b>{r.label}</b>{voted === r.id && <span className="muted"> · your vote</span>}
-                        <span className="sub-line"><span className="bar" style={{ display: "inline-block", width: `${Math.max(r.pct, 1)}%`, height: ".45rem", background: "var(--accent, #2563eb)", borderRadius: 4, verticalAlign: "middle" }} aria-hidden="true" /> {r.pct}% ({r.votes})</span>
+                        <span className="sub-line"><span className="bar" style={{ display: "inline-block", width: `${Math.max(r.pct, 1)}%`, height: ".45rem", background: "var(--accent)", borderRadius: 4, verticalAlign: "middle" }} aria-hidden="true" /> {r.pct}% ({r.votes})</span>
                         {namesByOption.get(r.id) && <span className="sub-line muted">{namesByOption.get(r.id)!.join(", ")}</span>}
                       </div></li>
                     ))}

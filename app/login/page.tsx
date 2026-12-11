@@ -1,4 +1,5 @@
 "use client";
+import { LogoPlate } from "@/lib/brand";
 import { useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { googleLoginError, loginNotice } from "@/lib/account";
@@ -52,12 +53,10 @@ export default function LoginPage() {
   return (
     <div className="auth">
       <aside className="auth-aside">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">EP</span>
-          <span className="brand-name">EAK PUSTAK<small>Workspace</small></span>
-        </div>
+        {/* The full logo on its own light plate: the logo's blue circle would vanish on Deep Navy (1.4:1). */}
+        <LogoPlate />
         <div>
-          <h2>One place for the work that moves the company.</h2>
+          <h2>One place for the work that moves the <span className="hl">company.</span></h2>
           <ul>
             <li><CheckCircle2 className="ic" aria-hidden="true" />Every task has one accountable owner</li>
             <li><CheckCircle2 className="ic" aria-hidden="true" />A clear history of who did what, and when</li>
@@ -68,6 +67,7 @@ export default function LoginPage() {
       </aside>
       <main className="auth-main" id="main">
         <div className="auth-card">
+          <LogoPlate />
           <h1>Sign in</h1>
           <p className="sub">Use the account your administrator created for you.</p>
           <form onSubmit={onSubmit} noValidate={false}>

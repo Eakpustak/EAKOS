@@ -1,3 +1,4 @@
+import { BrandMark } from "./brand";
 import { can } from "./permissions";
 import { Building2 } from "lucide-react";
 import { requireUser } from "./auth";
@@ -68,7 +69,7 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const sidebar = (
     <>
       <div className="brand">
-        <span className="brand-mark" aria-hidden="true">EP</span>
+        <BrandMark />
         <span className="brand-name">EAK PUSTAK<small>Workspace</small></span>
       </div>
       <div className="workspace-chip">
