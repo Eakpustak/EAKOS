@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 
 // Files that legitimately own a raw submit button, with the reason.
 const ALLOWED = new Map<string, string>([
@@ -15,7 +15,8 @@ function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name);
     if (statSync(p).isDirectory()) walk(p, out);
-    else if (p.endsWith(".tsx")) out.push(p);
+    // Forward slashes on every platform, so the allow-list keys also match on Windows.
+    else if (p.endsWith(".tsx")) out.push(p.split(sep).join("/"));
   }
   return out;
 }

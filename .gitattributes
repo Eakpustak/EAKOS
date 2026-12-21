@@ -1,6 +1,11 @@
+# Text files are stored and checked out with LF on every platform, so a Windows checkout matches CI and the
+# source-reading tests (which match "\n") behave the same everywhere. Shell scripts must be LF to run in the containers.
+* text=auto eol=lf
+
 # Never convert line endings in binary files (a PDF, image or font breaks if they change).
 *.pdf binary
 *.png binary
 *.ico binary
 *.jpg binary
 *.woff2 binary
+*.ttf binary
