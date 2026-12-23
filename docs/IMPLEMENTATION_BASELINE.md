@@ -7,7 +7,125 @@
 
 Evidence tags: **[run]** command run here · **[repo]** read in code · **[doc]** project docs only · **[prod?]** production, not inspected.
 
+> **Refreshed 2026-12-23 against `main` at `301de79` for the Master Implementation Directive. Read Part A first.** Part B is the original baseline at `e6de455`; where they differ, Part A is right.
+
 ---
+
+# Part A — Phase 0 report (2026-12-23)
+
+## A1. Architecture: confirmed, with corrections
+
+The directive's target (one Next.js app, one PostgreSQL, in-process workers, services shared by web and Discord) matches `EAKOS-PLAN.md` §3-4 and the code. Corrections:
+
+| Earlier statement | Now |
+|---|---|
+| Baseline is commit `e6de455` | `main` is `301de79`: UI phases 7 to 9, deploy hardening and the Create menu came after **[repo]** |
+| 1,072 tests in 90 files | 1,098 in 95 files **[run]**; 129 pages, 16 route handlers, 153 server actions, 84 models, 60 migrations **[repo]** |
+| Nothing is tested against PostgreSQL | All 60 migrations apply to an empty `postgres:16` **[run in CI]**. `tests/db` covers visibility, unique keys, guarded updates, recurring tasks and the email outbox; results in `IMPLEMENTATION_PROGRESS.md` |
+| Production migrations "likely, unproven" | Very likely applied: the container runs `prisma migrate deploy` before it starts and stops if one fails, and today's deploys became healthy **[inferred from the deploy log; not queried]** |
+| Stack is Next 14 / React 18 | True on `main`. The upgrades in PRs #36 and #37 were merged into other branches and never reached it |
+| No quick create, no rollback in the deploy workflow | Both exist now (#40, #38) |
+| Discord: "a known interaction id: do nothing" (plan §9.2 step 5) | **Rejected by the directive (11.5).** Replaced by the recoverable states in A6 |
+
+Business workflows still live in server actions (131 `$transaction` calls in `app/`, 7 in `lib/`). That is the main structural gap before Discord.
+
+**A lesson from this phase:** "Withdraw extension" (#39) passed 1,094 tests and failed every time in production, because a database check required a note. Tests that read source text cannot find this. New write paths need a test in `tests/db`.
+
+**Schema difference found by the replay:** seven optional foreign keys (`CaseItem.doneById`, `Incident.assetId` and `assigneeId`, `PeopleCase.closedById`, `PurchaseRequest.vendorId`, `Release.deployerId`, `Renewal.vendorId`) are `ON DELETE RESTRICT` in the database, while `schema.prisma` implies `SET NULL`. The database is the stricter one, so nothing is at risk today. The schema should say `onDelete: Restrict`, or a generated migration would silently weaken them.
+
+## A2. Must be preserved
+
+The list in Part B §4 stands. Added since: leave extension withdrawal, Home and section streaming, the searchable pickers, the Create menu, deploy by commit image with automatic rollback.
+
+## A3. Proposed features that can reuse what exists
+
+| Directive | Reuse |
+|---|---|
+| Task blockers, reassignment and activity history, attachments, comments | `lib/blockers.ts`, `lib/reassign.ts`, `TaskEvent`, `Attachment`; evidence can be an attachment with a purpose |
+| Task acknowledgement | Written in draft PR #41 as a timestamp, not a status |
+| Project milestones, members, activity, blockers | `Milestone`, `ProjectMember`, `ProjectEvent`, `lib/blockers.ts` |
+| CRM meeting history, quotations, lost reason, follow-up date | `Meeting`, `Quotation`, `Lead.lostReason`, `Lead.nextFollowUpAt` |
+| Lead to project conversion | Accepting a lead handover already starts the project (`lib/workflow-server.ts`) |
+| Leave, expense, purchase approvals | Stay as they are; `/approvals` already shows them in one queue |
+| Global search, quick create, navigation | `/search`, command palette, `createActions` |
+| Session revocation | `requireUser()` already compares the sign-in time with `passwordChangedAt`; a "signed out everywhere" time extends the same check |
+| Discord account linking | The Google link flow (state, PKCE, single use) and `lib/secret-box.ts` |
+| Delivery outbox, rate limits | Claim, release and retry rules of `lib/notification-email.ts`; `LoginAttempt` counters |
+| Department ownership (Omm, Nilesh, Faheem, Yash) | `HEAD` memberships: data, no code change |
+
+## A4. Genuinely missing
+
+- **Tasks:** review step, evidence, collaborators, dependencies, subtasks, start date, deadline-change history.
+- **Projects:** scope, requirements, risks, deliverables, change requests, client acceptance, a direct client link.
+- **CRM:** Researching, Meeting and Negotiation stages; value; expected close date; feasibility gate.
+- **Organisation:** stored roles and scoped grants, Founder and Advisor roles (with expiry), department management.
+- **Company:** decision register, content acknowledgement, generic approval engine.
+- **Dashboards:** founder and advisor.
+- **Integrations:** `lib/services`, delivery table, all of Discord, GitHub links, BookStack links.
+- **Security:** headers and CSP from the app, required MFA, sign out everywhere.
+- **Testing:** API-level and browser tests.
+
+## A5. Migration plan (additive; one PR each)
+
+Every migration must pass the CI replay from empty. Before production it must also run on a restored production copy, which needs you (A8, item 3).
+
+| Order | Migration | Contents | Changes from `EAKOS-PLAN.md` §5 |
+|---|---|---|---|
+| 1 | `task_acknowledge` (PR #41) | `Task.ackRequired`, `acknowledgedAt` | No `ACKNOWLEDGED` status: a task can be acknowledged and blocked at once, so it is a fact with a time |
+| 2 | `session_revocation` | `User.sessionsRevokedAt` | A time, matching `passwordChangedAt`, not a version number |
+| 3 | `notification_delivery` | `NotificationDelivery` (plan §13) with a classification column | Discord only at first. Email stays on its working outbox until Discord is proven |
+| 4 | `discord` | Link, link state, channel mapping, interaction | Interaction gains state, lease and result (A6) |
+| 5 | `task_status_values`, then `task_review` | `BACKLOG`, `IN_REVIEW`; reviewer, evidence, collaborators, dependencies, subtasks | Enum values ship alone, before use |
+| 6 | `project_delivery`, `crm_pipeline` | As plan M4 and M5 | `Won` never implies feasibility was approved |
+| 7 | `roles_and_grants` | As plan M1, with `expiresAt`, `grantedById`, `revokedAt` | Needs the equivalence test and your approval of every difference |
+| 8 | `approval_engine`, `company_comms` | As plan M6 and M9 | New request types only |
+
+Rollback for all: the previous image runs on the newer schema. Enum values stay but are unused.
+
+## A6. Discord: security and failure recovery
+
+Plan §9 stands (HTTP interactions, Ed25519 with Node's own crypto, no Gateway, no stored user token, fixed classifications). What the directive changes:
+
+1. **Recoverable interactions.** `DiscordInteraction(id, state, leaseUntil, attempts, result)` with states RECEIVED, PROCESSING, COMPLETED, RETRY, FAILED.
+   - Claim: a guarded update to PROCESSING, only from RECEIVED or RETRY, or from PROCESSING with an expired lease.
+   - The business write and COMPLETED commit in **one transaction**, so a crash leaves neither. A second delivery of a COMPLETED id returns the stored result and runs nothing.
+   - The interaction id is also the service's idempotency key.
+2. **Three-second limit.** Verify, record, and answer or defer first. If the work cannot finish while the token is valid, reply with an EAKOS link.
+3. **Approvals are read-only in Discord** for the first version.
+4. **Channel privacy is checked, not assumed:** the real channel permissions are read before a department message is sent.
+5. **DMs disabled:** the failure stays visible in EAKOS; the in-app notification and email still arrive.
+6. **Off by default:** with empty settings no route, worker or page does anything.
+
+## A7. Order of work
+
+1. Merge the withdraw-extension fix (PR #42), then this phase.
+2. Security upgrade: Next 15 and zod 4 (decision 1).
+3. Security headers and report-only CSP; sign out everywhere.
+4. `lib/services` for tasks with the shared notification function; no behaviour change; tests in `tests/db`.
+5. Delivery table and worker, then Discord linking, then `/help` and `/mytasks`, then `/task`, `/blocker` and the Acknowledge button.
+6. Task review and evidence; then projects and the CRM feasibility gate.
+7. Roles and grants, founder and advisor dashboards, required MFA.
+8. Decision register, approval engine, GitHub and BookStack links, hardening.
+
+Discord comes before the rest of the task work because the directive marks it high priority and it needs only the task service. This moves part of directive Phase 5 ahead of Phase 3 (decision 5).
+
+## A8. Decisions for you
+
+**Settled by the directive:** GitHub stays (D-5). Hub and BookStack split (D-6). Discord linking optional at first (D-10). Personal and HR information never in shared channels (D-11). Advisors get only explicit, expiring grants (D-3). Existing approvals are not migrated (D-8).
+
+| # | Decision | Recommendation | If not decided |
+|---|---|---|---|
+| 1 | Upgrade to Next 15 / React 19 / zod 4? The directive says Next 14 | **Yes, next.** GitHub shows 31 open alerts: 3 critical and 12 high. It fixes all but the 4 postcss ones, which need a separate override. It touches every page, so it needs a browser check | Known critical issues stay in production |
+| 2 | Every merge to `main` deploys, but production needs your approval. How do we separate them? | Require an approval on the deploy job (a GitHub environment), so merging is safe | Each merge waits for you to approve a deploy |
+| 3 | Where can migrations be rehearsed on a restored production copy? | Your own machine, or a short-lived VM; never the production VM | Migrations are proven only from empty |
+| 4 | What may Founders see? | Company-wide work, projects and pipeline; not salary, HR files or restricted finance (D-2) | No founder dashboard |
+| 5 | Discord before task review and CRM? | Yes, for the reason in A7 | Phases run in the directive's order |
+| 6 | Discord application and a **test** server | You create both; secrets go in the server's `.env` only, never in chat or the repository | Code can be written and tested with a fake, not proven |
+| 7 | Attendance (D-13), and the BookStack address | Leave both out until needed | Not built |
+
+---
+
+# Part B — Original baseline (2026-12-21, commit `e6de455`)
 
 ## 1. Checks run
 

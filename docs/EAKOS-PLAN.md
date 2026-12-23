@@ -357,7 +357,7 @@ Every tile links to the filtered list that produced its number (existing rule: a
 2. Verify `X-Signature-Ed25519` over `timestamp + body` with `DISCORD_PUBLIC_KEY`; reject if invalid (401) or timestamp older than 5 minutes.
 3. `PING` → `PONG`.
 4. Reject if `guild_id` is not the configured guild (DMs allowed only for linked users).
-5. Insert `DiscordInteraction(id)`; a unique-key conflict means a duplicate → reply "already handled", do nothing.
+5. Record and claim `DiscordInteraction(id)` with a lease. *(Changed 2026-12-23: the first version dropped duplicates and could lose an operation that crashed. See `IMPLEMENTATION_BASELINE.md` A6.)*
 6. Resolve `user.id` → `DiscordUserLink` → EAKOS user; refuse if unlinked, not ACTIVE, or offboarded.
 7. Build `actorFromDiscord()` with current memberships and grants (never Discord roles).
 8. Call the service; anything that may exceed ~2 s replies type 5 (deferred) and finishes via the follow-up webhook.
