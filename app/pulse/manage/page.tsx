@@ -15,6 +15,7 @@ import { isPulseContributor } from "@/lib/pulse-server";
 import { PulseStatusBadge } from "@/lib/pulse-ui";
 import { fmtDate } from "@/lib/tasks";
 import { actOnPulse, addContributor, removeContributor } from "../actions";
+import { Combobox } from "@/lib/combobox";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Manage Company Pulse" };
@@ -134,10 +135,7 @@ export default async function ManagePulse({ searchParams }: { searchParams: Reco
             {candidates.length > 0 && (
               <form action={addContributor} className="inline-form mt-4">
                 <Field id="contrib-user" label="Add a contributor">
-                  <select id="contrib-user" name="userId" required defaultValue="">
-                    <option value="" disabled>Choose a person</option>
-                    {candidates.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
-                  </select>
+                  <Combobox id="contrib-user" name="userId" required defaultValue={""} placeholder="Search people" options={candidates.map((p) => ({ value: p.id, label: p.displayName }))} />
                 </Field>
                 <SubmitButton>Add contributor</SubmitButton>
               </form>

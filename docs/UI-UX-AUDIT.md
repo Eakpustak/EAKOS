@@ -498,6 +498,18 @@ Decisions (2026-11-30): an extension goes to the **same approving department** a
 - **P3:** `<Suspense>` streaming for the secondary panels on Home, the deal page, Pipeline, HR and Department.
 - Not yet checked in a browser. Before merging, open a few pages in light and dark mode at phone width: a list page with no rows, the pager on a long list, a cancel dialog, and the payslip page.
 
+### Phase 7b — branch `ui-ux-phase-7b`, stacked on `ui-ux-phase-7` (2026-12-23)
+
+| Item | Done | Where |
+|---|---|---|
+| P3 | Home sends what needs the viewer first: My work, decisions, role blocks, department and personal tiles. The **Company** tiles, the admin **Across the company** workload, and the lower area (**Pulse**, **holidays**, **recent activity**) are async sections inside `<Suspense>`. Each has a skeleton of its own shape (hidden from screen readers), so the page does not jump when they arrive. Home's first round drops from 7 query groups to 4. | `app/page.tsx`, `app/globals.css` (`.sk-head`) |
+| D1 | **Combobox**: an ARIA 1.2 searchable single-select. Typing filters by name and hint (case- and accent-insensitive, every word must match). ↑ ↓ Home End Enter and Escape work, and choosing happens on mousedown so blur never undoes it. It posts a hidden input under the same `name`, so no server action changed. Typed text that is not an option is invalid, and leaving the field puts the chosen label back. It takes `aria-describedby`/`aria-invalid` from `Field`, and a server error now focuses it (`data-field`). It is used for the client (sales invoice, quotation), vendor (purchase order, finance record) and person pickers (add project member, change project owner, pass on a handover, add a Pulse contributor). | `lib/combobox.tsx`, `lib/action-form.tsx`, those forms |
+| Tests | `tests/streaming-combobox.test.ts`: what Home waits for and what streams, the skeletons, the filter rules, the ARIA wiring, and each converted form. | – |
+
+**Decided against: `ActionMenu` (⋯ row menu).** The busiest rows (meeting outcome on Home, Pulse management) hold Confirm and Reason buttons that open modal dialogs. Opening a modal closes any open popover, which would hide the dialog inside it. The busiest row has 4 buttons, which wrap with 8 px gaps on touch screens (T2). Revisit only if a row grows past that.
+
+**Not yet:** streaming on the deal page, Pipeline, HR and Department. Not checked in a browser yet.
+
 ### Phase 8 — branch `deploy-hardening-phase-8`, from `main` (2026-12-23)
 
 | Item | Done | Where |

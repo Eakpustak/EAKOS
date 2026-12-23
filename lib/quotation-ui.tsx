@@ -7,6 +7,7 @@ import { formatMoney } from "./sales-invoices";
 import { LineFields, type FormValues } from "./sales-invoice-ui";
 import { LEAD_CLIENT } from "./deal-links";
 import { fmtDate } from "./tasks";
+import { Combobox } from "./combobox";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -55,11 +56,7 @@ export function QuoteFields({ v, clients, today, defaultValidUntil, deal }: { v:
       {deal ? <input type="hidden" name="leadId" value={deal.leadId} /> : null}
       <div className="form-grid">
         <Field id="clientId" label="Client" required hint={hint}>
-          <select id="clientId" name="clientId" required defaultValue={v.clientId ?? ""}>
-            <option value="" disabled>Choose a client…</option>
-            {deal?.clientMode === "create" ? <option value={LEAD_CLIENT}>Create “{deal.organizationName}” from this deal</option> : null}
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <Combobox id="clientId" name="clientId" required defaultValue={v.clientId ?? ""} placeholder="Search clients" options={[...(deal?.clientMode === "create" ? [{ value: LEAD_CLIENT, label: `Create “${deal.organizationName}” from this deal` }] : []), ...clients.map((c) => ({ value: c.id, label: c.name }))]} />
         </Field>
         <Field id="currency" label="Currency" required>
           <select id="currency" name="currency" required defaultValue={v.currency ?? "INR"}>
