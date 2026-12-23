@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ackOnAssign } from "@/lib/task-ack";
 import { canAssignRole } from "@/lib/project-roles";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import {
@@ -455,7 +456,7 @@ export async function createProjectTask(formData: FormData) {
   try {
     await db.$transaction(async (tx) => {
       const t = await tx.task.create({
-        data: { title: d.title, priority: "NORMAL", dueAt: due, creatorId: user.id, assigneeId: assignee!.id, departmentId: project.departmentId, projectId: project.id, maintenance, clientToken: d.clientToken },
+        data: { title: d.title, priority: "NORMAL", dueAt: due, creatorId: user.id, assigneeId: assignee!.id, departmentId: project.departmentId, projectId: project.id, maintenance, clientToken: d.clientToken, ...ackOnAssign(user.id, assignee!.id) },
       });
       await tx.taskEvent.create({ data: { taskId: t.id, actorId: user.id, type: "created", detail: { assigneeId: t.assigneeId, projectId: project.id } } });
       if (t.assigneeId !== user.id) {

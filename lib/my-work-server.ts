@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { can } from "./permissions";
+import { ackPending } from "./task-ack";
 import { todayStr, visibleTaskWhere, OPEN_STATUSES } from "./tasks";
 import { ackCutoff } from "./handovers";
 import { loadSla } from "./sla-server";
@@ -49,8 +50,8 @@ export async function loadMyWork(viewer: Viewer, now: Date = new Date()): Promis
       (await db.task.findMany({
         where: { AND: [visibleTaskWhere(viewer), { assigneeId: viewer.id, status: { in: [...OPEN_STATUSES] } }] },
         // The newest status event holds the reason a blocked task was blocked (slice 4.3); one row per task.
-        take: 100, select: { id: true, title: true, status: true, dueAt: true, updatedAt: true, events: { where: { type: "status" }, orderBy: { createdAt: "desc" }, take: 1, select: { detail: true } } },
-      })).map(({ events, ...t }) => ({ ...t, blockedReason: taskBlockedReason(t.status, events[0]?.detail) })), today)),
+        take: 100, select: { id: true, title: true, status: true, dueAt: true, updatedAt: true, ackRequired: true, acknowledgedAt: true, events: { where: { type: "status" }, orderBy: { createdAt: "desc" }, take: 1, select: { detail: true } } },
+      })).map(({ events, ...t }) => ({ ...t, ackPending: ackPending(t), blockedReason: taskBlockedReason(t.status, events[0]?.detail) })), today)),
 
     // V3 slice 4.3: delivery blocked on a deal this person owns. Sales cannot open the project, so this reads only the one blocker line.
     part("blockers", async () => {

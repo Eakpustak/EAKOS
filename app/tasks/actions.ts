@@ -5,6 +5,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ackNotifyIds, ackOnAssign, ackPendingWhere, canAcknowledge } from "@/lib/task-ack";
 import { verifyAssignment, verifyReassignment } from "@/lib/assignment-server";
 import { parseBlockerReason } from "@/lib/blockers";
 import { extractHandles, resolveHandles } from "@/lib/mentions";
@@ -70,7 +71,7 @@ async function createTaskBody(formData: FormData) {
         data: {
           title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
           creatorId: user.id, assigneeId: assignee.id, departmentId: d.departmentId ?? null,
-          clientToken: d.clientToken,
+          clientToken: d.clientToken, ...ackOnAssign(user.id, assignee.id),
         },
       });
       await tx.taskEvent.create({ data: { taskId: t.id, actorId: user.id, type: "created", detail: { assigneeId: t.assigneeId } } });
@@ -116,12 +117,14 @@ export async function updateStatus(formData: FormData) {
     if (!r.ok) back(path, "error", `A blocked task needs a reason. ${r.message}`);
     reason = r.reason;
   }
+  // The owner acting on the task has seen it, so they are not asked to confirm as well.
+  const seen = canAcknowledge(user.id, task);
   try {
     await db.$transaction(async (tx) => {
       // Optimistic guard: fails if someone else changed the status since the page loaded.
       const res = await tx.task.updateMany({
-        where: { id: task.id, status: task.status },
-        data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null },
+        where: { id: task.id, status: task.status, ...(seen ? { assigneeId: user.id } : {}) },
+        data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null, ...(seen ? { acknowledgedAt: new Date() } : {}) },
       });
       if (res.count !== 1) throw new Error("STALE");
       await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "status", detail: reason ? { from: task.status, to: status.data, reason } : { from: task.status, to: status.data } } });
@@ -142,6 +145,34 @@ export async function updateStatus(formData: FormData) {
   back(path, "ok", "Status updated.");
 }
 
+/** The owner confirms they have seen a task someone else gave them. The people who assigned it are told. */
+export async function acknowledgeTask(formData: FormData) {
+  const id = String(formData.get("taskId") ?? "");
+  const path = `/tasks/${id}`;
+  const { user, task } = await loadAccessible(id);
+  if (task.assigneeId !== user.id) back(path, "error", "Only the owner of this task can confirm it.");
+  if (!canAcknowledge(user.id, task)) back(path, "ok", "Nothing to confirm on this task.");
+  try {
+    await db.$transaction(async (tx) => {
+      const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: user.id, ...ackPendingWhere }, data: { acknowledgedAt: new Date() } });
+      if (res.count !== 1) throw new Error("STALE");
+      const last = await tx.taskEvent.findFirst({ where: { taskId: task.id, type: "reassigned" }, orderBy: { createdAt: "desc" }, select: { actorId: true } });
+      await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "acknowledged" } });
+      for (const uid of ackNotifyIds(user.id, task.creatorId, last?.actorId ?? null)) {
+        await tx.notification.create({ data: { userId: uid, type: "task.acknowledged", title: "A task you assigned was confirmed", taskId: task.id } });
+      }
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "task.acknowledge", resourceType: "task", resourceId: task.id, outcome: "success" } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This task changed since you opened it. Review it and try again.");
+    console.error("acknowledgeTask failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/");
+  revalidatePath("/tasks");
+  back(path, "ok", "Confirmed. The person who assigned it has been told.");
+}
+
 export async function reassignTask(formData: FormData) {
   const id = String(formData.get("taskId") ?? "");
   // A head assigning from the department page returns there. Only that one internal page is accepted, never a posted address.
@@ -158,7 +189,7 @@ export async function reassignTask(formData: FormData) {
     await db.$transaction(async (tx) => {
       const res = await tx.task.updateMany({
         where: { id: task.id, assigneeId: task.assigneeId },
-        data: { assigneeId: assignee.id },
+        data: { assigneeId: assignee.id, ...ackOnAssign(user.id, assignee.id) },
       });
       if (res.count !== 1) throw new Error("STALE");
       await tx.taskEvent.create({ data: { taskId: task.id, actorId: user.id, type: "reassigned", detail: { from: task.assigneeId, to: assignee.id } } });

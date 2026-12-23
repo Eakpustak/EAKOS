@@ -8,6 +8,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ackOnAssign } from "@/lib/task-ack";
 import { phoneDigits } from "@/lib/lead-search";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import { applyEffects, loadDealWork } from "@/lib/workflow-server";
@@ -271,7 +272,7 @@ export async function createFollowUpTask(formData: FormData) {
       const t = await tx.task.create({
         data: {
           title: d.title, priority: "NORMAL", dueAt: due!, creatorId: user.id, assigneeId: assignee!.id,
-          departmentId: salesDept, leadId: lead.id, clientToken: d.clientToken,
+          departmentId: salesDept, leadId: lead.id, clientToken: d.clientToken, ...ackOnAssign(user.id, assignee!.id),
         },
       });
       await tx.taskEvent.create({ data: { taskId: t.id, actorId: user.id, type: "created", detail: { assigneeId: t.assigneeId, leadId: lead.id } } });
