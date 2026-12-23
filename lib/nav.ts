@@ -127,6 +127,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("roles", "/admin/project-roles", "Project roles", "roles"),
         e("email", "/admin/email", "Email", "email"),
         e("google", "/admin/google", "Google Calendar", "calendarsetup"),
+        e("discord", "/admin/integrations/discord", "Discord", "discord"),
         e("access", "/admin/access", "Access", "access"),
         e("audit", "/admin/audit", "Audit log", "audit"),
         e("backups", "/admin/backups", "Backups", "backups"),

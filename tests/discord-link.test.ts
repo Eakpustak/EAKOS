@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildLinkUrl, cleanDiscordName, discordLinkApi, DiscordError, loadDiscordConfig } from "../lib/discord-api";
+import { buildLinkUrl, cleanDiscordName, discordAdminApi, discordLinkApi, DiscordError, loadDiscordConfig } from "../lib/discord-api";
 
 const env = { APP_URL: "https://eakos.example/", DISCORD_APPLICATION_ID: "123456789012345678", DISCORD_CLIENT_SECRET: "client-secret", DISCORD_BOT_TOKEN: "bot-token", DISCORD_GUILD_ID: "223456789012345678" };
 const cfg = loadDiscordConfig(env)!;
@@ -96,4 +96,20 @@ test("wiring: both routes check the session, removing access removes the link, a
     assert.match(read(".env.example"), new RegExp(`^${k}=$`, "m"));
     assert.ok(read("docker-compose.yml").includes(`${k}: \${${k}:-}`));
   }
+});
+
+test("administrator calls: plain advice for each problem, never what Discord answered or a token", async () => {
+  const api = (r: () => Response) => discordAdminApi(cfg, (async (url: string) => (url.endsWith("/users/@me") ? new Response('{"username":"eakbot"}') : r())) as unknown as typeof fetch);
+  assert.deepEqual(await api(json({ name: "EAK" })).check(), { bot: "eakbot", server: "EAK" });
+  assert.equal(await api(json([{}, {}])).registerCommands([]), 2);
+  for (const [r, re] of [[json({ message: "bot-token" }, 401), /DISCORD_BOT_TOKEN/], [json({ message: "bot-token" }, 403), /not in the company server/], [json({}, 429), /slow down/]] as const) {
+    await assert.rejects(api(r).check(), (e: Error) => { assert.match(e.message, re); assert.doesNotMatch(e.message, /bot-token/); return true; });
+  }
+});
+
+test("the administrator page is for administrators and shows no setting's value", () => {
+  const page = readFileSync("app/admin/integrations/discord/page.tsx", "utf8"), act = readFileSync("app/admin/integrations/discord/actions.ts", "utf8");
+  assert.match(page, /await requireAdmin\(\)/);
+  assert.doesNotMatch(page, /cfg\.(?!base\b)\w+|botToken|clientSecret|publicKey|notification\.title/);
+  for (const part of act.split("export async function ").slice(1)) assert.match(part.split("\n")[1], /await requireAdmin\(\)/, part.slice(0, 30));
 });
