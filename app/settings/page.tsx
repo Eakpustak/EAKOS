@@ -6,10 +6,11 @@ import { Alert, DepartmentTags, Field, PageHeader } from "@/lib/ui";
 import { loadSmtpConfig } from "@/lib/mail";
 import { Flash } from "@/lib/task-ui";
 import { MAX_NAME, MAX_PASSWORD_BYTES, MIN_PASSWORD } from "@/lib/account";
-import { changePassword, setEmailNotifications, signOutEverywhere, unlinkDiscord, unlinkGoogle, updateProfile } from "./actions";
+import { changePassword, setDiscordMessages, setEmailNotifications, signOutEverywhere, unlinkDiscord, unlinkGoogle, updateProfile } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
 import { db } from "@/lib/db";
 import { loadDiscordConfig } from "@/lib/discord-api";
+import { discordJobOn } from "@/lib/discord-worker";
 import { TwoStepCard } from "@/lib/two-step-ui";
 import { ConfirmSubmit } from "@/lib/confirm";
 
@@ -24,7 +25,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
   const emailAvailable = loadSmtpConfig() !== null;
   const googleAvailable = loadSignInClient() !== null;
   const discordAvailable = loadDiscordConfig() !== null;
-  const discordLink = await db.discordUserLink.findUnique({ where: { userId: user.id }, select: { discordName: true } });
+  const discordLink = await db.discordUserLink.findUnique({ where: { userId: user.id }, select: { discordName: true, dmEnabled: true } });
 
   return (
     <Shell allowPasswordChange>
@@ -76,11 +77,20 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
             {discordLink ? (
               <>
                 <p className="hint">Linked to <strong>{discordLink.discordName}</strong>. EAK OS knows only your Discord name and ID; it cannot read your messages or servers.</p>
+                {discordJobOn() && (
+                  <form action={setDiscordMessages} className="mb-4">
+                    <label className="check switch-row">
+                      <input type="checkbox" name="discordMessages" defaultChecked={discordLink.dmEnabled} />
+                      <span>Send me my notifications on Discord<span className="hint">Private messages from the EAK OS bot. Leave, pay, HR and money updates only say that something is waiting. Notifications always stay in EAK OS too.</span></span>
+                    </label>
+                    <div className="btn-row"><SubmitButton>Save preference</SubmitButton></div>
+                  </form>
+                )}
                 <form action={unlinkDiscord}><div className="btn-row"><SubmitButton className="btn ghost"><Unplug className="ic" aria-hidden="true" />Unlink Discord</SubmitButton></div></form>
               </>
             ) : (
               <>
-                <p className="hint">Optional. Link your Discord account so EAK OS knows it is you there. You must already be in the company server. EAK OS sees only your Discord name and ID, never your messages.</p>
+                <p className="hint">Optional. Link your Discord account to get your notifications there as private messages. You can switch them off at any time. You must already be in the company server. EAK OS sees only your Discord name and ID, never your messages.</p>
                 <div className="btn-row"><a className="btn" href="/api/discord/link/start"><Link2 className="ic" aria-hidden="true" />Link Discord account</a></div>
               </>
             )}

@@ -53,7 +53,7 @@ export type SendResult =
   /** A temporary problem: try again later. */
   | { kind: "retry"; message: string }
   /** The service asked us to slow down: wait as told, and do not count it as a failed try. */
-  | { kind: "limited"; afterMs: number }
+  | { kind: "limited"; afterMs: number; message?: string }
   /** Trying again cannot help (for example, direct messages are switched off). */
   | { kind: "refused"; message: string };
 
@@ -64,7 +64,7 @@ export function afterSend(r: SendResult, attemptsMade: number, now: Date): Deliv
   if (r.kind === "sent") return { status: "DELIVERED", countsAsTry: true, error: null };
   if (r.kind === "limited") {
     const wait = Number.isFinite(r.afterMs) ? Math.min(Math.max(r.afterMs, 1000), 60 * 60_000) : 60_000;
-    return { status: "RETRY", nextAttemptAt: new Date(now.getTime() + wait), countsAsTry: false, error: "Rate limited" };
+    return { status: "RETRY", nextAttemptAt: new Date(now.getTime() + wait), countsAsTry: false, error: r.message ?? "Rate limited" };
   }
   const error = r.message.slice(0, 300);
   if (r.kind === "refused" || attemptsMade >= MAX_DELIVERY_ATTEMPTS) return { status: "FAILED", countsAsTry: true, error };

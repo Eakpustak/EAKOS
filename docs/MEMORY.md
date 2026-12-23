@@ -2048,3 +2048,9 @@ User decision: GST is a switch that can be turned on or off.
 - Flow: Account settings -> Discord consent (`identify`, PKCE) -> callback -> membership of the company server checked by the bot -> link saved. The user token is revoked at once and never stored.
 - `removeDiscordLink` also cancels waiting Discord messages; it runs when someone is deactivated or offboarded.
 - Off unless `DISCORD_APPLICATION_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID` are all set.
+
+## 102. Discord direct messages (2026-12-23, WRITTEN; FAKE DISCORD ONLY)
+
+- Every 15 seconds `queueDiscordDms` queues new unread notifications of linked people (from after they linked, last 24 hours), then `deliverPending` sends them. Code that creates notifications does not change.
+- Off unless `DISCORD_JOB=on` and all Discord settings are present. Each person has a switch (`dmEnabled`, migration `20270109000000_discord_dm`).
+- A wrong bot token or a rate limit pauses sending and loses nothing. "Does not accept messages" fails at once. Discord's answers are never stored or logged.
