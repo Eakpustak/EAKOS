@@ -8,7 +8,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
-import { CHANGE_NOTIFY, decideExtension, decideLeaveChange } from "@/lib/leave-change";
+import { CHANGE_NOTIFY, decideExtension, decideLeaveChange, decideWithdrawExtension } from "@/lib/leave-change";
 import { changeWatchers, recordPayAdjustments } from "@/lib/leave-change-server";
 import { todayStr } from "@/lib/tasks";
 import {
@@ -247,6 +247,37 @@ export async function requestLeaveChange(formData: FormData) {
   }
   revalidatePath("/leave"); revalidatePath("/approvals"); revalidatePath("/"); revalidatePath("/hr"); revalidatePath("/presence");
   back(path, "ok", CHANGE_OK[ok.kind] + payNote);
+}
+
+/**
+ * The requester withdraws an extension that is still waiting. The leave keeps its dates, the request leaves the approvers' queue and
+ * they are told. Guarded on PENDING, so a decision made at the same moment wins and nothing is overwritten.
+ */
+export async function withdrawLeaveExtension(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("changeId") ?? "");
+  const c = await db.leaveChange.findUnique({ where: { id }, include: { leave: true } });
+  if (!c || !canViewLeave(user, c.leave)) redirect("/leave");
+  const l = c.leave;
+  const path = `/leave/${l.id}`;
+  const dec = decideWithdrawExtension(user, l, c);
+  if (!dec.ok) back(path, dec.code === "ALREADY_DONE" ? "ok" : "error", dec.message);
+
+  try {
+    await db.$transaction(async (tx) => {
+      const res = await tx.leaveChange.updateMany({ where: { id: c.id, status: "PENDING" }, data: { status: "REJECTED", decidedById: user.id, decidedAt: new Date(), decisionNote: null } });
+      if (res.count !== 1) throw new Error("STALE");
+      const { approvers } = await changeWatchers(tx, l);
+      for (const uid of approvers) await tx.notification.create({ data: { userId: uid, type: "leave.extension_withdrawn", title: CHANGE_NOTIFY.extensionWithdrawn, leaveId: l.id } });
+      await tx.auditEvent.create({ data: { actorUserId: user.id, action: "leave.extension.withdraw", resourceType: "leave", resourceId: l.id, outcome: "success", metadata: { changeId: c.id, toEnd: c.toEnd.toISOString().slice(0, 10) } } });
+    });
+  } catch (e) {
+    if (e instanceof Error && e.message === "STALE") back(path, "error", "This extension was decided before you withdrew it. Nothing was changed.");
+    console.error("withdrawLeaveExtension failed", e);
+    back(path, "error", "That could not be saved. Nothing was changed.");
+  }
+  revalidatePath("/leave"); revalidatePath("/approvals"); revalidatePath("/");
+  back(path, "ok", "Extension withdrawn. Your leave keeps its current dates.");
 }
 
 /**

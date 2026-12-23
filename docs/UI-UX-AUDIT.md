@@ -498,6 +498,18 @@ Decisions (2026-11-30): an extension goes to the **same approving department** a
 - **P3:** `<Suspense>` streaming for the secondary panels on Home, the deal page, Pipeline, HR and Department.
 - Not yet checked in a browser. Before merging, open a few pages in light and dark mode at phone width: a list page with no rows, the pager on a long list, a cancel dialog, and the payslip page.
 
+### Phase 7b — branch `ui-ux-phase-7b`, stacked on `ui-ux-phase-7` (2026-12-23)
+
+| Item | Done | Where |
+|---|---|---|
+| P3 | Home sends what needs the viewer first: My work, decisions, role blocks, department and personal tiles. The **Company** tiles, the admin **Across the company** workload, and the lower area (**Pulse**, **holidays**, **recent activity**) are async sections inside `<Suspense>`. Each has a skeleton of its own shape (hidden from screen readers), so the page does not jump when they arrive. Home's first round drops from 7 query groups to 4. | `app/page.tsx`, `app/globals.css` (`.sk-head`) |
+| D1 | **Combobox**: an ARIA 1.2 searchable single-select. Typing filters by name and hint (case- and accent-insensitive, every word must match). ↑ ↓ Home End Enter and Escape work, and choosing happens on mousedown so blur never undoes it. It posts a hidden input under the same `name`, so no server action changed. Typed text that is not an option is invalid, and leaving the field puts the chosen label back. It takes `aria-describedby`/`aria-invalid` from `Field`, and a server error now focuses it (`data-field`). It is used for the client (sales invoice, quotation), vendor (purchase order, finance record) and person pickers (add project member, change project owner, pass on a handover, add a Pulse contributor). | `lib/combobox.tsx`, `lib/action-form.tsx`, those forms |
+| Tests | `tests/streaming-combobox.test.ts`: what Home waits for and what streams, the skeletons, the filter rules, the ARIA wiring, and each converted form. | – |
+
+**Decided against: `ActionMenu` (⋯ row menu).** The busiest rows (meeting outcome on Home, Pulse management) hold Confirm and Reason buttons that open modal dialogs. Opening a modal closes any open popover, which would hide the dialog inside it. The busiest row has 4 buttons, which wrap with 8 px gaps on touch screens (T2). Revisit only if a row grows past that.
+
+**Not yet:** streaming on the deal page, Pipeline, HR and Department. Not checked in a browser yet.
+
 ### Phase 8 — branch `deploy-hardening-phase-8`, from `main` (2026-12-23)
 
 | Item | Done | Where |
@@ -511,3 +523,17 @@ Decisions (2026-11-30): an extension goes to the **same approving department** a
 **Not verified:** the image has not been built and the deploy has not been run. GitHub Actions is blocked by a billing problem. **The first deploy after merging is the test**: watch that it reports "Deployed <sha>" and that `/api/health` is OK. If the new image is unhealthy, the workflow now rolls back by itself.
 
 **W4** (server architecture) is still open. The image builds for the CI runner's architecture (amd64). If the OCI server is Ampere (arm64), add `platforms: linux/arm64` (or both) to the build step.
+
+### Phase 9 — branch `ui-ux-phase-9`, stacked on `deploy-hardening-phase-8` (2026-12-23)
+
+Also brings in **Phase 7b**: its PR (#34) was merged into `ui-ux-phase-7` after that branch had already reached `main`, so `main` never got it.
+
+| Item | Done | Where |
+|---|---|---|
+| P3 | The rest of the streaming. **Deal:** meetings and the open tab. **Pipeline:** stalled deals, time to project and deals by source (they read every deal). **HR:** the checklist and next-holiday tiles. **Department:** the work tiles, team table, overdue and done lists. Permission checks still run before any of it loads. | those pages, `lib/section-skeleton.tsx` |
+| Leave | The requester can **withdraw an extension** that is still waiting. The leave keeps its dates, the request leaves the approvals queue and the approvers are told. It is stored as `REJECTED` with the requester as decider (as cancelling the leave already did) and shown as "Withdrawn", so there is no migration. | `lib/leave-change.ts`, `app/leave/*` |
+| Tests | `tests/streaming-sections.test.ts` | – |
+
+**Postponed:** the Next 15 / React 19 (#36) and zod 4 (#37) upgrades. Those PRs show as merged but went into other branches, so **`main` is still on Next 14.2.35 and zod 3**.
+
+**Not verified:** not checked in a browser or against a database.

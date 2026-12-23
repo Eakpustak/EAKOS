@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { History, Mail, Phone } from "lucide-react";
@@ -10,6 +11,7 @@ import { Flash } from "@/lib/task-ui";
 import { Alert, EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { Disclosure } from "@/lib/disclosure";
+import { PanelSkeleton } from "@/lib/section-skeleton";
 import { APP_TIME_ZONE, fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr } from "@/lib/tasks";
 import {
   INTERACTION_LABEL, MANUAL_INTERACTIONS, MAX_REASON, MAX_SUMMARY, SALES_SLUG, STAGE_LABEL,
@@ -111,7 +113,8 @@ export default async function DealPage({
         </section>
       )}
 
-      {access.lead && <MeetingsCard userId={user.id} leadId={lead.id} />}
+      {/* P3: the header, next step and tabs answer first; meetings and the open tab stream in. */}
+      {access.lead && <Suspense fallback={<div className="skeleton sk-tile mb-4" aria-hidden="true" />}><MeetingsCard userId={user.id} leadId={lead.id} /></Suspense>}
 
       <nav aria-label="Deal sections">
         <ul className="deal-tabs">
@@ -121,12 +124,15 @@ export default async function DealPage({
         </ul>
       </nav>
 
+      {/* Keyed by tab, so switching tabs shows the skeleton at once instead of the old tab. */}
+      <Suspense key={tab} fallback={<PanelSkeleton heading={false} />}>
       {tab === "overview" && <Overview user={user} deal={deal} manage={manage} today={today} />}
       {tab === "timeline" && <TimelineTab user={user} id={lead.id} />}
       {tab === "scope" && <ScopeTab user={user} deal={deal} />}
       {tab === "delivery" && <DeliveryTab user={user} deal={deal} />}
       {tab === "financials" && <FinancialsTab user={user} deal={deal} today={today} />}
       {tab === "activity" && <ActivityTab user={user} deal={deal} />}
+      </Suspense>
     </Shell>
   );
 }

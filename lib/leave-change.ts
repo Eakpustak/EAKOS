@@ -49,7 +49,7 @@ export function changeOptions(u: { id: string }, l: Leave, today: string, hasPen
   if (l.requesterId !== u.id) return none(null);
   const phase = leavePhase(l, today);
   if (!phase || phase === "ended") return none(null);
-  if (hasPending) return none("An extension is waiting for a decision. You can change the dates again once it is decided.");
+  if (hasPending) return none("An extension is waiting for a decision. You can change the dates again once it is decided or you withdraw it.");
   const start = iso(l.startDate), end = iso(l.endDate);
   const tomorrow = addDaysStr(today, 1);
   return {
@@ -125,6 +125,23 @@ export function decideExtension(
   return { ok: true, to: action === "approve" ? "APPROVED" : "REJECTED", note: text || null };
 }
 
+/**
+ * The requester takes back an extension nobody has decided yet. Stored as REJECTED with the requester as the decider, the same way
+ * cancelling the leave closes a waiting extension, so no new status is needed. The leave keeps its dates.
+ */
+export function decideWithdrawExtension(
+  u: { id: string }, l: Pick<Leave, "requesterId">, c: { status: string; kind: string; decidedById: string | null },
+): { ok: true } | { ok: false; code: "FORBIDDEN" | "INVALID_STATE" | "ALREADY_DONE"; message: string } {
+  if (l.requesterId !== u.id) return { ok: false, code: "FORBIDDEN", message: "Only the person on leave can withdraw this extension." };
+  if (isWithdrawn(l, c)) return { ok: false, code: "ALREADY_DONE", message: "This extension is already withdrawn." };
+  if (c.kind !== "EXTEND" || c.status !== "PENDING") return { ok: false, code: "INVALID_STATE", message: "This extension has already been decided." };
+  return { ok: true };
+}
+
+/** Nobody can reject their own extension, so a REJECTED one closed by the requester was withdrawn. */
+export const isWithdrawn = (l: Pick<Leave, "requesterId">, c: { status: string; decidedById: string | null }) =>
+  c.status === "REJECTED" && c.decidedById === l.requesterId;
+
 /** "You'll use 3 of 5 days; 2 days return to you." for returning on `returnOn` (the first day back). */
 export function returnPreview(l: Pick<Leave, "startDate" | "endDate">, returnOn: string): string {
   const total = leaveDays(l.startDate, l.endDate);
@@ -186,6 +203,7 @@ export { daysInPeriod };
 export const CHANGE_NOTIFY = {
   applied: "A colleague changed the dates of their approved leave",
   extensionAsked: "A leave extension needs your decision",
+  extensionWithdrawn: "A leave extension request was withdrawn",
   extensionApproved: "Your leave extension was approved",
   extensionRejected: "Your leave extension was rejected",
   extensionDecidedHr: "A leave extension was decided",

@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ListTodo, UserCheck } from "lucide-react";
@@ -8,6 +9,7 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { Segmented, listHref, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { PanelSkeleton, TileSkeletons } from "@/lib/section-skeleton";
 import { OPEN_STATUSES, STATUS_LABEL, fmtDate, parseDueDate, todayStr } from "@/lib/tasks";
 import { headDepartmentIdsOf, sortPeople } from "@/lib/assignment";
 import { reassignTask } from "../tasks/actions";
@@ -31,7 +33,11 @@ export default async function Department({ searchParams }: { searchParams: Recor
   const weekAgo = new Date(Date.now() - 7 * 86_400_000);
   const open = { departmentId: chosen.id, status: { in: [...OPEN_STATUSES] } };
 
-  const [members, incoming, overdue, workload, done] = await Promise.all([
+  // P3: the team table counts every task the department ever had, so it streams in with the overdue and done lists.
+  // What the head has to assign answers first.
+  const workP = loadWork(chosen.id, todayDate, weekAgo);
+  workP.catch(() => {}); // still thrown where it is awaited; this only stops an early failure counting as unhandled
+  const [members, incoming] = await Promise.all([
     db.departmentMembership.findMany({
       where: { departmentId: chosen.id, user: { status: "ACTIVE" } },
       select: { type: true, user: { select: { id: true, displayName: true } } },
@@ -42,22 +48,11 @@ export default async function Department({ searchParams }: { searchParams: Recor
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }], take: 30,
       select: { id: true, title: true, status: true, dueAt: true, assigneeId: true, creator: { select: { displayName: true } } },
     }),
-    db.task.findMany({
-      where: { ...open, dueAt: { lt: todayDate } }, orderBy: { dueAt: "asc" }, take: 20,
-      select: { id: true, title: true, status: true, dueAt: true, assignee: { select: { id: true, displayName: true } } },
-    }),
-    db.task.groupBy({ by: ["assigneeId", "status"], where: { departmentId: chosen.id }, _count: { _all: true } }),
-    db.task.findMany({
-      where: { departmentId: chosen.id, status: "DONE", updatedAt: { gte: weekAgo } }, orderBy: { updatedAt: "desc" }, take: 10,
-      select: { id: true, title: true, updatedAt: true, assignee: { select: { displayName: true } } },
-    }),
   ]);
 
   const people = sortPeople(members.map((m) => ({ id: m.user.id, name: m.user.displayName, isHead: m.type === "HEAD" })));
-  const count = (uid: string, statuses: readonly string[]) => workload.filter((w) => w.assigneeId === uid && statuses.includes(w.status)).reduce((n, w) => n + w._count._all, 0);
   const incomingForMe = incoming.filter((t) => t.assigneeId === user.id);
   const teamOnly = people.filter((p) => p.id !== user.id);
-  const overdueN = overdue.length;
 
   return (
     <Shell>
@@ -68,9 +63,7 @@ export default async function Department({ searchParams }: { searchParams: Recor
 
       <div className="stats dash-stats">
         <div className={`stat${incomingForMe.length ? " warn" : ""}`}><span className="stat-top">To assign<UserCheck className="ic" aria-hidden="true" /></span><span className="stat-num">{incomingForMe.length}</span><span className="stat-note">Waiting for you</span></div>
-        <div className="stat"><span className="stat-top">Open work<ListTodo className="ic" aria-hidden="true" /></span><span className="stat-num">{people.reduce((n, p) => n + count(p.id, OPEN_STATUSES), 0)}</span><span className="stat-note">In the department</span></div>
-        <div className={`stat${overdueN ? " bad" : ""}`}><span className="stat-top">Overdue<AlertTriangle className="ic" aria-hidden="true" /></span><span className="stat-num">{overdueN}</span></div>
-        <div className="stat"><span className="stat-top">Done this week<CheckCircle2 className="ic" aria-hidden="true" /></span><span className="stat-num">{done.length}</span></div>
+        <Suspense key={chosen.id} fallback={<TileSkeletons count={3} />}><WorkTiles work={workP} people={people} /></Suspense>
       </div>
 
       <section className="section" aria-labelledby="incoming-h">
@@ -103,6 +96,50 @@ export default async function Department({ searchParams }: { searchParams: Recor
         </div>
       </section>
 
+      <Suspense key={`${chosen.id}-work`} fallback={<><PanelSkeleton /><PanelSkeleton /></>}><WorkSections work={workP} people={people} /></Suspense>
+    </Shell>
+  );
+}
+
+type Work = Awaited<ReturnType<typeof loadWork>>;
+type WorkProps = { work: Promise<Work>; people: { id: string; name: string; isHead: boolean }[] };
+
+/** Overdue, per-person counts and recently done, for a department the caller has already checked the viewer heads. */
+async function loadWork(departmentId: string, todayDate: Date, weekAgo: Date) {
+  const open = { departmentId, status: { in: [...OPEN_STATUSES] } };
+  const [overdue, workload, done] = await Promise.all([
+    db.task.findMany({
+      where: { ...open, dueAt: { lt: todayDate } }, orderBy: { dueAt: "asc" }, take: 20,
+      select: { id: true, title: true, status: true, dueAt: true, assignee: { select: { id: true, displayName: true } } },
+    }),
+    db.task.groupBy({ by: ["assigneeId", "status"], where: { departmentId }, _count: { _all: true } }),
+    db.task.findMany({
+      where: { departmentId, status: "DONE", updatedAt: { gte: weekAgo } }, orderBy: { updatedAt: "desc" }, take: 10,
+      select: { id: true, title: true, updatedAt: true, assignee: { select: { displayName: true } } },
+    }),
+  ]);
+  return { overdue, workload, done };
+}
+
+const countOf = (workload: Work["workload"], uid: string, statuses: readonly string[]) =>
+  workload.filter((w) => w.assigneeId === uid && statuses.includes(w.status)).reduce((n, w) => n + w._count._all, 0);
+
+async function WorkTiles({ work, people }: WorkProps) {
+  const { overdue, workload, done } = await work;
+  const overdueN = overdue.length;
+  return (
+    <>
+        <div className="stat"><span className="stat-top">Open work<ListTodo className="ic" aria-hidden="true" /></span><span className="stat-num">{people.reduce((n, p) => n + countOf(workload, p.id, OPEN_STATUSES), 0)}</span><span className="stat-note">In the department</span></div>
+        <div className={`stat${overdueN ? " bad" : ""}`}><span className="stat-top">Overdue<AlertTriangle className="ic" aria-hidden="true" /></span><span className="stat-num">{overdueN}</span></div>
+        <div className="stat"><span className="stat-top">Done this week<CheckCircle2 className="ic" aria-hidden="true" /></span><span className="stat-num">{done.length}</span></div>
+    </>
+  );
+}
+
+async function WorkSections({ work, people }: WorkProps) {
+  const { overdue, workload, done } = await work;
+  return (
+    <>
       <section className="section" aria-labelledby="team-h">
         <div className="section-head"><h2 id="team-h">Who is working on what</h2></div>
         <div className="table-wrap"><div className="table-scroll">
@@ -112,9 +149,9 @@ export default async function Department({ searchParams }: { searchParams: Recor
               {people.map((p) => (
                 <tr key={p.id}>
                   <td className="primary"><Person name={p.name} />{p.isHead && <span className="sub-line muted">Department head</span>}</td>
-                  <td data-label="Open" className="num">{count(p.id, OPEN_STATUSES)}</td>
-                  <td data-label="Blocked" className="num">{count(p.id, ["BLOCKED"])}</td>
-                  <td data-label="Done" className="num">{count(p.id, ["DONE"])}</td>
+                  <td data-label="Open" className="num">{countOf(workload, p.id, OPEN_STATUSES)}</td>
+                  <td data-label="Blocked" className="num">{countOf(workload, p.id, ["BLOCKED"])}</td>
+                  <td data-label="Done" className="num">{countOf(workload, p.id, ["DONE"])}</td>
                 </tr>
               ))}
             </tbody>
@@ -144,6 +181,6 @@ export default async function Department({ searchParams }: { searchParams: Recor
           </div>
         </section>
       </div>
-    </Shell>
+    </>
   );
 }

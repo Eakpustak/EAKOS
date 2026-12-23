@@ -11,8 +11,8 @@ import { MAX_REASON, availableLeaveActions, canViewLeave, leaveDays } from "@/li
 import { chargeableDays } from "@/lib/leave-balance";
 import { balancesForUser, loadDayCount, loadHolidaySet } from "@/lib/leave-balance-server";
 import { BalanceList } from "@/lib/leave-balance-ui";
-import { actOnLeave, decideLeaveExtension, requestLeaveChange } from "../actions";
-import { CHANGE_KIND_LABEL, CHANGE_STATUS_LABEL, addDaysStr, changeOptions, decideExtension, leavePhase, onLeaveBanner, type ChangeKind } from "@/lib/leave-change";
+import { actOnLeave, decideLeaveExtension, requestLeaveChange, withdrawLeaveExtension } from "../actions";
+import { CHANGE_KIND_LABEL, CHANGE_STATUS_LABEL, addDaysStr, changeOptions, decideExtension, isWithdrawn, leavePhase, onLeaveBanner, type ChangeKind } from "@/lib/leave-change";
 import { LeaveChangeDialog } from "@/lib/leave-change-ui";
 import { ReasonSubmit, ConfirmSubmit } from "@/lib/confirm";
 import { SubmitButton } from "@/lib/submit-button";
@@ -81,7 +81,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                     <div className="grow">
                       <b>{CHANGE_KIND_LABEL[c.kind as ChangeKind]}</b>: last day {fmtDate(c.fromEnd)} → {fmtDate(c.toEnd)}
                       {c.kind === "RETURN_EARLY" && <span className="muted"> (back on {fmtDate(new Date(`${addDaysStr(ymd(c.toEnd), 1)}T00:00:00.000Z`))})</span>}
-                      <span className="sub-line muted">{CHANGE_STATUS_LABEL[c.status] ?? c.status} · asked by {c.requestedBy.displayName} {fmtDateTime(c.createdAt)}{c.decidedBy && c.decidedAt ? ` · decided by ${c.decidedBy.displayName} ${fmtDateTime(c.decidedAt)}` : ""}</span>
+                      <span className="sub-line muted">{isWithdrawn(l, c) ? "Withdrawn" : CHANGE_STATUS_LABEL[c.status] ?? c.status} · asked by {c.requestedBy.displayName} {fmtDateTime(c.createdAt)}{c.decidedBy && c.decidedAt ? isWithdrawn(l, c) ? ` · ${fmtDateTime(c.decidedAt)}` : ` · decided by ${c.decidedBy.displayName} ${fmtDateTime(c.decidedAt)}` : ""}</span>
                       {c.reason && <p className="desc">“{c.reason}”</p>}
                       {c.decisionNote && <p className="desc">Reply: “{c.decisionNote}”</p>}
                     </div>
@@ -127,7 +127,17 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
             <section className="card" aria-labelledby="c-h">
               <div className="card-head"><h2 id="c-h">Change dates</h2></div>
               <div className="card-body">
-                {opts.blocked ? <p className="muted">{opts.blocked}</p> : (
+                {opts.blocked ? (
+                  <>
+                    <p className="muted">{opts.blocked}</p>
+                    {mine && pendingChange && (
+                      <form action={withdrawLeaveExtension}>
+                        <input type="hidden" name="changeId" value={pendingChange.id} />
+                        <ConfirmSubmit buttonClass="quiet" label="Withdraw extension" title="Withdraw this extension?" message="Your leave keeps its current dates. The approvers are told." confirmLabel="Withdraw extension" />
+                      </form>
+                    )}
+                  </>
+                ) : (
                   <div className="btn-row">
                     {opts.returnEarly && <LeaveChangeDialog action={requestLeaveChange} leaveId={l.id} kind="RETURN_EARLY" primary label="Return early" title="Return early" dateLabel="I'm back on" min={opts.returnEarly.min} max={opts.returnEarly.max} defaultDate={opts.returnEarly.min} start={ymd(l.startDate)} end={ymd(l.endDate)} reasonRequired={false} />}
                     {opts.shorten && <LeaveChangeDialog action={requestLeaveChange} leaveId={l.id} kind="SHORTEN" label="Shorten" title="Shorten this leave" dateLabel="New last day of leave" min={opts.shorten.min} max={opts.shorten.max} defaultDate={opts.shorten.max} start={ymd(l.startDate)} end={ymd(l.endDate)} reasonRequired={false} />}

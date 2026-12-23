@@ -21,6 +21,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
+import { Combobox } from "@/lib/combobox";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Project" };
@@ -332,10 +333,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                     <form action={reassignProjectOwner} className="action-block">
                       <input type="hidden" name="projectId" value={p.id} />
                       <Field id="own-user" label="Hand ownership to" hint={`Members of ${p.department.name} only. Both of you are told; the history keeps who owned it before.`}>
-                        <select id="own-user" name="ownerId" required defaultValue="" autoComplete="off">
-                          <option value="" disabled>Choose a person…</option>
-                          {ownerCandidates.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                        </select>
+                        <Combobox id="own-user" name="ownerId" required defaultValue={""} placeholder="Search people" options={ownerCandidates.map((x) => ({ value: x.id, label: x.displayName }))} />
                       </Field>
                       <div><SubmitButton className="quiet">Change owner</SubmitButton></div>
                     </form>
@@ -385,10 +383,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                   <form action={addMember} className="action-block">
                     <input type="hidden" name="projectId" value={p.id} />
                     <Field id="a-user" label="Person" hint="Members of the department only. They are notified.">
-                      <select id="a-user" name="userId" required defaultValue="" autoComplete="off">
-                        <option value="" disabled>Choose a person…</option>
-                        {addable.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                      </select>
+                      <Combobox id="a-user" name="userId" required defaultValue={""} placeholder="Search people" options={addable.map((x) => ({ value: x.id, label: x.displayName }))} />
                     </Field>
                     <Field id="a-role" label="Project role">
                       <select id="a-role" name="roleId" required defaultValue="" autoComplete="off">
