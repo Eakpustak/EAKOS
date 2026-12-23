@@ -8,6 +8,7 @@ import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validatePassword } from "@/lib/account";
 import { endSessions } from "@/lib/sessions-server";
+import { removeDiscordLink } from "@/lib/services/discord-link";
 import { todayStr } from "@/lib/tasks";
 import { validateProfile } from "@/lib/employees";
 import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMemberships, type MembershipRow } from "@/lib/memberships";
@@ -196,6 +197,7 @@ export async function setUserStatus(formData: FormData) {
   try {
     await db.$transaction(async (tx) => {
       await tx.user.update({ where: { id }, data: { status } });
+      if (status === "DEACTIVATED") await removeDiscordLink(tx, id);
       await tx.auditEvent.create({
         data: { actorUserId: admin.id, action: `user.${status.toLowerCase()}`, resourceType: "user", resourceId: id, outcome: "success" },
       });
@@ -356,6 +358,7 @@ export async function offboardPerson(formData: FormData) {
           offboardedAt: now, offboardReason: plan.reason, offboardNote: plan.note, offboardedById: admin.id,
         },
       });
+      await removeDiscordLink(tx, id);
       await tx.auditEvent.create({
         data: {
           actorUserId: admin.id, action: "user.offboard", resourceType: "user", resourceId: id, outcome: "success",

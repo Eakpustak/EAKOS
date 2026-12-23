@@ -2041,3 +2041,10 @@ User decision: GST is a switch that can be turned on or off.
 - `NotificationDelivery` (migration `20270107000000_notification_delivery`): one copy per notification and channel. Email is separate and unchanged.
 - `classifyNotification` fixes privacy in code. HR, pay and money: a generic text linking to the inbox. `account.*`: never sent. A new notification area is confidential until it is added to `BY_AREA`; a test asks for it.
 - `deliverPending(channel, send)` claims with a guarded update, recovers claims after 5 minutes and checks at send time that the person is active and has not read it.
+
+## 101. Discord account linking (2026-12-23, WRITTEN; FAKE DISCORD ONLY; NOT CLICKED IN A BROWSER)
+
+- `DiscordUserLink` (one account each way) and `DiscordLinkState` (10 minutes, single use, hashed state, sealed verifier), migration `20270108000000_discord_link`. A link is identity only: permissions always come from EAK OS.
+- Flow: Account settings -> Discord consent (`identify`, PKCE) -> callback -> membership of the company server checked by the bot -> link saved. The user token is revoked at once and never stored.
+- `removeDiscordLink` also cancels waiting Discord messages; it runs when someone is deactivated or offboarded.
+- Off unless `DISCORD_APPLICATION_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID` are all set.

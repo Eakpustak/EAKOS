@@ -10,7 +10,8 @@ test("services know nothing about the web or Discord", () => {
   for (const f of readdirSync("lib/services")) {
     const src = read(`lib/services/${f}`);
     assert.doesNotMatch(src, /from "next|FormData|redirect\(|revalidatePath|requireUser|"use server"|from "\.\.\/(auth|form-)/, f);
-    assert.doesNotMatch(src, /from "[^"]*discord/i, f);
+    // Only the service about Discord accounts themselves may talk to Discord.
+    if (f !== "discord-link.ts") assert.doesNotMatch(src, /from "[^"]*discord/i, f);
   }
 });
 

@@ -6,8 +6,10 @@ import { Alert, DepartmentTags, Field, PageHeader } from "@/lib/ui";
 import { loadSmtpConfig } from "@/lib/mail";
 import { Flash } from "@/lib/task-ui";
 import { MAX_NAME, MAX_PASSWORD_BYTES, MIN_PASSWORD } from "@/lib/account";
-import { changePassword, setEmailNotifications, signOutEverywhere, unlinkGoogle, updateProfile } from "./actions";
+import { changePassword, setEmailNotifications, signOutEverywhere, unlinkDiscord, unlinkGoogle, updateProfile } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { db } from "@/lib/db";
+import { loadDiscordConfig } from "@/lib/discord-api";
 import { TwoStepCard } from "@/lib/two-step-ui";
 import { ConfirmSubmit } from "@/lib/confirm";
 
@@ -21,6 +23,8 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
   const mustChange = user.mustChangePassword;
   const emailAvailable = loadSmtpConfig() !== null;
   const googleAvailable = loadSignInClient() !== null;
+  const discordAvailable = loadDiscordConfig() !== null;
+  const discordLink = await db.discordUserLink.findUnique({ where: { userId: user.id }, select: { discordName: true } });
 
   return (
     <Shell allowPasswordChange>
@@ -64,6 +68,25 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
           )}
         </div>
       </section>
+
+      {!mustChange && (discordAvailable || discordLink) && (
+        <section className="card form-narrow mb-6" aria-labelledby="discord-h">
+          <div className="card-head"><h2 id="discord-h"><Link2 className="ic" aria-hidden="true" /> Discord</h2></div>
+          <div className="card-body">
+            {discordLink ? (
+              <>
+                <p className="hint">Linked to <strong>{discordLink.discordName}</strong>. EAK OS knows only your Discord name and ID; it cannot read your messages or servers.</p>
+                <form action={unlinkDiscord}><div className="btn-row"><SubmitButton className="btn ghost"><Unplug className="ic" aria-hidden="true" />Unlink Discord</SubmitButton></div></form>
+              </>
+            ) : (
+              <>
+                <p className="hint">Optional. Link your Discord account so EAK OS knows it is you there. You must already be in the company server. EAK OS sees only your Discord name and ID, never your messages.</p>
+                <div className="btn-row"><a className="btn" href="/api/discord/link/start"><Link2 className="ic" aria-hidden="true" />Link Discord account</a></div>
+              </>
+            )}
+          </div>
+        </section>
+      )}
 
       {(googleAvailable || user.googleSubject) && (
         <section className="card form-narrow mb-6" aria-labelledby="google-h">

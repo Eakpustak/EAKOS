@@ -41,6 +41,8 @@ model User {
   googleEmail       String?
   googleLinkedAt    DateTime?
   googleTickets     GoogleLoginTicket[]
+  discordLink       DiscordUserLink?
+  discordLinkStates DiscordLinkState[]
   /// Two-step sign-in (lib/totp.ts), optional. The authenticator secret, sealed with lib/secret-box.ts; null = off.
   totpSecretEnc     String?
   totpEnabledAt     DateTime?
@@ -2095,6 +2097,30 @@ model GoogleConnection {
 }
 
 /// One-time hand-off from the Google callback to the sign-in form: only the SHA-256 of the ticket is stored, it lives 60 seconds and works once.
+/// A person's Discord account (lib/services/discord-link.ts). Identity only: it grants nothing.
+model DiscordUserLink {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  discordUserId String   @unique
+  discordName   String
+  linkedAt      DateTime @default(now())
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// A Discord link request in progress: 10 minutes, single use. The state is stored hashed and the PKCE verifier sealed.
+model DiscordLinkState {
+  id          String    @id @default(cuid())
+  stateHash   String    @unique
+  userId      String
+  verifierEnc String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model GoogleLoginTicket {
   id         String    @id @default(cuid())
   ticketHash String    @unique

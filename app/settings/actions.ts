@@ -8,6 +8,7 @@ import {
   attemptWindowStart, isLockedOut, parseDisplayName, validatePasswordChange,
 } from "@/lib/account";
 import { endSessions } from "@/lib/sessions-server";
+import * as discord from "@/lib/services/discord-link";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). Never carries a password. */
 function back(kind: "error" | "ok", msg: string): never {
@@ -135,6 +136,19 @@ export async function setEmailNotifications(formData: FormData) {
  * Unlink Google. The account and the password stay; only Google sign-in stops working. Refused when there is no password to fall back on,
  * so nobody can lock themselves out.
  */
+export async function unlinkDiscord() {
+  const user = await requireUser();
+  let changed: boolean;
+  try {
+    ({ changed } = await discord.unlinkDiscord(user));
+  } catch (e) {
+    console.error("unlinkDiscord failed", e);
+    back("error", "Your Discord account could not be unlinked. Please try again.");
+  }
+  revalidatePath("/settings");
+  back("ok", changed ? "Discord account unlinked." : "No Discord account is linked.");
+}
+
 export async function unlinkGoogle() {
   const user = await requireUser({ allowPasswordChange: true });
   if (!user.googleSubject) back("ok", "No Google account is linked.");
