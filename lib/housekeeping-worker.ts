@@ -1,4 +1,5 @@
 import { pruneLoginAttempts } from "./login-guard-server";
+import { tidyInteractions } from "./discord-interactions";
 import { runInvoiceReminders } from "./invoice-reminders-server";
 import { runTaskSchedules } from "./task-schedules-server";
 
@@ -14,6 +15,7 @@ export const HOUSEKEEPING_JOBS: Job[] = [
   { name: "prune sign-in attempts", run: () => pruneLoginAttempts() },
   { name: "invoice payment reminders", run: () => runInvoiceReminders() },
   { name: "recurring tasks", run: () => runTaskSchedules() },
+  { name: "old Discord requests", run: () => tidyInteractions() },
 ];
 
 export async function runHousekeeping(): Promise<void> {

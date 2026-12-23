@@ -126,4 +126,6 @@ People can link their Discord account in Account settings. It is off until all f
 
 7. Link your own account and check it works. Then set `DISCORD_JOB=on` and restart: people who linked get their notifications as direct messages. `DISCORD_JOB=off` stops the messages at once after a restart and keeps the links.
 
+8. Commands and buttons: put the app's **Public Key** in `DISCORD_PUBLIC_KEY` and restart. Then, on the app's **General Information** page, set the **Interactions Endpoint URL** to `https://<your address>/api/discord/interactions`. Discord checks it at once and refuses to save if it does not answer correctly.
+
 To switch it off, empty any of them and restart. Existing links stay and can still be removed. If a secret leaks, reset it on the Discord page and update `.env`.

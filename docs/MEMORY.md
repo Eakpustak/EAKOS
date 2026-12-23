@@ -2067,3 +2067,10 @@ User decision: GST is a switch that can be turned on or off.
 - UI: confirm card on the task, "Seen by owner" in Details, "Not confirmed" view on `/tasks`, "New: confirm you have seen it" in My work. The creator and the last assigner are notified (`task.acknowledged`).
 - Not included: reminders for unconfirmed tasks, declining a task, review and evidence steps (rest of D-7).
 - Known gap against `WORKFLOWS.md` section 1: cancelling a task does not ask for a reason yet; blocking does.
+
+## 105. Discord commands (2026-12-23, WRITTEN; FAKE DISCORD ONLY)
+
+- `POST /api/discord/interactions`, outside the sign-in; every request must carry Discord's Ed25519 signature. `/help /mytasks /task /blocker /deadline /project /approval`, plus "I have seen it" and "Something is stopping me" under a new task. Answers are visible only to the person who asked.
+- Who someone is comes from the link; what they may do is read fresh from EAK OS. Discord roles are never used. Writes go only through `lib/services` (a test enforces it).
+- `DiscordInteraction` (migration `20270110000000_discord_interactions`): claimed with a 30-second lease, answer stored. A repeat gets the stored answer; a crash is taken over. Any new command that writes must be harmless to run twice.
+- Slower than 2 seconds: "working on it", then the answer.

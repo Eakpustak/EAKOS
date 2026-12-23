@@ -91,7 +91,7 @@ test("wiring: both routes check the session, removing access removes the link, a
   assert.match(admin.split("export async function setUserStatus")[1].split("\n}\n")[0], /removeDiscordLink\(tx, id\)/);
   assert.match(admin.split("export async function offboardPerson")[1].split("\n}\n")[0], /removeDiscordLink\(tx, id\)/);
   assert.doesNotMatch(read("app/settings/page.tsx"), /botToken|clientSecret/);
-  assert.doesNotMatch(read("middleware.ts"), /discord/, "the link routes stay behind sign-in");
+  assert.doesNotMatch(read("middleware.ts").replace("api/discord/interactions", ""), /discord/, "the link routes stay behind sign-in");
   for (const k of ["DISCORD_APPLICATION_ID", "DISCORD_CLIENT_SECRET", "DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"]) {
     assert.match(read(".env.example"), new RegExp(`^${k}=$`, "m"));
     assert.ok(read("docker-compose.yml").includes(`${k}: \${${k}:-}`));

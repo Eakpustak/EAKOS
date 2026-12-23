@@ -2114,6 +2114,24 @@ model DiscordUserLink {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
+/// One command, button or form used in Discord (lib/discord-interactions.ts). The id is Discord's own, so a repeat is recognised.
+/// RECEIVED -> PROCESSING -> COMPLETED | RETRY | FAILED. Allowed values are CHECK constraints in the migration.
+model DiscordInteraction {
+  id            String    @id
+  discordUserId String
+  kind          String
+  state         String    @default("RECEIVED")
+  /// Set only while PROCESSING. After it passes, the work may be taken over.
+  leaseUntil    DateTime?
+  attempts      Int       @default(0)
+  /// The answer that was given, repeated if Discord asks again. Removed after a day.
+  result        Json?
+  createdAt     DateTime  @default(now())
+
+  @@index([discordUserId, createdAt])
+  @@index([createdAt])
+}
+
 /// A Discord link request in progress: 10 minutes, single use. The state is stored hashed and the PKCE verifier sealed.
 model DiscordLinkState {
   id          String    @id @default(cuid())

@@ -13,7 +13,7 @@ import { notificationPath } from "./notification-link";
  * service as its duplicate key.
  */
 export type DeliveryChannel = "DISCORD_DM";
-export type OutgoingMessage = { id: string; userId: string; text: string; path: string };
+export type OutgoingMessage = { id: string; userId: string; text: string; path: string; /** The task just given to this person, if that is what this is about. */ newTaskId?: string | null };
 export type Sender = (m: OutgoingMessage) => Promise<SendResult>;
 export type DeliveryPass = { sent: number; retrying: number; failed: number; cancelled: number; limited: boolean };
 
@@ -62,7 +62,7 @@ export async function deliverPending(channel: DeliveryChannel, send: Sender, now
 
     let result: SendResult;
     try {
-      result = await send({ id, userId: n.userId, ...message });
+      result = await send({ id, userId: n.userId, ...message, newTaskId: n.type === "task.assigned" ? n.taskId : null });
     } catch (e) {
       // The error text may hold an address or a token, so only its kind is kept.
       result = { kind: "retry", message: `Could not send (${e instanceof Error ? e.name : "error"})` };
