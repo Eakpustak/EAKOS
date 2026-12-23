@@ -167,6 +167,7 @@ model User {
   feasibilityDecided FeasibilityCheck[]    @relation("FeasibilityDecided")
   approvalRequests  ApprovalRequest[]      @relation("ApprovalRequester")
   approvalSteps     ApprovalStep[]         @relation("ApprovalApprover")
+  taskWaitsAdded    TaskDependency[]
 }
 
 model Department {
@@ -312,7 +313,14 @@ model Task {
   /// Checks the work before it is done (lib/task-review.ts). Never the owner: a CHECK constraint in the migration says so too.
   reviewerId     String?
   reviewer       User?         @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
+  /// The larger task this one is part of. One level only (lib/task-links.ts).
+  parentId       String?
+  parent         Task?         @relation("TaskParts", fields: [parentId], references: [id], onDelete: Restrict)
+  children       Task[]        @relation("TaskParts")
+  waitsFor       TaskDependency[] @relation("TaskWaits")
+  dependents     TaskDependency[] @relation("TaskAwaited")
 
+  @@index([parentId, status])
   @@index([reviewerId, status])
   @@index([projectId])
   @@index([assigneeId, status])
@@ -2521,4 +2529,18 @@ model ApprovalStep {
   @@unique([requestId, position])
   @@unique([requestId, approverId])
   @@index([approverId, state])
+}
+
+/// `task` waits for `dependsOn` (lib/task-links.ts). Information, not a lock.
+model TaskDependency {
+  taskId      String
+  dependsOnId String
+  createdById String
+  createdAt   DateTime @default(now())
+  task        Task     @relation("TaskWaits", fields: [taskId], references: [id], onDelete: Cascade)
+  dependsOn   Task     @relation("TaskAwaited", fields: [dependsOnId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@id([taskId, dependsOnId])
+  @@index([dependsOnId])
 }

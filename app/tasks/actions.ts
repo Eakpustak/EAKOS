@@ -46,6 +46,7 @@ async function createTaskBody(formData: FormData) {
       departmentId: text(formData, "departmentId") || undefined,
       priority: String(formData.get("priority") ?? "NORMAL"),
       dueAt: text(formData, "dueAt") || undefined,
+      parentId: text(formData, "parentId") || undefined,
       clientToken: text(formData, "clientToken"),
     });
   } catch (e) {

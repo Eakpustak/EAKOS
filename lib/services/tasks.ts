@@ -6,7 +6,8 @@ import { parseBlockerReason } from "../blockers";
 import { extractHandles, resolveHandles } from "../mentions";
 import { ackNotifyIds, ackOnAssign, ackPendingWhere, canAcknowledge } from "../task-ack";
 import { canDecideReview, canSendForReview, canSetReviewer, mayBeReviewer, REVIEW_NOTE_MAX, REVIEW_NOTE_MIN } from "../task-review";
-import { canAccessTask, dueStr, OPEN_STATUSES, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL, type SessionUser } from "../tasks";
+import { canSplitTask, MAX_SUBTASKS, openSubtasksMessage } from "../task-links";
+import { canAccessTask, dueStr, isOpenTask, OPEN_STATUSES, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL, type SessionUser } from "../tasks";
 import { ServiceError } from "./errors";
 import { notifyAboutTask } from "./notifications";
 
@@ -47,8 +48,27 @@ export async function getTaskFor(actor: SessionUser, taskId: string): Promise<Ta
 
 export type NewTask = {
   title: string; description?: string | null; priority: Task["priority"]; dueAt: Date | null; assigneeId: string; departmentId: string | null;
-  clientToken?: string; leadId?: string; projectId?: string; maintenance?: boolean; scheduleId?: string;
+  clientToken?: string; leadId?: string; projectId?: string; maintenance?: boolean; scheduleId?: string; parentId?: string;
 };
+
+/** A task ends only after its smaller tasks. Called once the task's own row is locked, so one added a moment ago is not missed. */
+async function partsFinished(tx: Prisma.TransactionClient, taskId: string): Promise<void> {
+  const open = await tx.task.count({ where: { parentId: taskId, status: { in: [...OPEN_STATUSES] } } });
+  if (open > 0) throw new ServiceError("INVALID", openSubtasksMessage(open));
+}
+/** Locks the larger task and refuses if it has ended: nothing opens again inside a finished task. */
+async function parentStillOpen(tx: Prisma.TransactionClient, parentId: string): Promise<void> {
+  const r = await tx.task.updateMany({ where: { id: parentId, status: { in: [...OPEN_STATUSES] } }, data: { updatedAt: new Date() } });
+  if (r.count !== 1) throw new ServiceError("INVALID", "The larger task this belongs to is closed. Reopen that one first.");
+}
+/** Tells the owners of open tasks that waited for this one, when nothing else holds them up. The title names no task. */
+async function tellWaiting(tx: Prisma.TransactionClient, actorId: string, taskId: string): Promise<void> {
+  const ready = await tx.task.findMany({
+    where: { status: { in: [...OPEN_STATUSES] }, waitsFor: { some: { dependsOnId: taskId }, none: { dependsOn: { status: { in: [...OPEN_STATUSES] } } } } },
+    select: { id: true, assigneeId: true },
+  });
+  for (const t of ready) await notifyAboutTask(tx, { taskId: t.id, actorId, to: [t.assigneeId], type: "task.ready", title: "Everything a task of yours waited for is finished" });
+}
 
 /**
  * The one place a task row is made: the task, its first history line and the message to its owner. The caller has already decided that this
@@ -69,9 +89,10 @@ const createSchema = z.object({
   departmentId: z.string().optional(),
   priority: z.enum(PRIORITIES),
   dueAt: z.string().optional(),
+  parentId: z.string().max(60).optional(),
   clientToken: z.string().min(8).max(80),
 });
-export type CreateTaskInput = { title: string; description?: string; assigneeId: string; departmentId?: string; priority: string; dueAt?: string; clientToken: string };
+export type CreateTaskInput = { parentId?: string; title: string; description?: string; assigneeId: string; departmentId?: string; priority: string; dueAt?: string; clientToken: string };
 
 /** `clientToken` identifies one submission: sending it again returns the first task (`created: false`) and never makes a second. */
 export async function createTask(actor: SessionUser, input: CreateTaskInput): Promise<{ taskId: string; created: boolean }> {
@@ -90,18 +111,25 @@ export async function createTask(actor: SessionUser, input: CreateTaskInput): Pr
   const check = await verifyAssignment(actor, d.departmentId ?? null, d.assigneeId);
   if (!check.ok) throw new ServiceError("FORBIDDEN", check.message, "assigneeId");
   const assignee = check.assignee!;
+  const parent = d.parentId ? await getTaskFor(actor, d.parentId) : null;
+  if (parent && !canSplitTask(parent)) throw new ServiceError("INVALID", parent.parentId ? "A smaller task cannot be split again." : "The larger task is closed.");
 
   try {
     const task = await db.$transaction(async (tx) => {
+      if (parent) {
+        await parentStillOpen(tx, parent.id);
+        if ((await tx.task.count({ where: { parentId: parent.id } })) >= MAX_SUBTASKS) throw new ServiceError("INVALID", `A task can have at most ${MAX_SUBTASKS} smaller tasks.`);
+      }
       const t = await insertTask(tx, actor.id, {
         title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
-        assigneeId: assignee.id, departmentId: d.departmentId ?? null, clientToken: d.clientToken,
+        assigneeId: assignee.id, departmentId: d.departmentId ?? null, clientToken: d.clientToken, ...(parent ? { parentId: parent.id } : {}),
       });
       await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.create", resourceType: "task", resourceId: t.id, outcome: "success" } });
       return t;
     });
     return { taskId: task.id, created: true };
   } catch (e) {
+    if (e instanceof ServiceError) throw e;
     // Two identical submissions at once: the unique key let one through; hand back that one.
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
       const t = await db.task.findUnique({ where: { clientToken: d.clientToken } });
@@ -140,6 +168,9 @@ export async function changeTaskStatus(actor: SessionUser, taskId: string, input
       data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null, ...(seen ? { acknowledgedAt: new Date() } : {}) },
     });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    if (!isOpenTask(status.data)) await partsFinished(tx, task.id);
+    else if (task.parentId && !isOpenTask(task.status)) await parentStillOpen(tx, task.parentId);
+    if (!isOpenTask(status.data)) await tellWaiting(tx, actor.id, task.id);
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "status", detail: reason ? { from: task.status, to: status.data, reason } : { from: task.status, to: status.data } } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.creatorId, task.assigneeId], type: "task.status", title: `Task marked ${STATUS_LABEL[status.data].toLowerCase()}` });
     await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.status", resourceType: "task", resourceId: task.id, outcome: "success" } });
@@ -197,7 +228,9 @@ export async function editTask(actor: SessionUser, taskId: string, input: { titl
   if (d.title === task.title && (d.description || null) === task.description && dueStr(due) === dueStr(task.dueAt)) return { changed: false };
   await write("editTask", "The task could not be saved. Nothing was changed.", async (tx) => {
     await tx.task.update({ where: { id: task.id }, data: { title: d.title, description: d.description || null, dueAt: due } });
-    await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "edited" } });
+    const moved = dueStr(due) !== dueStr(task.dueAt);
+    if (moved) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "due", detail: { fromDue: dueStr(task.dueAt), toDue: dueStr(due) } } });
+    if (d.title !== task.title || (d.description || null) !== task.description) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "edited" } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.assigneeId], type: "task.edited", title: "A task you own was edited" });
     await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.edit", resourceType: "task", resourceId: task.id, outcome: "success" } });
   });
@@ -271,6 +304,7 @@ export async function sendTaskForReview(actor: SessionUser, taskId: string, inpu
       data: { status: "IN_REVIEW", ...(canAcknowledge(actor.id, task) ? { acknowledgedAt: new Date() } : {}) },
     });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    await partsFinished(tx, task.id);
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "review_requested", detail: { from: task.status, note } } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.reviewerId!], type: "task.review_requested", title: "A task is ready for your review" });
     await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.review_request", resourceType: "task", resourceId: task.id, outcome: "success" } });
@@ -291,6 +325,7 @@ export async function decideTaskReview(actor: SessionUser, taskId: string, input
       data: input.approve ? { status: "DONE", completedAt: new Date() } : { status: "IN_PROGRESS" },
     });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    if (input.approve) { await partsFinished(tx, task.id); await tellWaiting(tx, actor.id, task.id); }
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: input.approve ? "review_approved" : "review_changes", ...(note ? { detail: { note } } : {}) } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: input.approve ? [task.assigneeId, task.creatorId] : [task.assigneeId], type: input.approve ? "task.review_approved" : "task.review_changes", title: input.approve ? "A task was approved and is done" : "Changes were asked for on a task you own" });
     await tx.auditEvent.create({ data: { actorUserId: actor.id, action: input.approve ? "task.review_approve" : "task.review_changes", resourceType: "task", resourceId: task.id, outcome: "success" } });
