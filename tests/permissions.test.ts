@@ -156,7 +156,7 @@ test("catalogue and enforcement agree: each permission's predicate is imported f
 
 const RECORD_LEVEL = new Set([
   // Decided per record by the project lifecycle and by the assignment policy (department membership), not by role.
-  "canAccessMeeting", "canManageMeeting", "canRespond", "canEditMeeting", "canCancelMeeting", "canCompleteMeeting", "canMarkMissed", "canAddTask", "canChangeMembers", "canAssignInto", "canReassignTask", "canAcknowledge", "canSetReviewer", "canSendForReview", "canDecideReview", "canAskToConfirm", "canWritePulse", "canEditPulse",
+  "canAccessMeeting", "canManageMeeting", "canRespond", "canEditMeeting", "canCancelMeeting", "canCompleteMeeting", "canMarkMissed", "canAddTask", "canChangeMembers", "canAssignInto", "canReassignTask", "canAcknowledge", "canSetReviewer", "canSendForReview", "canDecideReview", "canAskToConfirm", "canDecideFor", "canWritePulse", "canEditPulse",
   // decided on a loaded record (owner, assignee, member), so the catalogue lists them as `work.*` with no role-level answer
   "canAccessLead", "canManageLead", "canHandOverLead", "canAccessProject", "canManageProject", "canCreateFromHandover", "canAccessTask",
   "canAccessHandover", "canReadDocument", "canManageDocuments", "canViewProfile", "canViewLeave", "canViewExpense", "canViewPurchase",

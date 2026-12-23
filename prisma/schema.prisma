@@ -160,6 +160,7 @@ model User {
   equipmentEvents      EquipmentEvent[]  @relation("EquipmentActor")
   pollsCreated         Poll[]            @relation("PollCreator")
   pollVotes            PollVote[]
+  decisions         Decision[]
 }
 
 model Department {
@@ -180,6 +181,7 @@ model Department {
   serviceRequests   ServiceRequest[]
   monitors           Monitor[]
   taskSchedules TaskSchedule[]
+  decisions     Decision[]
 }
 
 model DepartmentMembership {
@@ -705,6 +707,7 @@ model Project {
   events        ProjectEvent[]
   pulseUpdates  PulseUpdate[]
   invoices      SalesInvoice[]
+  decisions     Decision[]
 
   @@index([departmentId, status])
   @@index([ownerId, status])
@@ -1962,6 +1965,7 @@ model Meeting {
   participants    MeetingParticipant[]
   events          MeetingEvent[]
   notifications   Notification[]
+  decisions       Decision[]
 
   @@index([organizerId, startsAt])
   @@index([startsAt])
@@ -2363,4 +2367,32 @@ model PollVote {
 
   @@unique([pollId, userId])
   @@index([optionId])
+}
+
+/// Something that was decided (lib/decisions.ts). Never edited or deleted: a later decision replaces it. The scope rules are CHECK constraints.
+model Decision {
+  id           String      @id @default(cuid())
+  title        String
+  decision     String
+  context      String?
+  /// COMPANY, DEPARTMENT or PROJECT
+  scope        String
+  departmentId String?
+  projectId    String?
+  meetingId    String?
+  replacesId   String?     @unique
+  decidedOn    DateTime    @db.Date
+  decidedById  String
+  clientToken  String      @unique
+  createdAt    DateTime    @default(now())
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  project      Project?    @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  meeting      Meeting?    @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  replaces     Decision?   @relation("DecisionReplaces", fields: [replacesId], references: [id], onDelete: Restrict)
+  replacedBy   Decision?   @relation("DecisionReplaces")
+  decidedBy    User        @relation(fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([decidedOn])
+  @@index([departmentId])
+  @@index([projectId])
 }
