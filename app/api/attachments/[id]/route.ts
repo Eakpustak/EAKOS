@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
 /** Download an attachment. The parent's access rule is checked on every request; missing and forbidden look the same. */
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const preview = new URL(req.url).searchParams.get("inline") === "1";
   const a = await db.attachment.findUnique({ where: { id: params.id } });

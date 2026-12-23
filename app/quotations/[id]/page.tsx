@@ -21,7 +21,11 @@ export const metadata = { title: "Quotation" };
 const EVENT_LABEL: Record<string, string> = { create: "Created", send: "Sent to client", accept: "Accepted by client", reject: "Rejected by client", convert: "Converted to invoice" };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export default async function QuotationDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function QuotationDetail(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const x = await db.quotation.findUnique({
     where: { id: params.id },

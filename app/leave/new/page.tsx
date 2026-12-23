@@ -19,7 +19,8 @@ export const metadata = { title: "Request leave" };
 
 type P = { leaveType?: string; startDate?: string; endDate?: string; reason?: string; clientToken?: string };
 
-export default async function NewLeave({ searchParams }: { searchParams: P }) {
+export default async function NewLeave(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const v = searchParams;
   const [types, balances, dayCount] = await Promise.all([loadOfferedTypes(), balancesForUser(user.id, new Date().getUTCFullYear()), loadDayCount()]);

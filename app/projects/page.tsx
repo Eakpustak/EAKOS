@@ -16,7 +16,8 @@ export const metadata = { title: "Projects" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Projects({ searchParams }: { searchParams: SP }) {
+export default async function Projects(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const scopes: [string, string][] = [["mine", "My projects"], ["all", "Everything I can see"]];
   const scope = param(searchParams.scope) === "all" ? "all" : "mine";

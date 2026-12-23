@@ -1,14 +1,21 @@
 "use client";
-import { useFormState } from "react-dom";
+import { startTransition, useActionState } from "react";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
-import { SubmitButton } from "@/lib/submit-button";
+import { FormPendingContext, SubmitButton } from "@/lib/submit-button";
 import { EMPTY_RESULT, type ImportKind, type ImportResult } from "@/lib/csv-import";
 
 /** Upload + result for one import kind. The result stays on the page; nothing is put in the URL. */
 export function ImportForm({ kind, action, noun }: { kind: ImportKind; action: (p: ImportResult, f: FormData) => Promise<ImportResult>; noun: string }) {
-  const [r, formAction] = useFormState(action, EMPTY_RESULT);
+  const [r, formAction, pending] = useActionState(action, EMPTY_RESULT);
   return (
-    <form action={formAction} className="stack">
+    // Dispatched by hand so React 19 keeps the chosen file after "Check only" (see FormPendingContext).
+    <FormPendingContext.Provider value={pending}>
+    <form action={formAction} className="stack" onSubmit={(e) => {
+      e.preventDefault();
+      if (pending) return;
+      const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+      startTransition(() => formAction(data));
+    }}>
       <input type="hidden" name="kind" value={kind} />
       <label className="sr-only" htmlFor={`csv-${kind}`}>CSV file</label>
       <input id={`csv-${kind}`} type="file" name="file" accept=".csv,text/csv" required />
@@ -28,5 +35,6 @@ export function ImportForm({ kind, action, noun }: { kind: ImportKind; action: (
       )}
       {r.done && r.ignored.length > 0 && <p className="muted">Columns ignored: {r.ignored.join(", ")}.</p>}
     </form>
+    </FormPendingContext.Provider>
   );
 }

@@ -18,7 +18,8 @@ export const metadata = { title: "New project" };
 
 type P = { error?: string; status?: string; name?: string; description?: string; departmentId?: string; handoverId?: string; ownerId?: string; dueAt?: string; clientToken?: string };
 
-export default async function NewProject({ searchParams }: { searchParams: P }) {
+export default async function NewProject(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const v = searchParams;
   if (user.memberships.length === 0 && user.systemRole !== "ADMIN") redirect("/projects");

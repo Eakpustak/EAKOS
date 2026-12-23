@@ -12,7 +12,10 @@ import { EmptyState, PageHeader } from "@/lib/ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Meetings" };
 
-export default async function Meetings({ searchParams }: { searchParams: { error?: string; ok?: string; all?: string } }) {
+export default async function Meetings(
+  props: { searchParams: Promise<{ error?: string; ok?: string; all?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   // Administrators can switch to every company meeting (they may manage any of them). Everyone else only ever sees their own.
   const showAll = user.systemRole === "ADMIN" && searchParams.all === "1";

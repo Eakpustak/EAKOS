@@ -16,7 +16,8 @@ export const metadata = { title: "Add document" };
 
 type P = { error?: string; subjectId?: string; kind?: string; note?: string; clientToken?: string; visibility?: string; expiresOn?: string };
 
-export default async function NewDocument({ searchParams }: { searchParams: P }) {
+export default async function NewDocument(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "hr.documents.read_all")) redirect("/");
   const people = await db.user.findMany({ where: { status: "ACTIVE", id: { not: user.id } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, email: true } });

@@ -536,6 +536,6 @@ Also brings in **Phase 7b**: its PR (#34) was merged into `ui-ux-phase-7` after 
 
 **Follow-up — branch `feature/quick-create`:** a **Create** menu in the top bar (`EAKOS-PLAN.md` §7) with the same permission-checked list as the command palette (`createActions` in `lib/nav.ts`), which now also offers New project. Hidden on phones, where the palette has the same actions.
 
-**Postponed:** the Next 15 / React 19 (#36) and zod 4 (#37) upgrades. Those PRs show as merged but went into other branches, so **`main` is still on Next 14.2.35 and zod 3**.
+**Dependency upgrades — branch `upgrade/next-15-main` (2026-12-23):** Next 15 / React 19 (#36) and zod 4 (#37) had been merged into other branches, so `main` stayed on Next 14.2.35 and zod 3. This branch brings both to `main`. To roll back, revert its merge commit; there is no migration.
 
 **Not verified:** not checked in a browser or against a database.

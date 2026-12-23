@@ -13,7 +13,8 @@ import { SubmitButton } from "@/lib/submit-button";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Email notifications" };
 
-export default async function EmailSettings({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function EmailSettings(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const admin = await requireAdmin();
   const cfg = loadSmtpConfig();
   const info = describeSmtp(cfg);

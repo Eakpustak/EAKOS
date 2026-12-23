@@ -33,7 +33,8 @@ type SP = Record<string, string | string[] | undefined>;
  * server actions, which check the approver again, guard the write on the status that was read, and reply with the same messages.
  * Paying an expense and ordering a purchase need a payment reference or a vendor, so those rows open the record instead.
  */
-export default async function Approvals({ searchParams }: { searchParams: SP }) {
+export default async function Approvals(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const { queues, counts } = await loadQueueCounts(user);
   const has = (k: QueueKey) => queues.some((q) => q.key === k);

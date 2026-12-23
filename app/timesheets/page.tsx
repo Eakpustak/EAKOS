@@ -17,7 +17,10 @@ export const metadata = { title: "Timesheet" };
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
 /** Your week of logged time. Department heads also see their members' weekly totals. */
-export default async function Timesheets({ searchParams }: { searchParams: { w?: string; error?: string; ok?: string } }) {
+export default async function Timesheets(
+  props: { searchParams: Promise<{ w?: string; error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const today = todayStr();
   const week = weekOf(/^\d{4}-\d{2}-\d{2}$/.test(searchParams.w ?? "") ? searchParams.w! : today);

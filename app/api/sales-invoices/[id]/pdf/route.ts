@@ -12,7 +12,8 @@ const audit = (userId: string, id: string, outcome: string, metadata?: Record<st
   db.auditEvent.create({ data: { actorUserId: userId, action: "sales-invoice.pdf", resourceType: "sales-invoice", resourceId: id, outcome, ...(metadata ? { metadata } : {}) } });
 
 /** PDF download of a sales invoice. Same readers as the invoice page; a missing invoice and a forbidden one look the same. */
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "finance.records.read")) {
     await audit(user.id, params.id, "denied");

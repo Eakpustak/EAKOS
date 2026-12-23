@@ -14,7 +14,11 @@ import { saveInvoice } from "../../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Edit invoice" };
 
-export default async function EditSalesInvoice({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
+export default async function EditSalesInvoice(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const inv = await db.salesInvoice.findUnique({ where: { id: params.id }, include: { lines: { orderBy: { position: "asc" } } } });
   if (!inv || !canEditInvoice(user, inv)) redirect(inv ? `/sales-invoices/${inv.id}` : "/sales-invoices");

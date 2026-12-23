@@ -19,7 +19,11 @@ export const metadata = { title: "Service request" };
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", assign: "Assigned", start: "Work started", resolve: "Marked as resolved", reopen: "Reopened", close: "Closed", decline: "Declined", cancel: "Cancelled" };
 
-export default async function ServiceDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function ServiceDetail(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const x = await db.serviceRequest.findUnique({
     where: { id: params.id },

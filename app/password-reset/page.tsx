@@ -15,7 +15,8 @@ const ERRORS: Record<string, string> = {
   link: "That link has expired or was already used. Ask for a new one below.",
 };
 
-export default function PasswordReset({ searchParams }: { searchParams: { sent?: string; e?: string } }) {
+export default async function PasswordReset(props: { searchParams: Promise<{ sent?: string; e?: string }> }) {
+  const searchParams = await props.searchParams;
   const error = searchParams.e && Object.prototype.hasOwnProperty.call(ERRORS, searchParams.e) ? ERRORS[searchParams.e] : null;
   return (
     <div className="auth">

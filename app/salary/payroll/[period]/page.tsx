@@ -16,7 +16,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Payroll" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function PayrollMonth({ params, searchParams }: { params: { period: string }; searchParams: SP }) {
+export default async function PayrollMonth(props: { params: Promise<{ period: string }>; searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "hr.salary.manage")) redirect("/");
   const period = params.period;

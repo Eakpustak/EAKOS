@@ -37,9 +37,11 @@ import { changeStage, createFollowUpTask, logInteraction, reassignLead, setFollo
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Deal" };
 
-export default async function DealPage({
-  params, searchParams,
-}: { params: { id: string }; searchParams: { tab?: string; error?: string; ok?: string } }) {
+export default async function DealPage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const deal = await loadDeal(user, params.id);
   // One answer for "no such deal" and "not yours", so ids cannot be probed.

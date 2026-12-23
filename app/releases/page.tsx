@@ -19,7 +19,8 @@ const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 const STATUSES = ["PLANNED", "DEPLOYED", "FAILED", "ROLLED_BACK", "CANCELLED"] as const;
 
-export default async function Releases({ searchParams }: { searchParams: SP }) {
+export default async function Releases(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "tech.releases.read")) redirect("/");
   const status = (STATUSES as readonly string[]).includes(param(searchParams.status)) ? param(searchParams.status) : "";
