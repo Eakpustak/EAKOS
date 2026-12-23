@@ -104,8 +104,8 @@ test("blockedFor: today, 1 day, n days", () => {
 });
 
 test("wiring: the task action requires the reason, the project action uses the rule and audits, and nothing leaks into notifications", () => {
-  const task = read("app/tasks/actions.ts");
-  assert.match(task, /status\.data === "BLOCKED"[\s\S]{0,200}parseBlockerReason\(formData\.get\("reason"\)\)/);
+  const task = read("lib/services/tasks.ts");
+  assert.match(task, /status\.data === "BLOCKED"[\s\S]{0,200}parseBlockerReason\(input\.reason\)/);
   assert.match(task, /A blocked task needs a reason/);
   assert.match(task, /detail: reason \? \{ from: task\.status, to: status\.data, reason \}/);
   assert.doesNotMatch(task, /title: `[^`]*reason/, "the reason never goes into a notification title");

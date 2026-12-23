@@ -2030,3 +2030,8 @@ User decision: GST is a switch that can be turned on or off.
 - `User.sessionsRevokedAt` (migration `20270106000000_session_revocation`, additive). A sign-in counts only if it began after both it and `passwordChangedAt` (`isSessionStale`).
 - `activeSessionUser()` in `lib/auth.ts` is the one session check for pages and route handlers; the presence route does the same check itself. A test fails if other code calls `getServerSession`.
 - People: Account settings. Administrators: the person page (not themselves). The password, two-step sign-in and linked Google account stay.
+
+## 99. Services (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `lib/services/` holds operations shared by web actions and, later, Discord. A service takes the acting person, checks permission, validates its own input and writes change + history + notifications + audit in one transaction. Refusals are `ServiceError` (`code`, `message`, `field`); "missing" and "not yours" are both `NOT_FOUND`.
+- `tasks.ts` is the first. Put new task rules there, never in `app/tasks/actions.ts` (a test enforces it).
