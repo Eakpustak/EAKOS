@@ -1115,3 +1115,20 @@ ol.steps { padding-left: 1.25rem; display: grid; gap: .6rem; margin: 0 0 1rem; }
 .sk-title { height: 2rem; width: 14rem; margin-bottom: var(--space-6); }
 .sk-tile { height: 6rem; }
 .sk-panel { height: 14rem; margin-top: var(--space-8); }
+.sk-head { height: 1.4rem; width: 10rem; margin-bottom: var(--space-3); }
+
+/* ---------- Combobox (Phase 7b, D1): searchable single-select ---------- */
+.combo { position: relative; }
+.combo > input[role="combobox"] { width: 100%; padding-right: 2.25rem; }
+.combo-ic { position: absolute; right: .7rem; top: 50%; transform: translateY(-50%); width: 1rem; height: 1rem; color: var(--text-3); pointer-events: none; }
+.combo-list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + var(--space-1)); max-height: 16rem; overflow-y: auto;
+  margin: 0; padding: var(--space-1); list-style: none; background: var(--elevated); border: 1px solid var(--border-strong);
+  border-radius: var(--radius); box-shadow: var(--shadow-pop);
+}
+.combo-opt { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: .5rem .6rem; border-radius: var(--radius-sm); cursor: pointer; color: var(--text); }
+.combo-opt.active { background: var(--primary-soft); }
+.combo-opt[aria-selected="true"] .combo-label { font-weight: 650; }
+.combo-hint { font-size: .8rem; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.combo-empty { padding: .6rem; color: var(--text-3); font-size: .9rem; }
+@media (pointer: coarse) { .combo-opt { min-height: 44px; align-items: center; } }

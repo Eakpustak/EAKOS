@@ -12,6 +12,7 @@ import { todayStr } from "@/lib/tasks";
 import { Field, PageHeader } from "@/lib/ui";
 import { createRecord } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { Combobox } from "@/lib/combobox";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Add invoice or quotation" };
@@ -37,10 +38,7 @@ export default async function NewRecord({ searchParams }: { searchParams: P }) {
             </select>
           </Field>
           <Field id="vendorId" label="Vendor" required hint="Active vendors only.">
-            <select id="vendorId" name="vendorId" required defaultValue={v.vendorId ?? ""}>
-              <option value="" disabled>Choose a vendor…</option>
-              {vendors.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
+            <Combobox id="vendorId" name="vendorId" required defaultValue={v.vendorId ?? ""} placeholder="Search vendors" options={vendors.map((x) => ({ value: x.id, label: x.name }))} />
           </Field>
           <div className="full"><Field id="reference" label="Document number" required hint="Exactly as the vendor wrote it. Unique per vendor and type.">
             <input id="reference" name="reference" type="text" maxLength={MAX_REFERENCE} required autoComplete="off" defaultValue={v.reference ?? ""} />

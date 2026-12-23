@@ -12,6 +12,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
+import { Combobox } from "@/lib/combobox";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Purchase request" };
@@ -100,10 +101,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <h3>Record the order</h3>
                     <p className="muted">This only records that you placed the order. It does not buy anything.</p>
                     <Field id="vendorId" label="Vendor" required hint="Active vendors from the register.">
-                      <select id="vendorId" name="vendorId" required defaultValue="">
-                        <option value="" disabled>Choose a vendor…</option>
-                        {vendors.map((v) => <option key={v.id} value={v.id}>{v.name} ({v.category})</option>)}
-                      </select>
+                      <Combobox id="vendorId" name="vendorId" required defaultValue={""} placeholder="Search vendors" options={vendors.map((v) => ({ value: v.id, label: v.name, hint: v.category }))} />
                     </Field>
                     <Field id="ord" label="Order reference" required hint="For example a purchase order or order number.">
                       <input id="ord" name="text" type="text" maxLength={MAX_ORDERREF} minLength={3} required />

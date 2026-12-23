@@ -5,6 +5,7 @@ import { EmptyState } from "./ui";
 import { CURRENCIES } from "./expenses";
 import { LINE_SLOTS, MAX_DESC, displayStatus, formatMoney, statusLabel } from "./sales-invoices";
 import { fmtDate } from "./tasks";
+import { Combobox } from "./combobox";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -73,10 +74,7 @@ export function InvoiceFields({ v, clients, today }: { v: FormValues; clients: {
     <>
       <div className="form-grid">
         <Field id="clientId" label="Client" required hint="Active clients only. Add one under Clients.">
-          <select id="clientId" name="clientId" required defaultValue={v.clientId ?? ""}>
-            <option value="" disabled>Choose a client…</option>
-            {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
+          <Combobox id="clientId" name="clientId" required defaultValue={v.clientId ?? ""} placeholder="Search clients" options={clients.map((c) => ({ value: c.id, label: c.name }))} />
         </Field>
         <Field id="currency" label="Currency" required>
           <select id="currency" name="currency" required defaultValue={v.currency ?? "INR"}>

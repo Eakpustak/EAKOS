@@ -16,6 +16,7 @@ import { actOnHandover, reassignReceiver } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 import { ConfirmSubmit } from "@/lib/confirm";
 import { loadSla } from "@/lib/sla-server";
+import { Combobox } from "@/lib/combobox";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Handover" };
@@ -233,10 +234,7 @@ export default async function HandoverDetail({
                 <form action={reassignReceiver} className="action-block">
                   <input type="hidden" name="handoverId" value={h.id} />
                   <Field id="pass-user" label="New receiver" hint={`Members of ${h.toDepartment.name} only. They get a full acknowledgement window; the history keeps who had it before.`}>
-                    <select id="pass-user" name="receiverId" required defaultValue="">
-                      <option value="" disabled>Choose a person…</option>
-                      {passOnTo.map((x) => <option key={x.id} value={x.id}>{x.displayName}</option>)}
-                    </select>
+                    <Combobox id="pass-user" name="receiverId" required defaultValue={""} placeholder="Search people" options={passOnTo.map((x) => ({ value: x.id, label: x.displayName }))} />
                   </Field>
                   <SubmitButton className="quiet">Pass on</SubmitButton>
                 </form>
