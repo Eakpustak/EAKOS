@@ -26,13 +26,13 @@ test("the cut-off is the same rule as isStalled, including the exact boundary", 
   assert.equal(now.getTime() - cutoff.getTime(), limit * DAY);
 });
 
-test("stalled rows cover the four open stages in order, zero-filled, and ignore the rest", () => {
+test("stalled rows cover the open stages in order, zero-filled, and ignore the rest", () => {
   const r = stalledByStage([
     { stage: "QUALIFIED", count: 2 }, { stage: "NEW", count: 1 }, { stage: "NEW", count: 3 },
     { stage: "ON_HOLD", count: 9 }, { stage: "WON", count: 9 }, { stage: "BOGUS", count: 9 },
   ]);
-  assert.deepEqual(r.rows.map((x) => x.stage), ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"]);
-  assert.deepEqual(r.rows.map((x) => x.count), [4, 0, 2, 0]);
+  assert.deepEqual(r.rows.map((x) => x.stage), ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"]);
+  assert.deepEqual(r.rows.map((x) => x.count), [4, 0, 0, 2, 0, 0, 0]);
   assert.equal(r.total, 6);
   assert.equal(stalledByStage([]).total, 0);
 });

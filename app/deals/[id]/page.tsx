@@ -21,6 +21,7 @@ import { canQuoteLead } from "@/lib/deal-links";
 import { quoteStatusLabel } from "@/lib/quotations";
 import { askFeasibility, withdrawFeasibility } from "@/app/feasibility/actions";
 import { canAskFeasibility, FEASIBILITY_KINDS, FEASIBILITY_LABEL, FEASIBILITY_TEXT_MAX, handoverStop, KIND_LABEL } from "@/lib/feasibility";
+import { canForecast, DEAL_CURRENCIES } from "@/lib/deal-forecast";
 import { HandoverStatusBadge } from "@/lib/handover-ui";
 import { ProjectStatusBadge } from "@/lib/project-ui";
 import { SalesStatusBadge } from "@/lib/sales-invoice-ui";
@@ -34,7 +35,7 @@ import { nextAction, waitingLabel } from "@/lib/workflow";
 import { loadDeal } from "@/lib/deal-page-server";
 import { blockedFor, taskBlockedReason } from "@/lib/blockers";
 import { loadDealTimeline } from "@/lib/deal-timeline-server";
-import { changeStage, createFollowUpTask, logInteraction, reassignLead, setFollowUp } from "../../leads/actions";
+import { changeStage, createFollowUpTask, logInteraction, reassignLead, setForecast, setFollowUp } from "../../leads/actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Deal" };
@@ -189,6 +190,8 @@ async function Overview({ user, deal, manage, today }: { user: User; deal: Deal;
           <div className="card-body">
             <dl className="props">
               <div><dt>Stage</dt><dd><StageBadge stage={lead.stage} /></dd></div>
+              {access.lead && lead.valueMinor !== null && lead.valueCurrency && <div><dt>Expected value</dt><dd className="num">{formatMoney(lead.valueMinor, lead.valueCurrency)}</dd></div>}
+              {access.lead && lead.expectedCloseOn && <div><dt>Expected to close</dt><dd className="num">{fmtDate(lead.expectedCloseOn)}{open && dueStr(lead.expectedCloseOn) < today ? " (passed)" : ""}</dd></div>}
               <div><dt>Handovers</dt><dd>{deal.handovers.length ? deal.handovers.map((h) => h.title).join(", ") : "None yet"}</dd></div>
               <div><dt>Projects</dt><dd>{deal.projects.length ? deal.projects.map((p) => p.name).join(", ") : "None yet"}</dd></div>
               {deal.financial && <div><dt>Money</dt><dd>{FINANCIAL_LABEL[deal.financial]}</dd></div>}
@@ -246,6 +249,20 @@ async function Overview({ user, deal, manage, today }: { user: User; deal: Deal;
                     <textarea id="s-reason" name="reason" rows={2} maxLength={MAX_REASON} />
                   </Field>
                   <div><SubmitButton className="quiet">Change stage</SubmitButton></div>
+                </form>
+              </Disclosure>
+            )}
+
+            {canForecast(lead) && (
+              <Disclosure title="Forecast" hint={lead.valueMinor === null ? "No value set" : undefined}>
+                <form action={setForecast} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <div className="field-pair">
+                    <Field id="fv-value" label="Expected value" hint="Your estimate. Leave empty if unknown."><input id="fv-value" name="value" inputMode="decimal" maxLength={14} defaultValue={lead.valueMinor === null ? "" : (lead.valueMinor / 100).toFixed(2)} /></Field>
+                    <Field id="fv-currency" label="Currency"><select id="fv-currency" name="currency" defaultValue={lead.valueCurrency ?? DEAL_CURRENCIES[0]} autoComplete="off">{DEAL_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+                  </div>
+                  <Field id="fv-close" label="Expected to close"><input id="fv-close" name="expectedCloseOn" type="date" defaultValue={lead.expectedCloseOn ? dueStr(lead.expectedCloseOn) : ""} /></Field>
+                  <div><SubmitButton className="quiet">Save forecast</SubmitButton></div>
                 </form>
               </Disclosure>
             )}

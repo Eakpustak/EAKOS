@@ -77,7 +77,7 @@ test("leave to decide matches nothing for a non-head", () => {
 });
 
 test("open leads are exactly the open pipeline stages", () => {
-  assert.deepEqual(OPEN_LEAD_STAGES, ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"]);
+  assert.deepEqual(OPEN_LEAD_STAGES, ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"]);
 });
 
 test("outstanding invoices are never summed across currencies", () => {

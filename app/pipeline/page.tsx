@@ -66,7 +66,7 @@ export default async function PipelineSummary() {
       <div className="stats mb-6">
         <div className="stat">
           <span className="stat-top">Open leads<Target className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{open}</span><span className="stat-note">New through Proposal</span>
+          <span className="stat-num">{open}</span><span className="stat-note">New through Negotiation</span>
         </div>
         <div className={`stat${overdue > 0 ? " bad" : ""}`}>
           <span className="stat-top">Follow-ups overdue<AlarmClock className="ic" aria-hidden="true" /></span>

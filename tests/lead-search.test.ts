@@ -53,7 +53,7 @@ test("creation-date range is inclusive of the last day, in the company timezone"
 test("scope, stage, owner, source, follow-up combine; owner filter replaces My leads", () => {
   const mine = leadFilterWhere(parseLeadFilters({}, false), "u1", today, TZ);
   assert.deepEqual(mine[0], { ownerId: "u1" });
-  assert.deepEqual(mine[1], { stage: { in: ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"] } });
+  assert.deepEqual(mine[1], { stage: { in: ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"] } });
   const head = leadFilterWhere(parseLeadFilters({ scope: "mine", owner: "u9", source: "Event", stage: "LOST", fu: "overdue" }, true), "u1", today, TZ);
   assert.ok(!head.some((c) => JSON.stringify(c) === JSON.stringify({ ownerId: "u1" })), "my-leads scope dropped when an owner is chosen");
   assert.ok(head.some((c) => JSON.stringify(c) === JSON.stringify({ ownerId: "u9" })));

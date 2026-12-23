@@ -622,6 +622,9 @@ details.ver .prose { margin-top: .6rem; }
 /* ---------- Leads ---------- */
 .badge.ld-new { color: var(--text-2); }
 .badge.ld-contacted { color: var(--info); background: var(--info-soft); border-color: transparent; }
+.badge.ld-researching { color: var(--text-2); }
+.badge.ld-meeting { color: var(--link); background: var(--primary-soft); border-color: transparent; }
+.badge.ld-negotiation { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
 .badge.ld-qualified { color: var(--link); background: var(--primary-soft); border-color: transparent; }
 .badge.ld-proposal { color: var(--warning); background: var(--warning-soft); border-color: transparent; }
 .badge.ld-won { color: var(--success); background: var(--success-soft); border-color: transparent; }

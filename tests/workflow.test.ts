@@ -28,6 +28,10 @@ const QT = (status: string) => ({ id: "Q1", number: "QT-1", status });
 /** One row per transition: who may do it, the stage it starts from, extra context it needs, a reason when it wants one. */
 const CASES: Record<TransitionId, { actor: LeadViewer; from: string; held?: string; extra?: Partial<DealContext>; reason?: string; to: string }> = {
   contact: { actor: owner, from: "NEW", to: "CONTACTED" },
+  research: { actor: owner, from: "NEW", to: "RESEARCHING" },
+  meet: { actor: owner, from: "QUALIFIED", to: "MEETING" },
+  negotiate: { actor: owner, from: "PROPOSAL", to: "NEGOTIATION" },
+  revise: { actor: owner, from: "NEGOTIATION", to: "PROPOSAL" },
   qualify: { actor: owner, from: "CONTACTED", to: "QUALIFIED" },
   propose: { actor: owner, from: "QUALIFIED", to: "PROPOSAL" },
   unpropose: { actor: owner, from: "PROPOSAL", to: "QUALIFIED" },
@@ -48,7 +52,7 @@ const run = (id: TransitionId, c = CASES[id], over: Partial<DealContext> = {}, a
 
 test("every transition has a case here, so none can be added without a test", () => {
   assert.deepEqual(Object.keys(CASES).sort(), TRANSITIONS.map((t) => t.id).sort());
-  assert.deepEqual(MANUAL_TRANSITION_IDS.sort(), ["cancel", "contact", "hold", "lose", "propose", "qualify", "reopen", "resume", "unpropose", "win"]);
+  assert.deepEqual(MANUAL_TRANSITION_IDS.sort(), ["cancel", "contact", "hold", "lose", "meet", "negotiate", "propose", "qualify", "reopen", "research", "resume", "revise", "unpropose", "win"]);
 });
 
 test("each transition succeeds for its allowed actor in the right state", () => {
@@ -220,12 +224,14 @@ test("making a quotation moves QUALIFIED to PROPOSAL, and leaves a deal already 
   const q = decideTransition("quote_created", owner, ctx("QUALIFIED"));
   assert.ok(q.ok);
   assert.equal(q.effects.stage?.to, "PROPOSAL");
-  assert.deepEqual(q.effects.guard, ["QUALIFIED", "PROPOSAL"], "guarded on both so a concurrent move to PROPOSAL does not fail the save");
+  assert.deepEqual(q.effects.guard, ["QUALIFIED", "MEETING", "PROPOSAL"], "guarded on all of them so a concurrent move to PROPOSAL does not fail the save");
   const again = decideTransition("quote_created", owner, ctx("PROPOSAL"));
   assert.ok(again.ok);
   assert.equal(again.effects.stage, null);
   assert.equal(again.effects.timeline, null);
-  for (const s of ["NEW", "CONTACTED", "WON", "ON_HOLD", "LOST", "CANCELLED", "DELIVERY", "COMPLETED"]) assert.equal(decideTransition("quote_created", owner, ctx(s)).ok, false, s);
+  const talks = decideTransition("quote_created", owner, ctx("NEGOTIATION"));
+  assert.equal(talks.ok && talks.effects.stage, null, "a revised quotation does not end the negotiation");
+  for (const s of ["NEW", "RESEARCHING", "CONTACTED", "WON", "ON_HOLD", "LOST", "CANCELLED", "DELIVERY", "COMPLETED"]) assert.equal(decideTransition("quote_created", owner, ctx(s)).ok, false, s);
 });
 
 test("accepting a quotation wins the deal only from QUALIFIED or PROPOSAL, and only if the quotation really is accepted", () => {
@@ -233,6 +239,7 @@ test("accepting a quotation wins the deal only from QUALIFIED or PROPOSAL, and o
   assert.equal(v.kind, "apply");
   assert.equal(v.kind === "apply" && v.decision.effects.stage?.closedAt, "now");
   assert.equal(decideQuoteAcceptance(finance, ctx("QUALIFIED", { quotation: QT("ACCEPTED") })).kind, "apply");
+  for (const s of ["MEETING", "NEGOTIATION"]) assert.equal(decideQuoteAcceptance(finance, ctx(s, { quotation: QT("ACCEPTED") })).kind, "apply", s);
   const sent = decideQuoteAcceptance(finance, ctx("PROPOSAL", { quotation: QT("SENT") }));
   assert.equal(sent.kind, "block");
   assert.equal(decideQuoteAcceptance(finance, ctx("PROPOSAL")).kind, "block", "no quotation, no win");

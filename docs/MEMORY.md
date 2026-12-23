@@ -2116,3 +2116,10 @@ User decision: GST is a switch that can be turned on or off.
 - The newest check per team that was not withdrawn counts, so withdrawing a second question does not erase an earlier "no".
 - A CHECK constraint refuses an answer from the person who asked. A partial unique index allows one open question per deal and team.
 - `/feasibility` never loads the deal. Keep it that way: those heads cannot open leads.
+
+## 113. CRM stages and deal forecast (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `QUOTING_STAGES` (`lib/lead-stages.ts`) is the one list of stages in which a quotation can be made or accepted. Use it, do not repeat the names.
+- Researching, Meeting and Negotiation can each be passed over. A revised quotation during Negotiation does not move the deal back.
+- `lib/deal-forecast.ts`: an estimate in minor units, up to 20,000,000.00. Currencies are never added together. Do not show it on `/pipeline` (counts only) without a decision.
+- Older images cannot read the new stage values. The rollback statement is in `docs/IMPLEMENTATION_PROGRESS.md`.

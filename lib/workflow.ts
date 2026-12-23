@@ -1,5 +1,5 @@
 import {
-  HOLDABLE_STAGES, LEAD_STAGES, MAX_REASON, OPEN_STAGES, SYSTEM_STAGES, WON_STAGES,
+  HOLDABLE_STAGES, LEAD_STAGES, MAX_REASON, OPEN_STAGES, QUOTING_STAGES, SYSTEM_STAGES, WON_STAGES,
   canManageLead, isSalesHead, stageLabel, type LeadLike, type LeadStage, type LeadViewer,
 } from "./lead-stages";
 
@@ -18,7 +18,7 @@ import {
 export type ClosedAtChange = "now" | "clear" | "keep";
 
 export type TransitionId =
-  | "contact" | "qualify" | "propose" | "unpropose" | "win" | "hold" | "resume" | "lose" | "cancel" | "reopen" // by hand, from the stage form
+  | "contact" | "research" | "meet" | "negotiate" | "revise" | "qualify" | "propose" | "unpropose" | "win" | "hold" | "resume" | "lose" | "cancel" | "reopen" // by hand, from the stage form
   | "quote_created" | "quote_accepted" | "delivery_started" | "project_completed"; // by the system, from another module's action
 
 export type Trigger = "manual" | "system";
@@ -104,11 +104,16 @@ const OWNER_OR_HEAD = (v: LeadViewer, c: DealContext) => canManageLead(v, c.lead
 const OWNER_MSG = "Only the lead's owner or the Sales head can change its stage.";
 
 export const TRANSITIONS: readonly Def[] = [
-  { id: "contact", trigger: "manual", from: ["NEW"], to: "CONTACTED", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  // Researching, Meeting and Negotiation are optional: each can be passed over, so a deal may still go New, Contacted, Qualified, Proposal, Won.
+  { id: "contact", trigger: "manual", from: ["NEW", "RESEARCHING"], to: "CONTACTED", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "research", trigger: "manual", from: ["NEW"], to: "RESEARCHING", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
   { id: "qualify", trigger: "manual", from: ["CONTACTED"], to: "QUALIFIED", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
-  { id: "propose", trigger: "manual", from: ["QUALIFIED"], to: "PROPOSAL", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
-  { id: "win", trigger: "manual", from: ["PROPOSAL"], to: "WON", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
-  { id: "unpropose", trigger: "manual", from: ["PROPOSAL"], to: "QUALIFIED", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "propose", trigger: "manual", from: ["QUALIFIED", "MEETING"], to: "PROPOSAL", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "meet", trigger: "manual", from: ["QUALIFIED"], to: "MEETING", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "win", trigger: "manual", from: ["PROPOSAL", "NEGOTIATION"], to: "WON", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "negotiate", trigger: "manual", from: ["PROPOSAL"], to: "NEGOTIATION", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "revise", trigger: "manual", from: ["NEGOTIATION"], to: "PROPOSAL", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
+  { id: "unpropose", trigger: "manual", from: ["PROPOSAL", "MEETING"], to: "QUALIFIED", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
   { id: "hold", trigger: "manual", from: HOLDABLE_STAGES, to: "ON_HOLD", allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG, reason: true },
   { id: "resume", trigger: "manual", from: ["ON_HOLD"], to: reopenable, allowedBy: OWNER_OR_HEAD, forbidden: OWNER_MSG },
   {
@@ -128,11 +133,12 @@ export const TRANSITIONS: readonly Def[] = [
 
   // ---- System transitions (another module's action calls these inside its own transaction) ----
   {
-    id: "quote_created", trigger: "system", from: ["QUALIFIED", "PROPOSAL"], to: "PROPOSAL", allowedBy: OWNER_OR_HEAD,
+    // A revised quotation during negotiation does not move the deal back.
+    id: "quote_created", trigger: "system", from: QUOTING_STAGES, to: (c) => (c.lead.stage === "NEGOTIATION" ? "NEGOTIATION" : "PROPOSAL"), allowedBy: OWNER_OR_HEAD,
     forbidden: "Only the deal's owner or the Sales head can make a quotation for it.",
   },
   {
-    id: "quote_accepted", trigger: "system", from: ["QUALIFIED", "PROPOSAL"], to: "WON",
+    id: "quote_accepted", trigger: "system", from: QUOTING_STAGES, to: "WON",
     // The caller (the quotation action) has already checked the Finance head may accept; here we only require that it really is accepted.
     allowedBy: () => true, forbidden: "",
     precondition: (c) => (c.quotation?.status === "ACCEPTED" ? null : "The quotation has not been accepted."),
@@ -200,8 +206,9 @@ function buildEffects(d: Def, c: DealContext, from: LeadStage, to: LeadStage, vi
   }
   return {
     leadId: lead.id,
-    // The guard is the stage that was read. Quoting is open to two stages, so it guards on both.
-    guard: d.id === "quote_created" || d.id === "quote_accepted" ? [...d.from] : [from],
+    // The guard is the stage that was read. Quoting is open to several stages, so it guards on all of them, except that a deal which
+    // reached negotiation a moment ago is not pulled back to proposal.
+    guard: d.id === "quote_created" || d.id === "quote_accepted" ? [...d.from].filter((s) => to !== "PROPOSAL" || s !== "NEGOTIATION") : [from],
     stage,
     timeline: summary ? { type: "STAGE", summary } : null,
     notifications,
@@ -232,7 +239,7 @@ export function decideTransition(id: string, viewer: LeadViewer, c: DealContext)
 }
 
 const VERB: Record<TransitionId, string> = {
-  contact: "be marked contacted", qualify: "be marked qualified", propose: "move to proposal", unpropose: "move back to qualified", win: "be marked won", hold: "be put on hold",
+  contact: "be marked contacted", research: "be marked researching", meet: "move to meeting", negotiate: "move to negotiation", revise: "move back to proposal", qualify: "be marked qualified", propose: "move to proposal", unpropose: "move back to qualified", win: "be marked won", hold: "be put on hold",
   resume: "be resumed", lose: "be marked lost", cancel: "be cancelled", reopen: "be reopened", quote_created: "take a quotation", quote_accepted: "be won by a quotation",
   delivery_started: "start delivery", project_completed: "be completed",
 };
@@ -241,7 +248,7 @@ const verbOf = (id: TransitionId) => VERB[id];
 /**
  * What accepting a quotation does to its deal (docs/V3.md 4.2 "Quote accepted"). The Finance head accepts the quotation (that rule stays in
  * `decideQuotation`); this only decides the deal's side:
- *  - QUALIFIED or PROPOSAL: the deal is won, in the same transaction;
+ *  - QUALIFIED, MEETING, PROPOSAL or NEGOTIATION: the deal is won, in the same transaction;
  *  - already WON, DELIVERY or COMPLETED (a second quotation on a won deal): nothing changes for the deal;
  *  - anything else (new, contacted, on hold, lost, cancelled): refused, so a deal that Sales paused or closed is never won behind its owner's back.
  */
@@ -253,7 +260,7 @@ export type QuoteAcceptance =
 export function decideQuoteAcceptance(v: LeadViewer, c: DealContext): QuoteAcceptance {
   const stage = c.lead.stage;
   if ((WON_STAGES as string[]).includes(stage)) return { kind: "skip" };
-  if (stage === "QUALIFIED" || stage === "PROPOSAL") {
+  if ((QUOTING_STAGES as string[]).includes(stage)) {
     const d = decideTransition("quote_accepted", v, c);
     return d.ok ? { kind: "apply", decision: d } : { kind: "block", message: d.message };
   }
@@ -403,10 +410,13 @@ export function nextAction(d: NextActionInput): NextAction | null {
   if (d.stage === "ON_HOLD") return act(d.salesOwner, `Decide whether to resume or cancel this deal${d.heldFromStage ? ` (paused from ${stageLabel(d.heldFromStage)})` : ""}`, null, d.lastActivityAt);
 
   switch (at) {
-    case "NEW": return act(d.salesOwner, "Make first contact", null, d.lastActivityAt);
+    case "NEW":
+    case "RESEARCHING": return act(d.salesOwner, "Make first contact", null, d.lastActivityAt);
     case "CONTACTED": return act(d.salesOwner, "Qualify the lead", null, d.lastActivityAt);
-    case "QUALIFIED": return act(d.salesOwner, "Make a quotation", L.newQuotation, d.lastActivityAt);
-    case "PROPOSAL": {
+    case "QUALIFIED":
+    case "MEETING": return act(d.salesOwner, "Make a quotation", L.newQuotation, d.lastActivityAt);
+    case "PROPOSAL":
+    case "NEGOTIATION": {
       const q = d.quotation;
       if (q?.status === "DRAFT") return act("Finance head", `Send quotation ${q.number}`, L.quotation, d.lastActivityAt);
       if (q?.status === "SENT") return act(d.salesOwner, `Follow up on quotation ${q.number} with the client`, L.quotation, d.lastActivityAt);

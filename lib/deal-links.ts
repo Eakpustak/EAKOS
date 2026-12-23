@@ -1,4 +1,5 @@
 import { clientNameKey, validateClient } from "./clients";
+import { QUOTING_STAGES } from "./lead-stages";
 import { MAX_SUMMARY, canManageLead, type LeadViewer } from "./leads";
 
 /**
@@ -7,7 +8,7 @@ import { MAX_SUMMARY, canManageLead, type LeadViewer } from "./leads";
  *
  * Decisions (docs/V3.md section 4.2 and 5; MEMORY.md "V3 slice 1.1"):
  *  - A quotation may be made for a lead only by someone who can MANAGE that lead (owner or Sales head), and only
- *    while the lead is QUALIFIED or PROPOSAL.
+ *    while the lead is qualified and not yet won (QUOTING_STAGES).
  *  - One deal, one client. The first quotation links the lead to a client (existing, matched by nameKey, or created
  *    from the lead's own details). After that every quotation for the deal must use that client. Set once, never silently replaced.
  *  - An invoice's lead and project links must agree with each other and with the deal's client.
@@ -16,7 +17,7 @@ import { MAX_SUMMARY, canManageLead, type LeadViewer } from "./leads";
 /** Sentinel option value on the quotation form: "create the client from this deal's details". Never a real id. */
 export const LEAD_CLIENT = "__lead__";
 
-export const QUOTE_FROM_LEAD_STAGES = ["QUALIFIED", "PROPOSAL"] as const;
+export const QUOTE_FROM_LEAD_STAGES = QUOTING_STAGES;
 
 export type DealLead = {
   id: string;

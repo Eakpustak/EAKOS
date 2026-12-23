@@ -19,9 +19,11 @@ import { DEPT, isHeadOf, isMemberOf } from "./dept-rules";
 export const SALES_SLUG = DEPT.SALES;
 
 /** Pipeline order (the pipeline summary lists stages in this order). */
-export const LEAD_STAGES = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "ON_HOLD", "WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"] as const;
+export const LEAD_STAGES = ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION", "ON_HOLD", "WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"] as const;
 export type LeadStage = (typeof LEAD_STAGES)[number];
-export const OPEN_STAGES: LeadStage[] = ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"];
+export const OPEN_STAGES: LeadStage[] = ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"];
+/** From qualified until won: a quotation can be made and accepted. */
+export const QUOTING_STAGES: LeadStage[] = ["QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"];
 /**
  * V3 slice 1.2 (docs/V3.md 4.1, D10). A deal that was won stays won while it is delivered and completed, so all three count as won.
  * DELIVERY and COMPLETED are SYSTEM-SET: the handover being accepted and the project completing move the deal there (later slices).
@@ -36,7 +38,7 @@ export const HOLDABLE_STAGES: LeadStage[] = [...OPEN_STAGES, "WON", "DELIVERY"];
 /** These three need a written reason, stored in `lostReason` (LOST) or `closeReason` (CANCELLED, ON_HOLD). */
 export const REASON_STAGES: LeadStage[] = ["LOST", "CANCELLED", "ON_HOLD"];
 export const STAGE_LABEL: Record<string, string> = {
-  NEW: "New", CONTACTED: "Contacted", QUALIFIED: "Qualified", PROPOSAL: "Proposal sent", ON_HOLD: "On hold",
+  NEW: "New", RESEARCHING: "Researching", CONTACTED: "Contacted", QUALIFIED: "Qualified", MEETING: "Meeting", PROPOSAL: "Proposal sent", NEGOTIATION: "Negotiation", ON_HOLD: "On hold",
   WON: "Won", DELIVERY: "Delivery", COMPLETED: "Completed", LOST: "Lost", CANCELLED: "Cancelled",
 };
 

@@ -160,6 +160,18 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** previous image; the table is ignored, and handovers are no longer stopped.
 - **Decision needed:** should a check be compulsory for every deal? Today a deal nobody asked about can still be handed over.
 
+### CRM stages and deal forecast
+- **Status:** written, not merged.
+- **What changes:** three optional stages, Researching, Meeting and Negotiation. The shorter path (New, Contacted, Qualified, Proposal, Won) still works. A quotation can be made and accepted in Meeting and Negotiation too. The deal's owner or the Sales head can record an expected value, currency and close date until the deal is won. The leads list shows the total per currency.
+- **Privacy:** only people who can open the lead see the amount. The management pipeline summary stays counts only, and the audit log has no amount.
+- **Files:** `lib/lead-stages.ts`, `lib/workflow.ts`, `lib/deal-forecast.ts`, `lib/services/deals.ts`, the deal and leads pages.
+- **Database changes:** `20270117000000_lead_stages_added` (three enum values), `20270117000001_lead_forecast` (three columns on `Lead`).
+- **Tests:** `tests/deal-forecast.test.ts`, `tests/db/deal-forecast.test.ts`, and the existing pipeline tests extended.
+- **Limits:** not opened in a browser. The value is an estimate and is not linked to quotations.
+- **Rollback:** the previous image cannot read the new stages, so move those leads first:
+  `UPDATE "Lead" SET "stage" = CASE "stage" WHEN 'RESEARCHING' THEN 'NEW' WHEN 'MEETING' THEN 'QUALIFIED' ELSE 'PROPOSAL' END::"LeadStage" WHERE "stage" IN ('RESEARCHING', 'MEETING', 'NEGOTIATION');`
+  and the same for `"heldFromStage"`.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.
