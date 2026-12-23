@@ -989,7 +989,7 @@ model PeopleCase {
   updatedAt     DateTime       @updatedAt
   subject       User           @relation("CaseSubject", fields: [subjectId], references: [id])
   createdBy     User           @relation("CaseCreator", fields: [createdById], references: [id])
-  closedBy      User?          @relation("CaseCloser", fields: [closedById], references: [id])
+  closedBy      User?          @relation("CaseCloser", fields: [closedById], references: [id], onDelete: Restrict)
   items         CaseItem[]
   notifications Notification[]
 
@@ -1011,7 +1011,7 @@ model CaseItem {
   updatedAt DateTime       @updatedAt
   case      PeopleCase     @relation(fields: [caseId], references: [id], onDelete: Cascade)
   owner     User           @relation("CaseItemOwner", fields: [ownerId], references: [id])
-  doneBy    User?          @relation("CaseItemDoneBy", fields: [doneById], references: [id])
+  doneBy    User?          @relation("CaseItemDoneBy", fields: [doneById], references: [id], onDelete: Restrict)
 
   @@index([ownerId, status])
   @@index([caseId])
@@ -1199,7 +1199,7 @@ model PurchaseRequest {
   decidedBy            User?          @relation("PurchaseDecider", fields: [decidedById], references: [id])
   orderedBy            User?          @relation("PurchaseOrderer", fields: [orderedById], references: [id])
   approverDepartment   Department     @relation(fields: [approverDepartmentId], references: [id])
-  vendor               Vendor?        @relation(fields: [vendorId], references: [id])
+  vendor               Vendor?        @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   events               PurchaseEvent[]
   notifications        Notification[]
 
@@ -1373,7 +1373,7 @@ model Renewal {
   clientToken   String?       @unique
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
-  vendor        Vendor?       @relation(fields: [vendorId], references: [id])
+  vendor        Vendor?       @relation(fields: [vendorId], references: [id], onDelete: Restrict)
   createdBy     User          @relation("RenewalCreator", fields: [createdById], references: [id])
 
   @@index([status, renewalDate])
@@ -1445,10 +1445,10 @@ model Incident {
   clientToken    String?          @unique
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
-  asset          TechAsset?       @relation(fields: [assetId], references: [id])
+  asset          TechAsset?       @relation(fields: [assetId], references: [id], onDelete: Restrict)
   reporter       User?            @relation("IncidentReporter", fields: [reporterId], references: [id], onDelete: Restrict)
   monitor        Monitor?         @relation(fields: [monitorId], references: [id])
-  assignee       User?            @relation("IncidentAssignee", fields: [assigneeId], references: [id])
+  assignee       User?            @relation("IncidentAssignee", fields: [assigneeId], references: [id], onDelete: Restrict)
   events         IncidentEvent[]
   notifications  Notification[]
 
@@ -1554,7 +1554,7 @@ model Release {
   updatedAt   DateTime      @updatedAt
   asset       TechAsset     @relation(fields: [assetId], references: [id])
   creator     User          @relation("ReleaseCreator", fields: [creatorId], references: [id])
-  deployer    User?         @relation("ReleaseDeployer", fields: [deployerId], references: [id])
+  deployer    User?         @relation("ReleaseDeployer", fields: [deployerId], references: [id], onDelete: Restrict)
   events      ReleaseEvent[]
   notifications Notification[]
 

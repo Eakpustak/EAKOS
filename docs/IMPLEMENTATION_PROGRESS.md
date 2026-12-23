@@ -114,6 +114,14 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** the page has not been opened in a browser. Not built: Backlog (every task has an owner today, so it needs a meaning first), collaborators, dependencies, subtasks.
 - **Rollback:** older images do not know the new status. First run `UPDATE "Task" SET "status" = 'IN_PROGRESS' WHERE "status" = 'IN_REVIEW';`, then start the previous image.
 
+### One way to make a task, and a schema check
+- **Status:** written, not merged.
+- **What changes:** tasks from leads, projects and recurring schedules are made by `insertTask` in `lib/services/tasks.ts`, like all others. When someone leaves, the new owner of their tasks is told and asked to confirm. Seven foreign keys in `schema.prisma` now say what the database already does (`Restrict`).
+- **Database changes:** none.
+- **Tests:** `tests/db/task-sources.test.ts`; `tests/db/schema-drift.test.ts` fails if the migrations and the schema differ.
+- **Limits:** who may create a lead or project task is still decided in those modules.
+- **Rollback:** revert the PR.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.

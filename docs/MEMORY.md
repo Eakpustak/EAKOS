@@ -2087,3 +2087,8 @@ User decision: GST is a switch that can be turned on or off.
 - Notes are kept in `TaskEvent` (`review_requested`, `review_changes`, `review_approved`), never in a notification.
 - Use `OPEN_STATUSES` or `isOpenTask` from `lib/tasks.ts`; never write the list out again.
 - Before going back to an image without `IN_REVIEW`: set those tasks to `IN_PROGRESS` first (SQL in the migration).
+
+## 108. One way to make a task (2026-12-23)
+
+- `insertTask` (`lib/services/tasks.ts`) is the only place that creates a task row; a test enforces it. Callers decide permission first and write their own audit row.
+- `tests/db/schema-drift.test.ts` compares the migrated database with `schema.prisma`. When a migration sets a delete rule, write the same `onDelete` in the schema.
