@@ -2035,3 +2035,9 @@ User decision: GST is a switch that can be turned on or off.
 
 - `lib/services/` holds operations shared by web actions and, later, Discord. A service takes the acting person, checks permission, validates its own input and writes change + history + notifications + audit in one transaction. Refusals are `ServiceError` (`code`, `message`, `field`); "missing" and "not yours" are both `NOT_FOUND`.
 - `tasks.ts` is the first. Put new task rules there, never in `app/tasks/actions.ts` (a test enforces it).
+
+## 100. Delivery queue for Discord (2026-12-23, WRITTEN; NOTHING USES IT YET)
+
+- `NotificationDelivery` (migration `20270107000000_notification_delivery`): one copy per notification and channel. Email is separate and unchanged.
+- `classifyNotification` fixes privacy in code. HR, pay and money: a generic text linking to the inbox. `account.*`: never sent. A new notification area is confidential until it is added to `BY_AREA`; a test asks for it.
+- `deliverPending(channel, send)` claims with a guarded update, recovers claims after 5 minutes and checks at send time that the person is active and has not read it.

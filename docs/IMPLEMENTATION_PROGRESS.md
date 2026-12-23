@@ -53,6 +53,16 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** tasks are also created from leads, projects and recurring schedules; those still write directly and move later. Pages not opened in a browser.
 - **Rollback:** revert the PR.
 
+## Phase 5 — Discord and notifications: groundwork
+
+### Delivery queue
+- **Status:** written, not merged. Nothing fills or runs it yet: the Discord sender and account linking come next.
+- **Files:** `lib/delivery-policy.ts` (privacy classes, retry rules), `lib/delivery-server.ts` (queue, claim, recover, retry).
+- **Database changes:** `20270107000000_notification_delivery`: one new table, no change to existing ones. Email keeps its own outbox.
+- **Tests:** `tests/delivery-policy.test.ts`; `tests/db/delivery.test.ts` (two workers, crash recovery, rate limit, people who left) in CI.
+- **Limits:** sending is at least once: a crash between sending and recording can repeat a message. Channel messages need a later migration.
+- **Rollback:** the previous image ignores the table.
+
 ## Phase 3 — Operational accountability: NOT STARTED, one part written early
 
 ### Task acknowledgement (draft PR #41)

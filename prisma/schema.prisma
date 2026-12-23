@@ -333,6 +333,29 @@ model TaskEvent {
   @@index([taskId, createdAt])
 }
 
+/// A copy of a notification for a channel other than email (lib/delivery-server.ts).
+/// PENDING -> PROCESSING -> DELIVERED | RETRY | FAILED | CANCELLED. Allowed values are CHECK constraints in the migration.
+model NotificationDelivery {
+  id             String       @id @default(cuid())
+  notificationId String
+  channel        String
+  status         String       @default("PENDING")
+  attempts       Int          @default(0)
+  queuedAt       DateTime     @default(now())
+  nextAttemptAt  DateTime     @default(now())
+  /// Set only while PROCESSING.
+  claimedAt      DateTime?
+  deliveredAt    DateTime?
+  /// The outside service's id of the message.
+  externalId     String?
+  lastError      String?
+  createdAt      DateTime     @default(now())
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel])
+  @@index([channel, status, nextAttemptAt])
+}
+
 model Notification {
   id         String    @id @default(cuid())
   userId     String
@@ -363,6 +386,7 @@ model Notification {
   emailAttemptedAt DateTime?
   emailedAt        DateTime?
   emailError       String?
+  deliveries NotificationDelivery[]
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   task       Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   handover   Handover? @relation(fields: [handoverId], references: [id], onDelete: Cascade)
