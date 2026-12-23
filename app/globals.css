@@ -261,6 +261,16 @@ main { width: 100%; max-width: 76rem; margin: 0 auto; padding: 1.75rem 2rem 4rem
   background: var(--danger); color: var(--surface); font-size: .7rem; font-weight: 700; line-height: 1.05rem; text-align: center; border: 2px solid var(--surface); box-sizing: content-box;
 }
 .topbar .avatar { margin-left: .25rem; }
+.quick-create { position: relative; }
+.quick-create-list {
+  position: absolute; right: 0; top: calc(100% + var(--space-1)); min-width: 13rem; margin: 0; padding: var(--space-1); list-style: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-pop);
+}
+.quick-create-list a { display: flex; align-items: center; min-height: 2.5rem; padding: 0 .75rem; border-radius: var(--radius-sm); color: var(--text); text-decoration: none; }
+.quick-create-list a:hover { background: var(--surface-muted); }
+/* Phones: the top bar has no room for it; the same actions are in the command palette. */
+@media (max-width: 40rem) { .quick-create { display: none; } }
+@media (pointer: coarse) { .quick-create-list a { min-height: 44px; } }
 
 @media (max-width: 52rem) {
   .app { display: block; }
