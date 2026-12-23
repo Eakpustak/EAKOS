@@ -8,7 +8,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ackOnAssign } from "@/lib/task-ack";
+import { insertTask } from "@/lib/services/tasks";
 import { phoneDigits } from "@/lib/lead-search";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import { applyEffects, loadDealWork } from "@/lib/workflow-server";
@@ -269,16 +269,9 @@ export async function createFollowUpTask(formData: FormData) {
 
   try {
     await db.$transaction(async (tx) => {
-      const t = await tx.task.create({
-        data: {
-          title: d.title, priority: "NORMAL", dueAt: due!, creatorId: user.id, assigneeId: assignee!.id,
-          departmentId: salesDept, leadId: lead.id, clientToken: d.clientToken, ...ackOnAssign(user.id, assignee!.id),
-        },
+      await insertTask(tx, user.id, {
+        title: d.title, priority: "NORMAL", dueAt: due!, assigneeId: assignee!.id, departmentId: salesDept, leadId: lead.id, clientToken: d.clientToken,
       });
-      await tx.taskEvent.create({ data: { taskId: t.id, actorId: user.id, type: "created", detail: { assigneeId: t.assigneeId, leadId: lead.id } } });
-      if (t.assigneeId !== user.id) {
-        await tx.notification.create({ data: { userId: t.assigneeId, type: "task.assigned", title: "A task was assigned to you", taskId: t.id } });
-      }
       // The lead's visible follow-up date follows the soonest open follow-up.
       if (!lead.nextFollowUpAt || due! < lead.nextFollowUpAt) {
         await tx.lead.update({ where: { id: lead.id }, data: { nextFollowUpAt: due! } });

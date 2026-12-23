@@ -45,6 +45,23 @@ export async function getTaskFor(actor: SessionUser, taskId: string): Promise<Ta
   return task;
 }
 
+export type NewTask = {
+  title: string; description?: string | null; priority: Task["priority"]; dueAt: Date | null; assigneeId: string; departmentId: string | null;
+  clientToken?: string; leadId?: string; projectId?: string; maintenance?: boolean; scheduleId?: string;
+};
+
+/**
+ * The one place a task row is made: the task, its first history line and the message to its owner. The caller has already decided that this
+ * person may give this work to that owner (`createTask` here; the lead, project and recurring-task modules by their own rules) and writes its own audit row.
+ */
+export async function insertTask(tx: Prisma.TransactionClient, creatorId: string, t: NewTask): Promise<Task> {
+  const task = await tx.task.create({ data: { ...t, creatorId, ...ackOnAssign(creatorId, t.assigneeId) } });
+  const from = { leadId: t.leadId, projectId: t.projectId, scheduleId: t.scheduleId };
+  await tx.taskEvent.create({ data: { taskId: task.id, actorId: creatorId, type: "created", detail: { assigneeId: task.assigneeId, ...Object.fromEntries(Object.entries(from).filter(([, v]) => v)) } } });
+  await notifyAboutTask(tx, { taskId: task.id, actorId: creatorId, to: [task.assigneeId], type: "task.assigned", title: "A task was assigned to you" });
+  return task;
+}
+
 const createSchema = z.object({
   title: TITLE,
   description: DESCRIPTION,
@@ -76,15 +93,10 @@ export async function createTask(actor: SessionUser, input: CreateTaskInput): Pr
 
   try {
     const task = await db.$transaction(async (tx) => {
-      const t = await tx.task.create({
-        data: {
-          title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
-          creatorId: actor.id, assigneeId: assignee.id, departmentId: d.departmentId ?? null,
-          clientToken: d.clientToken, ...ackOnAssign(actor.id, assignee.id),
-        },
+      const t = await insertTask(tx, actor.id, {
+        title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
+        assigneeId: assignee.id, departmentId: d.departmentId ?? null, clientToken: d.clientToken,
       });
-      await tx.taskEvent.create({ data: { taskId: t.id, actorId: actor.id, type: "created", detail: { assigneeId: t.assigneeId } } });
-      await notifyAboutTask(tx, { taskId: t.id, actorId: actor.id, to: [t.assigneeId], type: "task.assigned", title: "A task was assigned to you" });
       await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.create", resourceType: "task", resourceId: t.id, outcome: "success" } });
       return t;
     });

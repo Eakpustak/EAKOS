@@ -49,5 +49,5 @@ test("no list of open statuses is written out by hand: a new status would be for
     assert.doesNotMatch(readFileSync(f, "utf8"), /"TODO", "IN_PROGRESS"|"TODO" \|\|/, f);
   }
   const off = readFileSync("app/admin/users/actions.ts", "utf8");
-  assert.ok(off.indexOf("releaseReviews(tx, admin.id, to,") < off.indexOf("data: { assigneeId: to }"), "the reviewer is cleared before that person becomes the owner");
+  assert.ok(off.indexOf("releaseReviews(tx, admin.id, to,") < off.indexOf("data: { assigneeId: to,"), "the reviewer is cleared before that person becomes the owner");
 });

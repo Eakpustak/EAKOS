@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { ackNotifyIds, ackOnAssign, ackPending, ackPendingWhere, canAcknowledge } from "../lib/task-ack";
 import { taskItems } from "../lib/my-work";
 
@@ -33,10 +33,11 @@ test("the creator and the last assigner are told once each, never the person con
 });
 
 test("every place that gives a task an owner records whether it must be confirmed", () => {
-  for (const f of ["lib/services/tasks.ts", "app/leads/actions.ts", "app/projects/actions.ts", "lib/task-schedules-server.ts"]) {
-    const src = read(f);
-    for (const part of src.split("tx.task.create(").slice(1)) assert.match(part.slice(0, 500), /\.\.\.ackOnAssign\(/, f);
-  }
+  // One place makes task rows; the lead, project and recurring-task modules call it.
+  const files = ["app", "lib"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f}`));
+  assert.deepEqual(files.filter((f) => /\btask\.create(Many)?\(/.test(read(f))), ["lib/services/tasks.ts"]);
+  assert.match(read("lib/services/tasks.ts"), /tx\.task\.create\(\{ data: \{ \.\.\.t, creatorId, \.\.\.ackOnAssign\(creatorId, t\.assigneeId\)/);
+  assert.match(read("app/admin/users/actions.ts"), /assigneeId: to, \.\.\.ackOnAssign\(admin\.id, to\)/, "work moved when someone leaves");
   assert.match(read("lib/services/tasks.ts"), /data: \{ assigneeId, \.\.\.ackOnAssign\(actor\.id, assigneeId\)/, "reassigning asks again");
 });
 

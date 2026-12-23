@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { ackOnAssign } from "@/lib/task-ack";
+import { insertTask } from "@/lib/services/tasks";
 import { canAssignRole } from "@/lib/project-roles";
 import { parseDueDate, todayStr } from "@/lib/tasks";
 import {
@@ -455,13 +455,9 @@ export async function createProjectTask(formData: FormData) {
   if (!assignee) back(path, "error", "Assign the task to the project owner or a project member who is active in the department.");
   try {
     await db.$transaction(async (tx) => {
-      const t = await tx.task.create({
-        data: { title: d.title, priority: "NORMAL", dueAt: due, creatorId: user.id, assigneeId: assignee!.id, departmentId: project.departmentId, projectId: project.id, maintenance, clientToken: d.clientToken, ...ackOnAssign(user.id, assignee!.id) },
+      const t = await insertTask(tx, user.id, {
+        title: d.title, priority: "NORMAL", dueAt: due, assigneeId: assignee!.id, departmentId: project.departmentId, projectId: project.id, maintenance, clientToken: d.clientToken,
       });
-      await tx.taskEvent.create({ data: { taskId: t.id, actorId: user.id, type: "created", detail: { assigneeId: t.assigneeId, projectId: project.id } } });
-      if (t.assigneeId !== user.id) {
-        await tx.notification.create({ data: { userId: t.assigneeId, type: "task.assigned", title: "A task was assigned to you", taskId: t.id } });
-      }
       await tx.auditEvent.create({ data: { actorUserId: user.id, action: "project.task_create", resourceType: "project", resourceId: project.id, outcome: "success", metadata: { taskId: t.id } } });
     });
   } catch (e) {
