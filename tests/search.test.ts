@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import {
-  GROUP_LABEL, MAX_QUERY, SEARCH_GROUPS, allowedGroups, countLabel, documentsWhere, groupHref, hitHref, hubWhere, humanize, incidentsWhere,
+  GROUP_LABEL, MAX_QUERY, SEARCH_GROUPS, allowedGroups, countLabel, decisionsWhere, documentsWhere, groupHref, hitHref, hubWhere, humanize, incidentsWhere,
   isSearchGroup, joinDetail, parseSearchQuery, peopleWhere, projectsWhere, quotationsWhere, salesInvoicesWhere, vendorRecordsWhere,
   type SearchViewer,
 } from "../lib/search";
 import { visibleProjectWhere } from "../lib/projects";
 import { visibleContentWhere } from "../lib/hub";
+import { visibleDecisionWhere } from "../lib/decisions";
 import { documentReadWhere } from "../lib/documents";
 
 const m = (slug: string, type = "MEMBER") => ({ departmentId: `d-${slug}`, type, department: { slug } });
@@ -38,7 +39,7 @@ test("query: empty, too short, ok, capped, collapsed", () => {
 // ---- Role gate -------------------------------------------------------------------------------------------------
 
 test("groups: who may search what", () => {
-  const open = ["deals", "people", "projects", "documents", "hub"];
+  const open = ["deals", "people", "projects", "decisions", "documents", "hub"];
   assert.deepEqual(allowedGroups(nobody), open);
   assert.deepEqual(allowedGroups(admin), open, "the Administrator role alone adds no group (RULES 2.7)");
   assert.deepEqual(allowedGroups(tech), [...open, "incidents"]);
@@ -68,6 +69,7 @@ test("groups: every group has a label, a detail route and a case in the data lay
 test("access filter is ANDed FIRST and equals the module's own filter", () => {
   for (const v of [nobody, tech, salesMember, salesHead, hrHead]) {
     assert.deepEqual((projectsWhere(v, "acme") as { AND: unknown[] }).AND[0], visibleProjectWhere(v), "projects");
+    assert.deepEqual((decisionsWhere(v, "acme") as { AND: unknown[] }).AND[0], visibleDecisionWhere(v), "decisions");
     assert.deepEqual((hubWhere(v, "acme") as { AND: unknown[] }).AND[0], visibleContentWhere(v), "hub");
     assert.deepEqual((documentsWhere(v, "acme") as { AND: unknown[] }).AND[0], documentReadWhere(v), "documents");
   }

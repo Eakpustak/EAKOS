@@ -2141,3 +2141,7 @@ User decision: GST is a switch that can be turned on or off.
 
 - `lib/work-updates.ts`: voluntary, one per person and day, readable by the author and their department heads. Do not add reminders or a "missing" list without a decision.
 - `/report` opens a form with today's text already in it. Both ways save through `saveUpdate`, which takes neither a person nor a date.
+
+## 117. Decisions on the project page and in search (2026-12-24, WRITTEN; NOT OPENED IN A BROWSER)
+
+- `lib/project-decisions-ui.tsx` and the `decisions` search group both AND `visibleDecisionWhere` first. The project page shows only decisions that have not been replaced; search shows both and labels the replaced ones.

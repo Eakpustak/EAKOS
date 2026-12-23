@@ -1,9 +1,10 @@
 import { db } from "./db";
 import {
-  documentsWhere, hitHref, hubWhere, humanize, incidentsWhere, joinDetail, peopleWhere, projectsWhere,
+  decisionsWhere, documentsWhere, hitHref, hubWhere, humanize, incidentsWhere, joinDetail, peopleWhere, projectsWhere,
   quotationsWhere, salesInvoicesWhere, vendorRecordsWhere, type SearchGroup, type SearchHit, type SearchViewer,
 } from "./search";
 import { dealHitTitle, dealsWhere } from "./deal-search";
+import { decisionPlaceLabel } from "./decisions";
 import { can } from "./permissions";
 import { dealRef } from "./deal-access";
 import { stageLabel } from "./lead-stages";
@@ -30,6 +31,14 @@ export async function searchGroup(group: SearchGroup, u: SearchViewer, q: string
         db.project.findMany({ where, orderBy: { updatedAt: "desc" }, skip, take, select: { id: true, name: true, status: true, department: { select: { name: true } } } }),
       ]);
       return { total, hits: rows.map((r) => hit(r.id, r.name, joinDetail(humanize(r.status), r.department.name))) };
+    }
+    case "decisions": {
+      const where = decisionsWhere(u, q);
+      const [total, rows] = await Promise.all([
+        db.decision.count({ where }),
+        db.decision.findMany({ where, orderBy: [{ decidedOn: "desc" }, { createdAt: "desc" }], skip, take, select: { id: true, title: true, scope: true, department: { select: { name: true } }, project: { select: { name: true } }, replacedBy: { select: { id: true } } } }),
+      ]);
+      return { total, hits: rows.map((r) => hit(r.id, r.title, joinDetail(decisionPlaceLabel(r), r.replacedBy ? "Replaced" : null))) };
     }
     case "deals": {
       const finance = can(u, "finance.records.read");

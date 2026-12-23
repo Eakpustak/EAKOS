@@ -3,13 +3,14 @@ import { canViewIncidents } from "./incidents";
 import { canViewRecords } from "./finance-records";
 import { visibleProjectWhere } from "./projects";
 import { visibleContentWhere } from "./hub";
+import { visibleDecisionWhere } from "./decisions";
 import { documentReadWhere } from "./documents";
 
 /**
  * Global search (PHASES V2 3.1). Pure: query text in, Prisma filters out, so the permission rules are unit tested.
  *
  * THE RULE: search never has its own idea of who may see what. Every group below reuses the exact visibility filter its own module
- * lists use (`visibleProjectWhere`, `visibleLeadWhere`, `visibleContentWhere`, `documentReadWhere`) or the same role gate
+ * lists use (`visibleProjectWhere`, `visibleDecisionWhere`, `visibleLeadWhere`, `visibleContentWhere`, `documentReadWhere`) or the same role gate
  * (`canViewIncidents`, `canViewRecords`), and ANDs it FIRST, so the typed words can only ever narrow what a person may already open.
  * A group the person may not use is not queried at all and is not listed, so its existence is not revealed either.
  *
@@ -48,13 +49,14 @@ export function parseSearchQuery(raw: string | string[] | undefined): ParsedQuer
   return { q, state: "ok" };
 }
 
-export const SEARCH_GROUPS = ["deals", "people", "projects", "documents", "hub", "sales-invoices", "quotations", "vendor-records", "incidents"] as const;
+export const SEARCH_GROUPS = ["deals", "people", "projects", "decisions", "documents", "hub", "sales-invoices", "quotations", "vendor-records", "incidents"] as const;
 export type SearchGroup = (typeof SEARCH_GROUPS)[number];
 
 export const GROUP_LABEL: Record<SearchGroup, string> = {
   deals: "Deals",
   people: "People",
   projects: "Projects",
+  decisions: "Decisions",
   documents: "Employee documents",
   hub: "Company hub",
   "sales-invoices": "Sales invoices",
@@ -68,7 +70,7 @@ export function isSearchGroup(v: string): v is SearchGroup {
 }
 
 /**
- * Role gate per group. People, projects, documents and the hub are open to every signed-in employee because their own filters
+ * Role gate per group. People, projects, decisions, documents and the hub are open to every signed-in employee because their own filters
  * (below) already decide the rows. Deals are filtered per row by `lib/deal-search.ts` (V3 3.3: a deal is found only through a door the viewer can already open); finance groups need the finance gate; incidents need Technology.
  */
 export function allowedGroups(u: SearchViewer): SearchGroup[] {
@@ -91,6 +93,10 @@ export function peopleWhere(q: string): Prisma.UserWhereInput {
 
 export function projectsWhere(u: SearchViewer, q: string): Prisma.ProjectWhereInput {
   return { AND: [visibleProjectWhere(u), { OR: [{ name: ci(q) }, { description: ci(q) }] }] };
+}
+
+export function decisionsWhere(u: SearchViewer, q: string): Prisma.DecisionWhereInput {
+  return { AND: [visibleDecisionWhere(u), { OR: [{ title: ci(q) }, { decision: ci(q) }] }] };
 }
 
 export function documentsWhere(u: SearchViewer, q: string): Prisma.EmployeeDocumentWhereInput {
@@ -124,7 +130,7 @@ export type SearchHit = { id: string; title: string; detail: string; href: strin
 /** Detail-page address per group. IDs come from the database, but are encoded anyway. */
 export function hitHref(group: SearchGroup, id: string): string {
   const base: Record<SearchGroup, string> = {
-    deals: "/deals", people: "/directory", projects: "/projects", documents: "/documents", hub: "/hub",
+    deals: "/deals", people: "/directory", projects: "/projects", decisions: "/decisions", documents: "/documents", hub: "/hub",
     "sales-invoices": "/sales-invoices", quotations: "/quotations", "vendor-records": "/invoices", incidents: "/incidents",
   };
   return `${base[group]}/${encodeURIComponent(id)}`;

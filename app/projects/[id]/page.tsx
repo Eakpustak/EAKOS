@@ -23,6 +23,7 @@ import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 import { Combobox } from "@/lib/combobox";
+import { ProjectDecisions } from "@/lib/project-decisions-ui";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Project" };
@@ -194,6 +195,8 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
           </section>
 
           <ProjectDelivery viewer={user} project={p} people={[{ id: p.ownerId, name: p.owner.displayName }, ...p.members.filter((m) => m.userId !== p.ownerId && m.user.status === "ACTIVE").map((m) => ({ id: m.userId, name: m.user.displayName }))]} />
+
+          <ProjectDecisions viewer={user} projectId={p.id} canRecord={manage} />
 
           <section className="card" aria-labelledby="tk-h">
             <div className="card-head">
