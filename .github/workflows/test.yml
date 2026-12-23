@@ -2,6 +2,10 @@ name: Tests
 
 on:
   pull_request:
+  # main is tested after every merge too, because a merge no longer starts a deploy.
+  push:
+    branches:
+      - main
   workflow_dispatch:
   # Called by deploy.yml so nothing reaches production without passing the same checks.
   workflow_call:
