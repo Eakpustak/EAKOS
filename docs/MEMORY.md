@@ -2092,3 +2092,8 @@ User decision: GST is a switch that can be turned on or off.
 
 - `insertTask` (`lib/services/tasks.ts`) is the only place that creates a task row; a test enforces it. Callers decide permission first and write their own audit row.
 - `tests/db/schema-drift.test.ts` compares the migrated database with `schema.prisma`. When a migration sets a delete rule, write the same `onDelete` in the schema.
+
+## 109. Reading confirmations in the hub (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `ContentItem.ackFromVersion` is the oldest version whose confirmation still counts; empty means nobody is asked. `ContentAcknowledgement` rows are never edited or removed.
+- Asking and seeing who has not confirmed need the right to publish that item (`canAskToConfirm`). The person confirms the version on their screen; if it changed meanwhile, they read it again.

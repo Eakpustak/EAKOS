@@ -12,7 +12,7 @@ import { isOpenTask } from "./tasks";
  * Model: `Reminder` in lib/notification-center.ts. Nothing here is stored; items vanish when the work is done.
  * Sort: overdue first, then due today, then everything else newest first. Ties break on key, so the order never flickers.
  */
-export type WorkKind = "handover" | "followup" | "task" | "approval" | "quote" | "invoice" | "incident" | "blocker" | "meeting";
+export type WorkKind = "handover" | "followup" | "task" | "approval" | "quote" | "invoice" | "incident" | "blocker" | "meeting" | "read";
 export type WorkItem = {
   key: string; kind: WorkKind; title: string; detail: string; href: string;
   /** Date-only (YYYY-MM-DD) when the item has a due date, else null. */
@@ -57,6 +57,11 @@ export function taskItems(rows: { id: string; title: string; status: string; due
     const due = t.dueAt ? day(t.dueAt) : null;
     return { key: `tk-${t.id}`, kind: "task" as const, title: t.title, detail: t.status === "BLOCKED" ? (t.blockedReason ? `Blocked: ${t.blockedReason}` : "Blocked") : t.status === "IN_REVIEW" ? "Waiting for review" : t.status === "IN_PROGRESS" ? "In progress" : t.ackPending ? "New: confirm you have seen it" : "To do", href: `/tasks/${enc(t.id)}`, dueAt: due, overdue: !!due && due < today, at: t.updatedAt };
   });
+}
+
+/** Hub items this person was asked to read and confirm. */
+export function readItems(rows: { id: string; title: string; publishedAt: Date | null; updatedAt: Date }[]): WorkItem[] {
+  return rows.map((c) => ({ key: `rd-${c.id}`, kind: "read" as const, title: c.title, detail: "Read it and confirm", href: `/hub/${enc(c.id)}`, dueAt: null, overdue: false, at: c.publishedAt ?? c.updatedAt }));
 }
 
 /** Work this person was asked to check. */

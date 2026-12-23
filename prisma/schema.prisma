@@ -83,6 +83,7 @@ model User {
   contentAuthored   ContentItem[]          @relation("ContentAuthor")
   contentPublished  ContentItem[]          @relation("ContentPublisher")
   contentVersions   ContentVersion[]
+  contentAcknowledgements ContentAcknowledgement[]
   leadsOwned        Lead[]                 @relation("LeadOwner")
   leadsCreated      Lead[]                 @relation("LeadCreator")
   leadInteractions  LeadInteraction[]
@@ -517,6 +518,8 @@ model ContentItem {
   audienceScope AudienceScope     @default(ALL)
   /// Increments whenever title, body or link changes; every version is kept in ContentVersion.
   version       Int               @default(1)
+  /// Set while the audience is asked to confirm they read it: the oldest version that counts (lib/content-ack.ts).
+  ackFromVersion Int?
   authorId      String
   publisherId   String?
   publishedAt   DateTime?
@@ -528,9 +531,24 @@ model ContentItem {
   audiences     ContentAudience[]
   versions      ContentVersion[]
   notifications Notification[]
+  acknowledgements ContentAcknowledgement[]
 
   @@index([status, type, publishedAt])
   @@index([authorId, status])
+}
+
+/// One person confirmed reading one version of a hub item. Never edited or removed.
+model ContentAcknowledgement {
+  id        String      @id @default(cuid())
+  contentId String
+  userId    String
+  version   Int
+  createdAt DateTime    @default(now())
+  content   ContentItem @relation(fields: [contentId], references: [id], onDelete: Restrict)
+  user      User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([contentId, userId, version])
+  @@index([userId])
 }
 
 model ContentAudience {
