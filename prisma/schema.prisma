@@ -161,6 +161,8 @@ model User {
   pollsCreated         Poll[]            @relation("PollCreator")
   pollVotes            PollVote[]
   decisions         Decision[]
+  risksOwned        ProjectRisk[]          @relation("RiskOwner")
+  risksRaised       ProjectRisk[]          @relation("RiskRaisedBy")
 }
 
 model Department {
@@ -708,6 +710,12 @@ model Project {
   pulseUpdates  PulseUpdate[]
   invoices      SalesInvoice[]
   decisions     Decision[]
+  /// ON_TRACK, AT_RISK or OFF_TRACK, as the manager last said; empty = never said (lib/project-delivery.ts).
+  health        String?
+  healthNote    String?
+  healthAt      DateTime?
+  risks         ProjectRisk[]
+  deliverables  Deliverable[]
 
   @@index([departmentId, status])
   @@index([ownerId, status])
@@ -2395,4 +2403,42 @@ model Decision {
   @@index([decidedOn])
   @@index([departmentId])
   @@index([projectId])
+}
+
+/// Something that could go wrong on a project (lib/project-delivery.ts). Closed with an outcome, never deleted.
+model ProjectRisk {
+  id          String    @id @default(cuid())
+  projectId   String
+  title       String
+  plan        String?
+  /// LOW, MEDIUM or HIGH
+  level       String
+  ownerId     String
+  raisedById  String
+  createdAt   DateTime  @default(now())
+  closedAt    DateTime?
+  outcome     String?
+  clientToken String    @unique
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  owner       User      @relation("RiskOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  raisedBy    User      @relation("RiskRaisedBy", fields: [raisedById], references: [id], onDelete: Restrict)
+
+  @@index([projectId, closedAt])
+}
+
+/// Something the client receives. PLANNED -> DELIVERED -> ACCEPTED, or DROPPED. `note` belongs to the latest step; every step is a ProjectEvent.
+model Deliverable {
+  id          String    @id @default(cuid())
+  projectId   String
+  title       String
+  status      String    @default("PLANNED")
+  dueAt       DateTime?
+  deliveredAt DateTime?
+  acceptedAt  DateTime?
+  note        String?
+  createdAt   DateTime  @default(now())
+  clientToken String    @unique
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
 }

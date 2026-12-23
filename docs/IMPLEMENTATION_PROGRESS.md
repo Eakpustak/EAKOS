@@ -140,6 +140,15 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** pages have not been opened in a browser. Not shown on the project page or in search. Nobody is notified.
 - **Rollback:** previous image; the table is unused by it.
 
+### Project health, risks and deliverables
+- **Status:** written, not merged.
+- **What changes:** on a project, the manager says how it is going (on track, at risk, off track) and why. Anyone on the project can raise a risk; its owner or a manager closes it with an outcome. Deliverables are planned, delivered, then accepted, recording who accepted and how. A project with deliverables is completed only when each is accepted or dropped.
+- **Files:** `lib/project-delivery.ts`, `lib/services/project-delivery.ts`, `lib/project-delivery-ui.tsx`, `app/projects/*`.
+- **Database changes:** `20270115000000_project_delivery`: three columns on `Project`, two new tables.
+- **Tests:** `tests/project-delivery.test.ts`, `tests/db/project-delivery.test.ts`.
+- **Limits:** the page has not been opened in a browser. Change requests wait for the approval engine. Risks owned by someone who leaves stay with them until a manager closes them.
+- **Rollback:** previous image; it does not use the new columns or tables.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.

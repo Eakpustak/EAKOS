@@ -1,3 +1,4 @@
+import { deliveryEventText } from "./project-delivery";
 import type { Prisma } from "@prisma/client";
 
 /**
@@ -115,10 +116,10 @@ export function nextProjectStatuses(from: string): ProjectStatus[] {
 
 export type StatusDecision =
   | { ok: true; to: ProjectStatus; completes: boolean; enteringMaintenance: boolean }
-  | { ok: false; code: "FORBIDDEN" | "INVALID" | "ALREADY_DONE" | "OPEN_MILESTONES"; message: string };
+  | { ok: false; code: "FORBIDDEN" | "INVALID" | "ALREADY_DONE" | "OPEN_MILESTONES" | "OPEN_DELIVERABLES"; message: string };
 
 /** Completing needs every milestone done (maintenance work is tasks, never milestones, so returning from Maintenance is not blocked): otherwise "completed" would hide unfinished delivery. */
-export function decideProjectStatus(u: ProjectViewer, p: ProjectLike, to: string, openMilestones: number): StatusDecision {
+export function decideProjectStatus(u: ProjectViewer, p: ProjectLike, to: string, openMilestones: number, openDeliverables = 0): StatusDecision {
   if (!(PROJECT_STATUSES as readonly string[]).includes(to)) return { ok: false, code: "INVALID", message: "Choose a valid status." };
   if (!canManageProject(u, p)) return { ok: false, code: "FORBIDDEN", message: "Only the project owner or the department head can change the status." };
   if (p.status === to) return { ok: false, code: "ALREADY_DONE", message: `This project is already ${projectStatusLabel(to).toLowerCase()}.` };
@@ -127,6 +128,9 @@ export function decideProjectStatus(u: ProjectViewer, p: ProjectLike, to: string
   }
   if (to === "COMPLETED" && p.status !== "MAINTENANCE" && openMilestones > 0) {
     return { ok: false, code: "OPEN_MILESTONES", message: `Finish or remove the ${openMilestones} open milestone${openMilestones === 1 ? "" : "s"} before completing the project.` };
+  }
+  if (to === "COMPLETED" && p.status !== "MAINTENANCE" && openDeliverables > 0) {
+    return { ok: false, code: "OPEN_DELIVERABLES", message: `${openDeliverables} deliverable${openDeliverables === 1 ? " is" : "s are"} not accepted yet. Record the acceptance, or drop what is no longer needed, before completing the project.` };
   }
   return { ok: true, to: to as ProjectStatus, completes: to === "COMPLETED", enteringMaintenance: to === "MAINTENANCE" };
 }
@@ -165,7 +169,7 @@ export function projectEventText(e: { type: string; fromStatus?: string | null; 
   if (e.type === "blocker_cleared") return "Blocker cleared";
   if (e.type === "owner_changed") return "Owner changed";
   if (e.type === "deal_review") return "Flagged for review: its deal changed";
-  return e.type;
+  return deliveryEventText(e.type) ?? e.type;
 }
 
 /** Progress points worth telling the company about. */

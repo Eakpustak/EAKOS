@@ -12,6 +12,7 @@ import {
   MAX_DESCRIPTION, MAX_NAME, acceptsMaintenanceWork, canAccessProject, canAddTask, canChangeMembers, canCreateFromHandover,
   canManageProject, decideProjectStatus, isProjectOpen, milestoneProgress, projectStartedNote,
 } from "@/lib/projects";
+import { UNFINISHED_DELIVERABLE } from "@/lib/project-delivery";
 import { canAssignInto } from "@/lib/assignment";
 import { suggestForProject } from "@/lib/pulse-server";
 import { decideProjectCompletion, financeInvoiceNotice } from "@/lib/workflow";
@@ -227,7 +228,8 @@ export async function changeProjectStatus(formData: FormData) {
   const path = `/projects/${id}`;
   const { user, project } = await loadManageable(id);
   const openMilestones = await db.milestone.count({ where: { projectId: project.id, status: "OPEN" } });
-  const dec = decideProjectStatus(user, project, String(formData.get("status") ?? ""), openMilestones);
+  const unfinished = { projectId: project.id, status: { in: [...UNFINISHED_DELIVERABLE] } };
+  const dec = decideProjectStatus(user, project, String(formData.get("status") ?? ""), openMilestones, await db.deliverable.count({ where: unfinished }));
   if (!dec.ok) back(path, dec.code === "ALREADY_DONE" ? "ok" : "error", dec.message);
   const ok = dec as Extract<typeof dec, { ok: true }>;
   try {
@@ -238,6 +240,8 @@ export async function changeProjectStatus(formData: FormData) {
         data: ok.completes ? { status: ok.to, completedAt: new Date() } : { status: ok.to },
       });
       if (res.count !== 1) throw new Error("STALE");
+      // Counted again now that the project row is locked: a deliverable added a moment ago is not missed.
+      if (ok.completes && project.status !== "MAINTENANCE" && (await tx.deliverable.count({ where: unfinished })) > 0) throw new Error("STALE");
       const note = String(formData.get("note") ?? "").trim().slice(0, 1000) || null;
       await tx.projectEvent.create({ data: { projectId: project.id, actorId: user.id, type: "status", fromStatus: project.status, toStatus: ok.to, note } });
       if (ok.to === "ACTIVE" && project.status === "PLANNING") await suggestForProject(tx, { kind: "started" }, project, user.id);

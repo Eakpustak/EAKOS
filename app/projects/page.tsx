@@ -34,7 +34,7 @@ export default async function Projects({ searchParams }: { searchParams: SP }) {
     db.project.count({ where }),
     db.project.findMany({
       where, orderBy: [{ updatedAt: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
-      select: { id: true, name: true, status: true, dueAt: true, owner: { select: { displayName: true } }, department: { select: { name: true } }, milestones: { select: { status: true } } },
+      select: { id: true, name: true, status: true, health: true, dueAt: true, owner: { select: { displayName: true } }, department: { select: { name: true } }, milestones: { select: { status: true } } },
     }),
     db.project.groupBy({ by: ["status"], where: { AND: and.filter((c) => !("status" in c)) }, _count: { _all: true } }),
   ]);
