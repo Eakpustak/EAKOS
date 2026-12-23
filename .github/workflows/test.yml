@@ -2,6 +2,10 @@ name: Tests
 
 on:
   pull_request:
+  # main is tested after every merge too, because a merge no longer starts a deploy.
+  push:
+    branches:
+      - main
   workflow_dispatch:
   # Called by deploy.yml so nothing reaches production without passing the same checks.
   workflow_call:
@@ -46,3 +50,52 @@ jobs:
           DATABASE_URL: postgresql://x:x@localhost:5432/x
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
+
+  # Everything above runs without a database. This job replays every migration on an empty PostgreSQL and tests real queries.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        # Same major version as docker-compose.yml.
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: eakos
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: eakos_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U eakos -d eakos_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://eakos:test@localhost:5432/eakos_test
+      TEST_DATABASE_URL: postgresql://eakos:test@localhost:5432/eakos_test
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma client
+        run: npx prisma generate
+
+      - name: Apply all migrations to an empty database
+        run: npx prisma migrate deploy
+
+      - name: Report differences between the migrations and schema.prisma
+        # Report only: some indexes and checks exist only in SQL, because Prisma cannot describe them.
+        run: npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma
+
+      - name: Run database tests
+        run: npm run test:db

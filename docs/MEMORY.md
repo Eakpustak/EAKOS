@@ -2025,12 +2025,42 @@ User decision: GST is a switch that can be turned on or off.
   glows and the full logo on a white plate (the logo circle is only 1.4:1 against Deep Navy); the card shows the logo only on
   narrow screens, where the panel is hidden.
 
-## 98. UI/UX Phases 7-9, deploy hardening, Create menu (2026-12-23, DEPLOYED UP TO PR #40; TESTED; TYPE-CHECKED; NOT CLICKED IN A BROWSER)
+## 98. Sign out everywhere (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `User.sessionsRevokedAt` (migration `20270106000000_session_revocation`, additive). A sign-in counts only if it began after both it and `passwordChangedAt` (`isSessionStale`).
+- `activeSessionUser()` in `lib/auth.ts` is the one session check for pages and route handlers; the presence route does the same check itself. A test fails if other code calls `getServerSession`.
+- People: Account settings. Administrators: the person page (not themselves). The password, two-step sign-in and linked Google account stay.
+
+## 99. Services (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `lib/services/` holds operations shared by web actions and, later, Discord. A service takes the acting person, checks permission, validates its own input and writes change + history + notifications + audit in one transaction. Refusals are `ServiceError` (`code`, `message`, `field`); "missing" and "not yours" are both `NOT_FOUND`.
+- `tasks.ts` is the first. Put new task rules there, never in `app/tasks/actions.ts` (a test enforces it).
+
+## 100. Delivery queue for Discord (2026-12-23, WRITTEN; NOTHING USES IT YET)
+
+- `NotificationDelivery` (migration `20270107000000_notification_delivery`): one copy per notification and channel. Email is separate and unchanged.
+- `classifyNotification` fixes privacy in code. HR, pay and money: a generic text linking to the inbox. `account.*`: never sent. A new notification area is confidential until it is added to `BY_AREA`; a test asks for it.
+- `deliverPending(channel, send)` claims with a guarded update, recovers claims after 5 minutes and checks at send time that the person is active and has not read it.
+
+## 101. Discord account linking (2026-12-23, WRITTEN; FAKE DISCORD ONLY; NOT CLICKED IN A BROWSER)
+
+- `DiscordUserLink` (one account each way) and `DiscordLinkState` (10 minutes, single use, hashed state, sealed verifier), migration `20270108000000_discord_link`. A link is identity only: permissions always come from EAK OS.
+- Flow: Account settings -> Discord consent (`identify`, PKCE) -> callback -> membership of the company server checked by the bot -> link saved. The user token is revoked at once and never stored.
+- `removeDiscordLink` also cancels waiting Discord messages; it runs when someone is deactivated or offboarded.
+- Off unless `DISCORD_APPLICATION_ID`, `DISCORD_CLIENT_SECRET`, `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID` are all set.
+
+## 102. Discord direct messages (2026-12-23, WRITTEN; FAKE DISCORD ONLY)
+
+- Every 15 seconds `queueDiscordDms` queues new unread notifications of linked people (from after they linked, last 24 hours), then `deliverPending` sends them. Code that creates notifications does not change.
+- Off unless `DISCORD_JOB=on` and all Discord settings are present. Each person has a switch (`dmEnabled`, migration `20270109000000_discord_dm`).
+- A wrong bot token or a rate limit pauses sending and loses nothing. "Does not accept messages" fails at once. Discord's answers are never stored or logged.
+
+## 103. UI/UX Phases 7-9, deploy hardening, Create menu (2026-12-23, DEPLOYED UP TO PR #40; TESTED; TYPE-CHECKED; NOT CLICKED IN A BROWSER)
 
 - Details per phase are in `docs/UI-UX-AUDIT.md` section 12. In short: consistency sweep (7), Home streaming and Combobox (7b), deploy of the commit's own image with automatic rollback (8), streaming on deal, Pipeline, HR and Department plus withdrawing a leave extension (9), Create menu in the top bar (`createActions` in `lib/nav.ts`, PR #40).
 - PRs #34, #36 and #37 were merged into branches that had already gone into `main`, so `main` did not get them. #34 arrived with PR #39. **Next 15 / React 19 (#36) and zod 4 (#37) are still NOT in `main`** (parked in the local branch `upgrade/next-15-main`, not verified). Always target `main` directly.
 
-## 99. Task acknowledgement (2026-12-23, WRITTEN, NOT MERGED; RULES AND WIRING TESTED; MIGRATION NOT APPLIED TO A DATABASE HERE; NOT CLICKED IN A BROWSER)
+## 104. Task acknowledgement (2026-12-23, WRITTEN, NOT MERGED; RULES AND WIRING TESTED; MIGRATION NOT APPLIED TO A DATABASE HERE; NOT CLICKED IN A BROWSER)
 
 - Migration `20270105000000_task_acknowledge` (additive): `Task.ackRequired` (default false), `Task.acknowledgedAt`. Older tasks keep `ackRequired = false`: they are not asked about and not shown as confirmed.
 - Rules in `lib/task-ack.ts`. `ackOnAssign` must be spread into EVERY write that gives a task an owner (task form, lead follow-up, project task, recurring tasks, reassign); `tests/task-ack.test.ts` checks this.

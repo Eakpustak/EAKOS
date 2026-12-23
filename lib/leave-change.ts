@@ -138,6 +138,9 @@ export function decideWithdrawExtension(
   return { ok: true };
 }
 
+/** The database refuses a REJECTED change without a note (CHECK LeaveChange_reject_chk), so a withdrawal always stores this one. */
+export const WITHDRAWN_NOTE = "Withdrawn by the requester.";
+
 /** Nobody can reject their own extension, so a REJECTED one closed by the requester was withdrawn. */
 export const isWithdrawn = (l: Pick<Leave, "requesterId">, c: { status: string; decidedById: string | null }) =>
   c.status === "REJECTED" && c.decidedById === l.requesterId;

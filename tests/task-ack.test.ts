@@ -33,17 +33,17 @@ test("the creator and the last assigner are told once each, never the person con
 });
 
 test("every place that gives a task an owner records whether it must be confirmed", () => {
-  for (const f of ["app/tasks/actions.ts", "app/leads/actions.ts", "app/projects/actions.ts", "lib/task-schedules-server.ts"]) {
+  for (const f of ["lib/services/tasks.ts", "app/leads/actions.ts", "app/projects/actions.ts", "lib/task-schedules-server.ts"]) {
     const src = read(f);
     for (const part of src.split("tx.task.create(").slice(1)) assert.match(part.slice(0, 500), /\.\.\.ackOnAssign\(/, f);
   }
-  assert.match(read("app/tasks/actions.ts"), /data: \{ assigneeId: assignee\.id, \.\.\.ackOnAssign\(user\.id, assignee\.id\) \}/, "reassigning asks again");
+  assert.match(read("lib/services/tasks.ts"), /data: \{ assigneeId, \.\.\.ackOnAssign\(actor\.id, assigneeId\) \}/, "reassigning asks again");
 });
 
 test("acknowledge is guarded on the owner and on not being confirmed yet, and is recorded", () => {
-  const src = read("app/tasks/actions.ts");
+  const src = read("lib/services/tasks.ts");
   const a = src.slice(src.indexOf("export async function acknowledgeTask"), src.indexOf("export async function reassignTask"));
-  assert.match(a, /updateMany\(\{ where: \{ id: task\.id, assigneeId: user\.id, \.\.\.ackPendingWhere \}/);
+  assert.match(a, /updateMany\(\{ where: \{ id: task\.id, assigneeId: actor\.id, \.\.\.ackPendingWhere \}/);
   assert.match(a, /res\.count !== 1/);
   assert.match(a, /type: "acknowledged"/);
   assert.match(a, /action: "task\.acknowledge"/);

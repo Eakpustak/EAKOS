@@ -30,6 +30,8 @@ model User {
   passwordHash      String?
   /// Set whenever the password changes; any sign-in that began earlier is treated as signed out.
   passwordChangedAt DateTime?
+  /// "Sign out everywhere", by the person or an administrator: any sign-in that began earlier is treated as signed out. Null = never used.
+  sessionsRevokedAt DateTime?
   /// True for a temporary password (new person, admin reset, bootstrap admin) until they choose their own.
   mustChangePassword Boolean              @default(false)
   /// Send an email copy of in-app notifications (only when SMTP is configured). Users can turn this off in Account settings.
@@ -39,6 +41,8 @@ model User {
   googleEmail       String?
   googleLinkedAt    DateTime?
   googleTickets     GoogleLoginTicket[]
+  discordLink       DiscordUserLink?
+  discordLinkStates DiscordLinkState[]
   /// Two-step sign-in (lib/totp.ts), optional. The authenticator secret, sealed with lib/secret-box.ts; null = off.
   totpSecretEnc     String?
   totpEnabledAt     DateTime?
@@ -334,6 +338,29 @@ model TaskEvent {
   @@index([taskId, createdAt])
 }
 
+/// A copy of a notification for a channel other than email (lib/delivery-server.ts).
+/// PENDING -> PROCESSING -> DELIVERED | RETRY | FAILED | CANCELLED. Allowed values are CHECK constraints in the migration.
+model NotificationDelivery {
+  id             String       @id @default(cuid())
+  notificationId String
+  channel        String
+  status         String       @default("PENDING")
+  attempts       Int          @default(0)
+  queuedAt       DateTime     @default(now())
+  nextAttemptAt  DateTime     @default(now())
+  /// Set only while PROCESSING.
+  claimedAt      DateTime?
+  deliveredAt    DateTime?
+  /// The outside service's id of the message.
+  externalId     String?
+  lastError      String?
+  createdAt      DateTime     @default(now())
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, channel])
+  @@index([channel, status, nextAttemptAt])
+}
+
 model Notification {
   id         String    @id @default(cuid())
   userId     String
@@ -364,6 +391,7 @@ model Notification {
   emailAttemptedAt DateTime?
   emailedAt        DateTime?
   emailError       String?
+  deliveries NotificationDelivery[]
   user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   task       Task?     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   handover   Handover? @relation(fields: [handoverId], references: [id], onDelete: Cascade)
@@ -2072,6 +2100,34 @@ model GoogleConnection {
 }
 
 /// One-time hand-off from the Google callback to the sign-in form: only the SHA-256 of the ticket is stored, it lives 60 seconds and works once.
+/// A person's Discord account (lib/services/discord-link.ts). Identity only: it grants nothing.
+model DiscordUserLink {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  discordUserId String   @unique
+  discordName   String
+  linkedAt      DateTime @default(now())
+  /// The person's own switch for direct messages.
+  dmEnabled     Boolean  @default(true)
+  /// The conversation with this person, remembered so it is opened only once.
+  dmChannelId   String?
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// A Discord link request in progress: 10 minutes, single use. The state is stored hashed and the PKCE verifier sealed.
+model DiscordLinkState {
+  id          String    @id @default(cuid())
+  stateHash   String    @unique
+  userId      String
+  verifierEnc String
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
 model GoogleLoginTicket {
   id         String    @id @default(cuid())
   ticketHash String    @unique

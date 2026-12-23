@@ -19,10 +19,10 @@ export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   const id = (session?.user as { id?: string } | undefined)?.id;
   if (!id) return json({ error: "unauthorized" }, 401);
-  // Same checks as requireUser: a deactivated person, or a sign-in older than the last password change, records nothing.
-  const user = await db.user.findUnique({ where: { id }, select: { status: true, passwordChangedAt: true } });
+  // Same checks as requireUser: a deactivated person, or a sign-in ended by a password change or "sign out everywhere", records nothing.
+  const user = await db.user.findUnique({ where: { id }, select: { status: true, passwordChangedAt: true, sessionsRevokedAt: true } });
   const authAt = (session as unknown as { authAt?: number } | null)?.authAt;
-  if (!user || user.status !== "ACTIVE" || isSessionStale(authAt, user.passwordChangedAt)) return json({ error: "unauthorized" }, 401);
+  if (!user || user.status !== "ACTIVE" || isSessionStale(authAt, user.passwordChangedAt, user.sessionsRevokedAt)) return json({ error: "unauthorized" }, 401);
 
   if (Number(req.headers.get("content-length") ?? "0") > MAX_BODY_BYTES) return json({ error: "too large" }, 413);
   const text = await req.text();

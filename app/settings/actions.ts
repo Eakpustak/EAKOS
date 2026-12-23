@@ -7,6 +7,8 @@ import { db } from "@/lib/db";
 import {
   attemptWindowStart, isLockedOut, parseDisplayName, validatePasswordChange,
 } from "@/lib/account";
+import { endSessions } from "@/lib/sessions-server";
+import * as discord from "@/lib/services/discord-link";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). Never carries a password. */
 function back(kind: "error" | "ok", msg: string): never {
@@ -90,6 +92,23 @@ export async function changePassword(formData: FormData) {
   redirect("/login?notice=password-changed");
 }
 
+/** Sign out on every device, including this one (a lost phone, a shared computer). The password does not change. */
+export async function signOutEverywhere() {
+  const user = await requireUser({ allowPasswordChange: true });
+  try {
+    await db.$transaction(async (tx) => {
+      await endSessions(tx, user.id);
+      await tx.auditEvent.create({
+        data: { actorUserId: user.id, action: "account.sign_out_everywhere", resourceType: "user", resourceId: user.id, outcome: "success" },
+      });
+    });
+  } catch (e) {
+    console.error("signOutEverywhere failed", e);
+    back("error", "You could not be signed out everywhere. Nothing was changed; please try again.");
+  }
+  redirect("/login?notice=signed-out-everywhere");
+}
+
 /**
  * Turn the email copy of your notifications on or off. In-app notifications are unaffected, and an
  * email is never an acknowledgement: anything that needs a response still has to be opened in the app.
@@ -117,6 +136,33 @@ export async function setEmailNotifications(formData: FormData) {
  * Unlink Google. The account and the password stay; only Google sign-in stops working. Refused when there is no password to fall back on,
  * so nobody can lock themselves out.
  */
+export async function setDiscordMessages(formData: FormData) {
+  const user = await requireUser();
+  const on = formData.get("discordMessages") === "on";
+  let changed: boolean;
+  try {
+    ({ changed } = await discord.setDiscordMessages(user, on));
+  } catch (e) {
+    console.error("setDiscordMessages failed", e);
+    back("error", "Your preference could not be saved. Please try again.");
+  }
+  revalidatePath("/settings");
+  back("ok", !changed ? "Nothing to change." : on ? "Discord messages are on." : "Discord messages are off.");
+}
+
+export async function unlinkDiscord() {
+  const user = await requireUser();
+  let changed: boolean;
+  try {
+    ({ changed } = await discord.unlinkDiscord(user));
+  } catch (e) {
+    console.error("unlinkDiscord failed", e);
+    back("error", "Your Discord account could not be unlinked. Please try again.");
+  }
+  revalidatePath("/settings");
+  back("ok", changed ? "Discord account unlinked." : "No Discord account is linked.");
+}
+
 export async function unlinkGoogle() {
   const user = await requireUser({ allowPasswordChange: true });
   if (!user.googleSubject) back("ok", "No Google account is linked.");

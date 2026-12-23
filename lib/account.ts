@@ -64,14 +64,15 @@ export function parseDisplayName(raw: string): NameResult {
 }
 
 /**
- * A sign-in is stale if it began before the password last changed. `authAtSeconds` is stamped into
- * the session when the person signs in. A sign-in with no stamp predates this feature, so once a
- * password change exists it is treated as stale (fail closed).
+ * A sign-in is stale if it began before any of the moments that end sign-ins: the last password change, or "sign out everywhere". `authAtSeconds` is stamped into
+ * the session when the person signs in. A sign-in with no stamp predates this feature, so once
+ * such a moment exists it is treated as stale (fail closed).
  */
-export function isSessionStale(authAtSeconds: number | null | undefined, passwordChangedAt: Date | null | undefined): boolean {
-  if (!passwordChangedAt) return false;
+export function isSessionStale(authAtSeconds: number | null | undefined, ...endedAt: (Date | null | undefined)[]): boolean {
+  const moments = endedAt.filter((d): d is Date => !!d).map((d) => Math.floor(d.getTime() / 1000));
+  if (moments.length === 0) return false;
   if (typeof authAtSeconds !== "number" || !Number.isFinite(authAtSeconds)) return true;
-  return authAtSeconds < Math.floor(passwordChangedAt.getTime() / 1000);
+  return authAtSeconds < Math.max(...moments);
 }
 
 export function attemptWindowStart(now: Date = new Date()): Date {
@@ -85,6 +86,7 @@ export function isLockedOut(recentDenied: number, limit: number = PASSWORD_ATTEM
 /** Only a few fixed notices are accepted from the login URL, so the query string can't inject text. */
 export const LOGIN_NOTICES = {
   "password-changed": "Your password was changed. Sign in again with the new password.",
+  "signed-out-everywhere": "You are signed out on every device. Sign in again to continue.",
   "password-reset": "Your new password is set. Sign in with it now.",
 } as const;
 export function loginNotice(key: string | null | undefined): string | null {

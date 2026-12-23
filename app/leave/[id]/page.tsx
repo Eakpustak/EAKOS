@@ -83,7 +83,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                       {c.kind === "RETURN_EARLY" && <span className="muted"> (back on {fmtDate(new Date(`${addDaysStr(ymd(c.toEnd), 1)}T00:00:00.000Z`))})</span>}
                       <span className="sub-line muted">{isWithdrawn(l, c) ? "Withdrawn" : CHANGE_STATUS_LABEL[c.status] ?? c.status} · asked by {c.requestedBy.displayName} {fmtDateTime(c.createdAt)}{c.decidedBy && c.decidedAt ? isWithdrawn(l, c) ? ` · ${fmtDateTime(c.decidedAt)}` : ` · decided by ${c.decidedBy.displayName} ${fmtDateTime(c.decidedAt)}` : ""}</span>
                       {c.reason && <p className="desc">“{c.reason}”</p>}
-                      {c.decisionNote && <p className="desc">Reply: “{c.decisionNote}”</p>}
+                      {c.decisionNote && !isWithdrawn(l, c) && <p className="desc">Reply: “{c.decisionNote}”</p>}
                     </div>
                   </li>
                 ))}

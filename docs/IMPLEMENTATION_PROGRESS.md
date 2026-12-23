@@ -1,0 +1,98 @@
+# EAKOS — Implementation Progress
+
+One entry per piece of work under the Master Implementation Directive. "Done" means its exit criteria hold, not that code was written. Report and decisions: `IMPLEMENTATION_BASELINE.md` Part A. Older history: `MEMORY.md`, `UI-UX-AUDIT.md`.
+
+## Phase 0 — Baseline and reliability: IN PROGRESS
+
+| Exit criterion | State |
+|---|---|
+| Repository verified, report written | Done |
+| Windows test failures fixed | Done in PR #32 (line endings and paths) |
+| Migration state verified | From empty: done, in CI. On production: inferred only. On a restored production copy: **not done** |
+| PostgreSQL integration tests | PR #43 |
+| Production checks documented | Done (`EAKOS-PLAN.md` §2); **not run**, needs authorisation |
+| Backup and restore reviewed | Scripts and tests read; a restore drill has **not** been run |
+
+### PostgreSQL tests (PR #43)
+- **Files:** `tests/db/*`, `.github/workflows/test.yml`, `package.json` (`test:db`), docs.
+- **Database changes:** none.
+- **Tests run:** first CI run 8 of 10. All 60 migrations applied; the two failures were test data that broke a leave check constraint. Corrected; the PR shows the current result.
+- **Limits:** cannot run on the dev machine (no Docker access). Nothing covers server actions or pages yet.
+- **Rollback:** revert the PR. The app is unaffected.
+
+### Fix: withdraw leave extension (PR #42)
+- **Status:** done. Deployed 2026-12-23 as `2df1c8e`; not clicked in production.
+- **Cause:** the action stored no note; the check `LeaveChange_reject_chk` requires one. Shipped in #39 without a database test.
+- **Files:** `app/leave/actions.ts`, `lib/leave-change.ts`, `app/leave/[id]/page.tsx`, test. **Database changes:** none.
+- **Rollback:** revert the PR.
+
+## Phase 1 — Security and service foundation: IN PROGRESS
+
+### Production releases started by a person (PR #44)
+- **Status:** merged. The merge ran the tests and started no deploy. Steps: `DEPLOY.md`, "Releasing to production". First used 2026-12-23 for `cb91dd5`.
+- **Rollback:** revert the PR.
+
+### Security headers (PR #45)
+- **Status:** done. Released 2026-12-23 as `cb91dd5`. Content policy is report-only.
+- **Tests:** full suite; sign-in, enquiry, privacy and password-reset opened in Chromium. Signed-in pages not checked.
+- **Rollback:** revert the PR.
+
+### Sign out everywhere
+- **Status:** done. Released 2026-12-23 as `cb91dd5`; not clicked in production.
+- **Files:** `lib/account.ts`, `lib/auth.ts`, `lib/sessions-server.ts`, `app/settings/*`, `app/admin/users/*`, `app/api/google/*`, `app/api/presence/route.ts`.
+- **Database changes:** `20270106000000_session_revocation`: one additive, empty column.
+- **Tests:** typecheck; full suite 1103 of 1103; `tests/db/sessions.test.ts` passes in CI.
+- **Limits:** screens not opened in a browser (they need a database).
+- **Rollback:** the previous image runs on the new schema.
+
+### Task service
+- **Status:** merged (PR #47), not released. No change for users is intended: same rules, same messages.
+- **Files:** `lib/services/errors.ts`, `notifications.ts`, `tasks.ts`; `app/tasks/actions.ts` now only reads the form, calls the service and redirects.
+- **Database changes:** none.
+- **Tests:** `tests/db/task-service.test.ts` (permissions, history, notifications, races) in CI; `tests/services.test.ts` keeps web and Discord code out of services.
+- **Limits:** tasks are also created from leads, projects and recurring schedules; those still write directly and move later. Pages not opened in a browser.
+- **Rollback:** revert the PR.
+
+## Phase 5 — Discord and notifications: groundwork
+
+### Delivery queue
+- **Status:** merged (PR #48), not released. The Discord direct messages below use it.
+- **Files:** `lib/delivery-policy.ts` (privacy classes, retry rules), `lib/delivery-server.ts` (queue, claim, recover, retry).
+- **Database changes:** `20270107000000_notification_delivery`: one new table, no change to existing ones. Email keeps its own outbox.
+- **Tests:** `tests/delivery-policy.test.ts`; `tests/db/delivery.test.ts` (two workers, crash recovery, rate limit, people who left) in CI.
+- **Limits:** sending is at least once: a crash between sending and recording can repeat a message. Channel messages need a later migration.
+- **Rollback:** the previous image ignores the table.
+
+### Discord account linking
+- **Status:** merged (PR #49), not released. Off until four settings are filled in (`DEPLOY.md`).
+- **Files:** `lib/discord-api.ts`, `lib/services/discord-link.ts`, `app/api/discord/link/*`, Account settings, `app/admin/users/actions.ts`, `.env.example`, `docker-compose.yml`.
+- **Database changes:** `20270108000000_discord_link`: two new tables.
+- **Tests:** `tests/discord-link.test.ts` and `tests/db/discord-link.test.ts`, both with a fake Discord.
+- **Limits:** never run against the real Discord; screens not opened in a browser. Administrators cannot yet see or remove links except by removing access.
+- **Rollback:** empty the settings, or the previous image, which ignores the tables.
+
+### Discord direct messages
+- **Status:** written, not merged. Off unless `DISCORD_JOB=on` and Discord is set up.
+- **Files:** `lib/discord-dm.ts` (queue, send), `lib/discord-worker.ts`, `instrumentation.ts`, a switch in Account settings.
+- **Database changes:** `20270109000000_discord_dm`: two columns on `DiscordUserLink`.
+- **Tests:** `tests/discord-dm.test.ts`; `tests/db/discord-dm.test.ts` (sent once with two servers, nobody unlinked or gone, no pay or HR detail).
+- **Limits:** never run against the real Discord; screens not opened in a browser. Failed messages are visible only in the database: the administrator page comes later.
+- **Rollback:** `DISCORD_JOB=off` and restart, or the previous image.
+
+## Phase 3 — Operational accountability: IN PROGRESS
+
+### Task acknowledgement (PR #41)
+- **Status:** written, not merged. Whoever is given a task confirms they have seen it; old tasks are not asked about.
+- **Files:** `lib/task-ack.ts`, `lib/services/tasks.ts`, `app/tasks/*`, leads, projects and recurring tasks, `lib/my-work*.ts`, `lib/task-ui.tsx`.
+- **Database changes:** `20270105000000_task_acknowledge` (two additive columns).
+- **Tests:** `tests/task-ack.test.ts`; `tests/db/task-service.test.ts` in CI.
+- **Limits:** screens not opened in a browser.
+- **Rollback:** the previous image runs on the new schema.
+
+## Parked
+
+- **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.
+
+## Waiting for a decision
+
+See `IMPLEMENTATION_BASELINE.md` A8.
