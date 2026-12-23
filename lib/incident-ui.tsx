@@ -13,8 +13,8 @@ export function IncidentStatusBadge({ status }: { status: string }) {
   return <span className={`badge ${cls}`}>{incidentStatusLabel(status)}</span>;
 }
 type Row = { id: string; title: string; severity: string; status: string; createdAt: Date; assignee: { displayName: string } | null; asset: { name: string } | null };
-export function IncidentTable({ rows, empty }: { rows: Row[]; empty: string }) {
-  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={Siren} title="No incidents">{empty}</EmptyState></div>;
+export function IncidentTable({ rows, empty, emptyAction }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode }) {
+  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={Siren} title="No incidents" action={emptyAction}>{empty}</EmptyState></div>;
   return (
     <div className="table-wrap"><div className="table-scroll">
       <table className="responsive">

@@ -14,6 +14,7 @@ import { ConfirmSubmit } from "@/lib/confirm";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Incident" };
 const EVENT_LABEL: Record<string, string> = { report: "Reported", assign: "Assignment changed", start: "Investigation started", identify: "Root cause identified", monitor: "Fix applied, monitoring", mitigate: "Mitigated", close: "Closed", resolve: "Resolved", reopen: "Reopened", note: "Note", detected: "Detected by monitoring", recovered: "Service recovered" };
 
 function duration(a: Date, b: Date): string {
@@ -53,7 +54,7 @@ export default async function IncidentDetail({ params, searchParams }: { params:
       {x.status === "CLOSED" && <Alert kind="ok">Closed{x.closedAt ? ` on ${fmtDateTime(x.closedAt)}` : ""}.{x.resolutionNote ? ` Resolution: “${x.resolutionNote}”` : ""}</Alert>}
       <div className="layout-2">
         <div className="stack">
-          <section className="card"><div className="card-head"><h2>What is happening</h2></div><div className="card-body"><p className="desc" style={{ whiteSpace: "pre-line" }}>{x.description}</p></div></section>
+          <section className="card"><div className="card-head"><h2>What is happening</h2></div><div className="card-body"><p className="desc pre-line">{x.description}</p></div></section>
           <section className="card" aria-labelledby="rc-h"><div className="card-head"><h2 id="rc-h">Root cause and resolution</h2></div><div className="card-body"><dl className="props">
             <div><dt>Root cause</dt><dd>{x.rootCause ?? <span className="muted">Not recorded yet</span>}</dd></div>
             <div><dt>Resolution notes</dt><dd>{x.resolutionNote ?? <span className="muted">Not recorded yet</span>}</dd></div>
@@ -87,7 +88,7 @@ export default async function IncidentDetail({ params, searchParams }: { params:
           )}
           {can(user, "tech.incidents.delete") && (
             <section className="card"><div className="card-head"><h2>Delete</h2></div><div className="card-body">
-              <p className="muted" style={{ marginTop: 0 }}>For false alarms, tests and duplicates. A real incident should be resolved and closed so its history is kept.</p>
+              <p className="muted mt-0">For false alarms, tests and duplicates. A real incident should be resolved and closed so its history is kept.</p>
               <form action={deleteIncident}>
                 <input type="hidden" name="incidentId" value={x.id} />
                 <ConfirmSubmit label="Delete this incident" title="Delete this incident?" message="The incident, its history and the notifications about it are removed for everyone. The audit log keeps a record that you deleted it. This cannot be undone." confirmLabel="Delete incident" danger />

@@ -6,12 +6,14 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { fmtDate } from "@/lib/tasks";
 import { describeRule, type Frequency } from "@/lib/task-schedules";
 import { changeSchedule } from "./actions";
 import { Repeat } from "lucide-react";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Recurring tasks" };
 
 /** Recurring tasks this person created, owns, or whose department they head. */
 export default async function Recurring({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
@@ -30,7 +32,7 @@ export default async function Recurring({ searchParams }: { searchParams: { erro
         actions={<Link className="btn" href="/tasks/recurring/new"><Plus className="ic" aria-hidden="true" />New recurring task</Link>} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {rows.length === 0 ? (
-        <div className="table-wrap"><EmptyState icon={Repeat} title="No recurring tasks">Make one for weekly reports, monthly filings or anything that repeats.</EmptyState></div>
+        <div className="table-wrap"><EmptyState icon={Repeat} title="No recurring tasks" action={<Link className="btn" href="/tasks/recurring/new"><Plus className="ic" aria-hidden="true" />New recurring task</Link>}>Make one for weekly reports, monthly filings or anything that repeats.</EmptyState></div>
       ) : (
         <div className="table-wrap"><div className="table-scroll"><table className="responsive">
           <thead><tr><th>Task</th><th>Repeats</th><th>Owner</th><th>Next due</th><th>Status</th><th><span className="sr-only">Actions</span></th></tr></thead>
@@ -44,7 +46,7 @@ export default async function Recurring({ searchParams }: { searchParams: { erro
               <td>{canChange(s) && (
                 <span className="btn-row">
                   <form action={changeSchedule}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="op" value={s.active ? "pause" : "resume"} /><SubmitButton className="quiet sm">{s.active ? "Pause" : "Resume"}</SubmitButton></form>
-                  <form action={changeSchedule}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="op" value="delete" /><SubmitButton className="quiet sm">Delete</SubmitButton></form>
+                  <form action={changeSchedule}><input type="hidden" name="id" value={s.id} /><input type="hidden" name="op" value="delete" /><ConfirmSubmit danger label="Delete" title="Delete this recurring task?" message="No more tasks will be made from it. Tasks it already made stay." confirmLabel="Delete" /></form>
                 </span>
               )}</td>
             </tr>

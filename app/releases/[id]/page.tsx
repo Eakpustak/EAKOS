@@ -13,6 +13,7 @@ import { actOnRelease } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Release" };
 const EVENT_LABEL: Record<string, string> = { plan: "Planned", deploy: "Deployed", fail: "Failed", cancel: "Cancelled", rollback: "Rolled back", note: "Note" };
 
 export default async function ReleaseDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {

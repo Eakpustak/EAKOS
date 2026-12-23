@@ -26,6 +26,7 @@ import { can } from "@/lib/permissions";
 import { unreadCount } from "@/lib/shell-counts";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Home" };
 
 function Tile({ href, icon: Icon, label, value, note, tone }: { href: string; icon: typeof ListTodo; label: string; value: string | number; note?: string; tone?: "warn" | "bad" }) {
   return (
@@ -170,7 +171,7 @@ export default async function Home({ searchParams = {} }: { searchParams?: Recor
             <Tile href="/pulse/manage" icon={Radio} label="Updates to publish" value={pulseReview} tone={pulseReview > 0 ? "warn" : undefined} note="Company Pulse" />
             <Tile href="/projects?scope=all" icon={FolderKanban} label="Projects in progress" value={stageN("PLANNING") + stageN("ACTIVE") + stageN("ON_HOLD")} note={`Company-wide · ${stageN("MAINTENANCE")} in maintenance`} />
           </div>
-          <div className="table-wrap" style={{ marginTop: ".75rem" }}>
+          <div className="table-wrap mt-3">
             {load.length === 0 ? <EmptyState icon={Building2} title="No departments yet">Departments appear here.</EmptyState> : (
               <table className="responsive">
                 <thead><tr><th>Department workload</th><th className="num">Open tasks</th><th className="num">Overdue</th></tr></thead>

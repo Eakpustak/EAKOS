@@ -9,10 +9,12 @@ import { fmtDate, fmtDateTime } from "@/lib/tasks";
 import { MAX_NOTE, MAX_ORDERREF, availablePurchaseActions, canViewPurchase, formatMoney } from "@/lib/purchases";
 import { actOnPurchase } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Purchase request" };
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", approve: "Approved", reject: "Rejected", cancel: "Cancelled", order: "Order recorded", receive: "Marked as received" };
 
@@ -122,7 +124,7 @@ export default async function PurchaseDetail({ params, searchParams }: { params:
                     <input type="hidden" name="purchaseId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the request. The history is kept.</p>
-                    <SubmitButton  className="quiet danger-text">Cancel request</SubmitButton>
+                    <ConfirmSubmit danger buttonClass="quiet danger-text" label="Cancel request" title="Cancel this purchase request?" message="It stops here and nobody can approve or order it. The history is kept." confirmLabel="Cancel request" />
                   </form>
                 )}
               </div>

@@ -9,7 +9,7 @@ import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 // The token is in the address: never send it on to another site.
-export const metadata = { referrer: "no-referrer" as const };
+export const metadata = { title: "Choose a new password", referrer: "no-referrer" as const };
 
 const ERRORS: Record<string, string> = {
   match: "The two passwords do not match.",

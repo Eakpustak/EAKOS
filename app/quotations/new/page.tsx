@@ -16,6 +16,7 @@ import { loadTemplate } from "@/lib/doc-template-store";
 import { saveQuotation } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New quotation" };
 
 export default async function NewQuotation({ searchParams }: { searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
@@ -49,7 +50,7 @@ export default async function NewQuotation({ searchParams }: { searchParams: Rec
       <form action={saveQuotation} className="panel">
         <input type="hidden" name="clientToken" value={searchParams.clientToken || randomUUID()} />
         <QuoteFields v={{ terms: tpl.quoteTerms ?? "", ...(preselect ? { clientId: preselect } : {}), ...searchParams }} clients={clients} today={today} defaultValidUntil={addDaysISO(today, 30)} deal={deal} />
-        <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={isFinance ? "/quotations" : `/deals/${deal!.leadId}`}>Cancel</Link></div>
+        <div className="btn-row mt-4"><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={isFinance ? "/quotations" : `/deals/${deal!.leadId}`}>Cancel</Link></div>
       </form>
     </Shell>
   );

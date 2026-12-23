@@ -12,6 +12,7 @@ import { chargeableDays } from "@/lib/leave-balance";
 import { loadDayCount, loadHolidaySet } from "@/lib/leave-balance-server";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Reports" };
 
 const EXPORT_LABEL: Record<string, string> = {
   tasks: "Tasks you can see", leave: "Leave requests", expenses: "Expenses", "sales-invoices": "Sales invoices", clients: "Clients", people: "People",
@@ -93,7 +94,7 @@ export default async function Reports() {
             <tbody><tr><td>Tasks</td>{doneByMonth.map((n, i) => <td key={i} className="num">{n}</td>)}</tr></tbody>
           </table></div>
           {people.length > 0 && (
-            <div className="table-scroll" style={{ marginTop: "1rem" }}><table className="responsive">
+            <div className="table-scroll mt-4"><table className="responsive">
               <caption className="sr-only">Work per person</caption>
               <thead><tr><th>Person</th><th className="num">Open</th><th className="num">Overdue</th><th className="num">Done (30 days)</th></tr></thead>
               <tbody>{people.map((p) => (
@@ -117,7 +118,7 @@ export default async function Reports() {
                 ))}</tbody>
               </table></div>
             )}
-            <h3 style={{ marginTop: "1.25rem" }}>Money owed, by how late</h3>
+            <h3 className="mt-5">Money owed, by how late</h3>
             {aging.size === 0 ? <p className="muted">Nothing is owed.</p> : (
               <div className="table-scroll"><table>
                 <thead><tr><th>Currency</th>{AGE_BUCKETS.map((b) => <th key={b} className="num">{b}</th>)}</tr></thead>

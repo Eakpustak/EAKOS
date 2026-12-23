@@ -14,6 +14,7 @@ import { actOnContent } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Hub item" };
 const ACTION_LABEL: Record<ContentAction, string> = { publish: "Publish", unpublish: "Unpublish", archive: "Archive", restore: "Restore to draft" };
 
 export default async function HubItemPage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
@@ -41,12 +42,12 @@ export default async function HubItemPage({ params, searchParams }: { params: { 
       <article className="card"><div className="card-body">
         <p className="meta"><ContentTypeBadge type={item.type} /> <ContentStatusBadge status={item.status} /> <span className="muted">For {audienceLabel(item.audienceScope, item.audiences.map((a) => a.department.name))}</span></p>
         <p className="muted">By {item.author.displayName}{item.publishedAt ? ` · Published ${fmtDateTime(item.publishedAt)}${item.publisher ? ` by ${item.publisher.displayName}` : ""}` : ` · Updated ${fmtDateTime(item.updatedAt)}`} · Version {item.version}</p>
-        {paragraphs.map((p, i) => <p key={i} style={{ whiteSpace: "pre-line" }}>{p}</p>)}
+        {paragraphs.map((p, i) => <p className="pre-line" key={i}>{p}</p>)}
         {link && <p><a className="btn ghost" href={link} target="_blank" rel="noopener noreferrer nofollow"><ExternalLink className="ic" aria-hidden="true" />Open {hostOf(link) ?? "link"}</a></p>}
         {paragraphs.length === 0 && !link && <p className="muted">This item has no content yet.</p>}
       </div></article>
       {actions.length > 0 && (
-        <div className="btn-row" style={{ marginTop: "1rem" }}>
+        <div className="btn-row mt-4">
           {actions.map((a) => (
             <form key={a} action={actOnContent}>
               <input type="hidden" name="contentId" value={item.id} /><input type="hidden" name="action" value={a} />

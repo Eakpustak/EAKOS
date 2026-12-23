@@ -14,6 +14,7 @@ import { createProject } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New project" };
 
 type P = { error?: string; status?: string; name?: string; description?: string; departmentId?: string; handoverId?: string; ownerId?: string; dueAt?: string; clientToken?: string };
 

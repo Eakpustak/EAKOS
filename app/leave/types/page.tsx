@@ -12,6 +12,7 @@ import { loadDayCount, loadPolicies } from "@/lib/leave-balance-server";
 import { createLeaveType, setDayCount, updateLeaveType } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Leave types and quotas" };
 
 export default async function LeaveTypes({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();

@@ -24,9 +24,9 @@ type Row = {
   lastActivityAt: Date; owner: { displayName: string };
 };
 
-export function LeadTable({ rows, empty }: { rows: Row[]; empty: string }) {
+export function LeadTable({ rows, empty, emptyAction }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode }) {
   if (rows.length === 0) {
-    return <div className="table-wrap"><EmptyState icon={Briefcase} title="No leads here">{empty}</EmptyState></div>;
+    return <div className="table-wrap"><EmptyState icon={Briefcase} title="No leads here" action={emptyAction}>{empty}</EmptyState></div>;
   }
   return (
     <div className="table-wrap">

@@ -13,6 +13,7 @@ import { IncidentTable } from "@/lib/incident-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Incidents" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 const UNRESOLVED = ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING"] as const;
@@ -43,7 +44,7 @@ export default async function Incidents({ searchParams }: { searchParams: SP }) 
         actions={can(user, "tech.incidents.report") && <Link className="btn" href="/incidents/new"><Plus className="ic" aria-hidden="true" />Report incident</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Incident view" items={views.map(([k, l]) => ({ label: l, href: listHref("/incidents", { view: k }), active: k === view, count: k === "open" ? openN : k === "mine" ? mineN : undefined }))} />
-      <IncidentTable rows={rows} empty={view === "resolved" ? "Nothing has been resolved yet." : "No incidents here."} />
+      <IncidentTable rows={rows} emptyAction={view !== "resolved" && can(user, "tech.incidents.report") && <Link className="btn" href="/incidents/new"><Plus className="ic" aria-hidden="true" />Report incident</Link>} empty={view === "resolved" ? "Nothing has been resolved yet." : "No incidents here."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/incidents", { view, page: p > 1 ? p : null })} />
     </Shell>
   );

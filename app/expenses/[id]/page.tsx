@@ -9,10 +9,12 @@ import { fmtDate, fmtDateTime } from "@/lib/tasks";
 import { MAX_NOTE, MAX_PAYREF, availableExpenseActions, canViewExpense, formatMoney } from "@/lib/expenses";
 import { actOnExpense } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Expense" };
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", approve: "Approved", reject: "Rejected", cancel: "Cancelled", pay: "Marked as paid" };
 
@@ -98,7 +100,7 @@ export default async function ExpenseDetail({ params, searchParams }: { params: 
                     <input type="hidden" name="expenseId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the expense. The history is kept.</p>
-                    <SubmitButton  className="quiet danger-text">Cancel expense</SubmitButton>
+                    <ConfirmSubmit danger buttonClass="quiet danger-text" label="Cancel expense" title="Cancel this expense?" message="It will not be approved or paid. The history is kept." confirmLabel="Cancel expense" />
                   </form>
                 )}
               </div>

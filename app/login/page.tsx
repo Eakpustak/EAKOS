@@ -101,7 +101,7 @@ export default function LoginPage() {
               {busy ? <><Loader2 className="ic spin" aria-hidden="true" />Signing in…</> : "Sign in"}
             </button>
           </form>
-          <p className="sub" style={{ marginTop: ".75rem" }}><a href="/password-reset">Forgot password?</a></p>
+          <p className="sub mt-3"><a href="/password-reset">Forgot password?</a></p>
           {google && (
             <>
               <div className="or-rule" role="separator" aria-label="or" style={{ display: "flex", alignItems: "center", gap: ".75rem", margin: "1rem 0", color: "var(--muted, #6b7280)", fontSize: ".85rem" }}>

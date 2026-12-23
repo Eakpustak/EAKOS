@@ -9,11 +9,13 @@ import { param } from "@/lib/list-ui";
 import { fmtDateTime } from "@/lib/tasks";
 import { PrintButton } from "@/lib/print-button";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { PayslipBadge } from "@/lib/salary-ui";
 import { decidePayslip, formatMoney, mayReadPayslip, periodLabel, readLines } from "@/lib/salary";
 import { actOnPayslip } from "../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Payslip" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function PayslipPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
@@ -39,7 +41,7 @@ export default async function PayslipPage({ params, searchParams }: { params: { 
         description={`For ${p.employee.displayName}`} actions={<PrintButton />} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <p><PayslipBadge status={p.status} /></p>
-      <div className="table-scroll">
+      <div className="table-wrap"><div className="table-scroll">
         <table>
           <thead><tr><th>Item</th><th className="num">Amount</th></tr></thead>
           <tbody>
@@ -51,7 +53,7 @@ export default async function PayslipPage({ params, searchParams }: { params: { 
             <tr><td><b>Net pay</b></td><td className="num"><b>{m(p.netMinor)}</b></td></tr>
           </tbody>
         </table>
-      </div>
+      </div></div>
       <p className="muted">
         {p.publishedAt && <>Published {fmtDateTime(p.publishedAt)}{p.publishedBy ? ` by ${p.publishedBy.displayName}` : ""}. </>}
         {p.paidAt && <>Marked paid {fmtDateTime(p.paidAt)}{p.paidBy ? ` by ${p.paidBy.displayName}` : ""}, reference {p.paymentRef}. </>}
@@ -59,7 +61,7 @@ export default async function PayslipPage({ params, searchParams }: { params: { 
       </p>
       <div className="btn-row">
         {allowed("publish") && <form action={actOnPayslip}><input type="hidden" name="payslipId" value={p.id} /><input type="hidden" name="action" value="publish" /><SubmitButton className="btn">Publish to {p.employee.displayName}</SubmitButton></form>}
-        {allowed("discard") && <form action={actOnPayslip}><input type="hidden" name="payslipId" value={p.id} /><input type="hidden" name="action" value="discard" /><SubmitButton className="btn ghost">Discard draft</SubmitButton></form>}
+        {allowed("discard") && <form action={actOnPayslip}><input type="hidden" name="payslipId" value={p.id} /><input type="hidden" name="action" value="discard" /><ConfirmSubmit danger buttonClass="btn ghost" label="Discard draft" title="Discard this draft payslip?" message="The draft is deleted. You can make it again from the payroll page." confirmLabel="Discard draft" /></form>}
       </div>
       {allowed("pay") && (
         <form action={actOnPayslip} className="panel form-narrow">

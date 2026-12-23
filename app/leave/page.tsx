@@ -15,6 +15,7 @@ import { balancesForUser } from "@/lib/leave-balance-server";
 import { BalanceList } from "@/lib/leave-balance-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Leave" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -50,8 +51,8 @@ export default async function Leave({ searchParams }: { searchParams: SP }) {
         </>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Leave view" items={views.map(([k, l]) => ({ label: l, href: listHref("/leave", { view: k }), active: k === view, count: k === "review" ? toDecide : undefined }))} />
-      {balances.length > 0 && <div style={{ marginBottom: "1rem" }}><BalanceList balances={balances} year={year} title="My leave balance" /></div>}
-      <LeaveTable rows={rows} showPerson={view !== "mine"} empty={view === "review" ? "Nothing is waiting for your decision." : view === "all" ? "No leave has been requested." : "You have not requested any leave."} />
+      {balances.length > 0 && <div className="mb-4"><BalanceList balances={balances} year={year} title="My leave balance" /></div>}
+      <LeaveTable rows={rows} emptyAction={view === "mine" && <Link className="btn" href="/leave/new"><Plus className="ic" aria-hidden="true" />Request leave</Link>} showPerson={view !== "mine"} empty={view === "review" ? "Nothing is waiting for your decision." : view === "all" ? "No leave has been requested." : "You have not requested any leave."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/leave", { view, page: p > 1 ? p : null })} />
     </Shell>
   );

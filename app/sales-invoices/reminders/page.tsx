@@ -12,6 +12,7 @@ import { loadReminderSettings } from "@/lib/invoice-reminders-server";
 import { saveReminderSettings } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Payment reminders" };
 
 /** Payment reminder settings. Finance managers only. */
 export default async function ReminderSettingsPage({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
@@ -24,7 +25,7 @@ export default async function ReminderSettingsPage({ searchParams }: { searchPar
       <PageHeader title="Payment reminders" crumbs={[{ label: "Sales invoices", href: "/sales-invoices" }, { label: "Payment reminders" }]}
         description="Whoever created an invoice is always told the day after it falls due. Emails to clients are optional." />
       <Flash error={searchParams.error} ok={searchParams.ok} />
-      {!smtp && <p className="panel muted" style={{ marginBottom: "1rem" }}>Email (SMTP) is not set up on this server, so client reminders cannot be sent yet. The overdue notices inside the app still work.</p>}
+      {!smtp && <p className="panel muted mb-4">Email (SMTP) is not set up on this server, so client reminders cannot be sent yet. The overdue notices inside the app still work.</p>}
       <form action={saveReminderSettings} className="panel form-narrow stack">
         <label className="check"><input type="checkbox" name="clientEmails" defaultChecked={s.clientEmails} /> Email clients about unpaid invoices</label>
         <div className="form-grid">

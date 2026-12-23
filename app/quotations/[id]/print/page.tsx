@@ -31,7 +31,7 @@ export default async function PrintQuotation({ params }: { params: { id: string 
   const shown = displayQuoteStatus(x.status, x.validUntil.toISOString().slice(0, 10), todayStr());
   return (
     <main className="invoice-sheet">
-      <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
+      <div className="no-print btn-row mb-4">
         <PrintButton />
         <a className="btn ghost" href={`/api/quotations/${x.id}/pdf`}>Download PDF</a>
         <Link className="btn ghost" href={`/quotations/${x.id}`}>Back</Link>
@@ -48,11 +48,11 @@ export default async function PrintQuotation({ params }: { params: { id: string 
         <div>
           <b>Prepared for</b>
           <div>{x.client.name}</div>
-          {x.client.address && <div style={{ whiteSpace: "pre-line" }}>{x.client.address}</div>}
+          {x.client.address && <div className="pre-line">{x.client.address}</div>}
           {x.client.email && <div>{x.client.email}</div>}
           {x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
         </div>
-        <div style={{ textAlign: "right" }}>
+        <div className="text-right">
           <div>Issued: <span className="num">{fmtDate(x.issueDate)}</span></div>
           <div>Valid until: <span className="num">{fmtDate(x.validUntil)}</span></div>
         </div>
@@ -74,7 +74,7 @@ export default async function PrintQuotation({ params }: { params: { id: string 
           <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(x.totalMinor)}</b></td></tr>
         </tfoot>
       </table>
-      {x.terms && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Terms and conditions</b><br />{x.terms}</p>}
+      {x.terms && <p className="pre-line mt-6"><b>Terms and conditions</b><br />{x.terms}</p>}
       <DocFooter t={tpl} />
     </main>
   );

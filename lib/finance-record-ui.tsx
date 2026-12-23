@@ -14,8 +14,8 @@ export function RecordStatusBadge({ kind, status, dueDate, today }: { kind: stri
 
 type Row = { id: string; kind: string; reference: string; amountMinor: number; currency: string; issueDate: Date; dueDate: Date | null; status: string; vendor: { name: string } };
 
-export function RecordTable({ rows, today, empty }: { rows: Row[]; today: string; empty: string }) {
-  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={FileSpreadsheet} title="Nothing here">{empty}</EmptyState></div>;
+export function RecordTable({ rows, today, empty, emptyAction }: { rows: Row[]; today: string; empty: string; emptyAction?: React.ReactNode }) {
+  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={FileSpreadsheet} title="Nothing here" action={emptyAction}>{empty}</EmptyState></div>;
   return (
     <div className="table-wrap"><div className="table-scroll">
       <table className="responsive">

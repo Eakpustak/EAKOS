@@ -11,6 +11,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { TwoStepCard } from "@/lib/two-step-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Account settings" };
 
 type Params = { error?: string; ok?: string; required?: string };
 
@@ -24,16 +25,16 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
     <Shell allowPasswordChange>
       <PageHeader title="Account settings" description="Your name and your password. Your email and departments are managed by an administrator." />
       {mustChange && (
-        <div style={{ marginBottom: "1rem" }}>
+        <div className="mb-4">
           <Alert kind="info">You are using a temporary password. Choose your own below to continue; nothing else in the workspace opens until you do.</Alert>
         </div>
       )}
       <Flash error={searchParams.error} ok={searchParams.ok} />
 
-      <section className="card form-narrow" aria-labelledby="profile-h" style={{ marginBottom: "1.5rem" }}>
+      <section className="card form-narrow mb-6" aria-labelledby="profile-h">
         <div className="card-head"><h2 id="profile-h"><UserRound className="ic" aria-hidden="true" /> Profile</h2></div>
         <div className="card-body">
-          <dl className="props" style={{ marginBottom: "1.25rem" }}>
+          <dl className="props mb-5">
             <div><dt>Email</dt><dd>{user.email}</dd></div>
             <div><dt>Departments</dt><dd><DepartmentTags memberships={user.memberships} /></dd></div>
           </dl>
@@ -46,7 +47,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
         </div>
       </section>
 
-      <section className="card form-narrow" aria-labelledby="notify-h" style={{ marginBottom: "1.5rem" }}>
+      <section className="card form-narrow mb-6" aria-labelledby="notify-h">
         <div className="card-head"><h2 id="notify-h"><Bell className="ic" aria-hidden="true" /> Email notifications</h2></div>
         <div className="card-body">
           {emailAvailable ? (
@@ -58,13 +59,13 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
               <div className="btn-row"><SubmitButton >Save preference</SubmitButton></div>
             </form>
           ) : (
-            <p className="hint" style={{ margin: 0 }}>Email is not set up for this workspace yet, so notifications appear in the workspace only. An administrator can turn email on.</p>
+            <p className="hint m-0">Email is not set up for this workspace yet, so notifications appear in the workspace only. An administrator can turn email on.</p>
           )}
         </div>
       </section>
 
       {(googleAvailable || user.googleSubject) && (
-        <section className="card form-narrow" aria-labelledby="google-h" style={{ marginBottom: "1.5rem" }}>
+        <section className="card form-narrow mb-6" aria-labelledby="google-h">
           <div className="card-head"><h2 id="google-h"><Link2 className="ic" aria-hidden="true" /> Sign in with Google</h2></div>
           <div className="card-body">
             {user.googleSubject ? (
@@ -87,7 +88,7 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
       <section className="card form-narrow" aria-labelledby="password-h">
         <div className="card-head"><h2 id="password-h"><KeyRound className="ic" aria-hidden="true" /> Change password</h2></div>
         <div className="card-body">
-          <p className="hint" style={{ marginBottom: "1rem" }}>
+          <p className="hint mb-4">
             Changing your password signs you out everywhere, including this browser. You will sign in again with the new one.
           </p>
           <form action={changePassword}>

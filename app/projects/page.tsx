@@ -12,6 +12,7 @@ import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Projects" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -54,7 +55,7 @@ export default async function Projects({ searchParams }: { searchParams: SP }) {
         <input type="hidden" name="view" value={view.key} />
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/projects", { scope: scope === "all" ? "all" : "" })}>Clear</Link></div>
       </form>
-      <ProjectTable rows={rows} empty={q || view.key !== "open" ? "No project matches these filters." : "No projects here yet."} />
+      <ProjectTable rows={rows} emptyAction={!q && view.key === "open" && (user.memberships.length > 0 || user.systemRole === "ADMIN") && <Link className="btn" href="/projects/new"><Plus className="ic" aria-hidden="true" />New project</Link>} empty={q || view.key !== "open" ? "No project matches these filters." : "No projects here yet."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/projects", { ...keep, page: p > 1 ? p : null })} />
     </Shell>
   );

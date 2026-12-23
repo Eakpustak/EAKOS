@@ -10,8 +10,8 @@ export function LeaveStatusBadge({ status }: { status: string }) {
 
 type Row = { id: string; leaveType: string; startDate: Date; endDate: Date; status: string; requester: { displayName: string } };
 
-export function LeaveTable({ rows, empty, showPerson }: { rows: Row[]; empty: string; showPerson?: boolean }) {
-  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={CalendarDays} title="Nothing here">{empty}</EmptyState></div>;
+export function LeaveTable({ rows, empty, emptyAction, showPerson }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode; showPerson?: boolean }) {
+  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={CalendarDays} title="Nothing here" action={emptyAction}>{empty}</EmptyState></div>;
   return (
     <div className="table-wrap">
       <div className="table-scroll">

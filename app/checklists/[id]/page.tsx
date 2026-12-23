@@ -14,6 +14,7 @@ import { addItem, closeCase, markItem, reassignItem } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Checklist" };
 
 export default async function ChecklistDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
@@ -48,13 +49,13 @@ export default async function ChecklistDetail({ params, searchParams }: { params
       />
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {!open && (
-        <div style={{ marginBottom: "1rem" }}>
+        <div className="mb-4">
           <Alert kind="info">
             {caseStatusLabel(c.status)}{c.closedAt ? ` on ${fmtDateTime(c.closedAt)}` : ""}{c.closedBy ? ` by ${c.closedBy.displayName}` : ""}.{c.closeNote ? ` ${c.status === "CANCELLED" ? "Reason" : "Note"}: ${c.closeNote}` : ""} Its steps can no longer be changed.
           </Alert>
         </div>
       )}
-      {!hr && <p className="hint" style={{ marginBottom: "1rem" }}>You can see only the steps assigned to you{hidden > 0 ? ` (${hidden} other step${hidden === 1 ? "" : "s"} hidden)` : ""}.</p>}
+      {!hr && <p className="hint mb-4">You can see only the steps assigned to you{hidden > 0 ? ` (${hidden} other step${hidden === 1 ? "" : "s"} hidden)` : ""}.</p>}
 
       <div className="table-wrap"><div className="table-scroll">
         <table className="responsive">
@@ -106,7 +107,7 @@ export default async function ChecklistDetail({ params, searchParams }: { params
 
       {open && hr && (
         <>
-          <section className="card form-narrow" aria-labelledby="add-h" style={{ marginTop: "1.5rem" }}>
+          <section className="card form-narrow mt-6" aria-labelledby="add-h">
             <div className="card-head"><h2 id="add-h">Add a step</h2></div>
             <div className="card-body">
               <form action={addItem}>
@@ -125,13 +126,13 @@ export default async function ChecklistDetail({ params, searchParams }: { params
             </div>
           </section>
 
-          <section className="card form-narrow" aria-labelledby="close-h" style={{ marginTop: "1.5rem" }}>
+          <section className="card form-narrow mt-6" aria-labelledby="close-h">
             <div className="card-head"><h2 id="close-h">Close this checklist</h2></div>
             <div className="card-body">
-              <p className="hint" style={{ marginBottom: "1rem" }}>
+              <p className="hint mb-4">
                 Completing needs every step done. Nothing here deactivates the person&apos;s Workspace account; an administrator does that separately.
               </p>
-              <form action={closeCase} style={{ marginBottom: "1rem" }}>
+              <form className="mb-4" action={closeCase}>
                 <input type="hidden" name="caseId" value={c.id} /><input type="hidden" name="action" value="complete" />
                 <SubmitButton >Complete checklist</SubmitButton>
               </form>
@@ -149,7 +150,7 @@ export default async function ChecklistDetail({ params, searchParams }: { params
           </section>
         </>
       )}
-      <p className="hint" style={{ marginTop: "1.5rem" }}>
+      <p className="hint mt-6">
         Opened by {c.createdBy.displayName}. <Link href="/checklists">Back to checklists</Link>
       </p>
     </Shell>

@@ -11,6 +11,7 @@ import { submitPurchase } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New purchase request" };
 
 type P = { title?: string; justification?: string; category?: string; quantity?: string; amount?: string; currency?: string; neededBy?: string; clientToken?: string };
 

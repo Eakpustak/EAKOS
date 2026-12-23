@@ -17,6 +17,7 @@ import { formatSpan } from "@/lib/pipeline-insights";
 import { closedOutcomes, closedWindowStart, CLOSED_WINDOW_DAYS, countFor, openLeadTotal, sharePercent, stageBreakdown, winRatePercent } from "@/lib/pipeline";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Pipeline summary" };
 
 /**
  * Management summary of the sales pipeline: COUNTS ONLY (RULES 1.9, 2.7). The queries below are
@@ -60,7 +61,7 @@ export default async function PipelineSummary() {
         title="Pipeline summary"
         description="Counts only. Organisations, contacts, owners and notes stay with each lead's owner and the Sales head."
       />
-      <div className="stats" style={{ marginBottom: "1.5rem" }}>
+      <div className="stats mb-6">
         <div className="stat">
           <span className="stat-top">Open leads<Target className="ic" aria-hidden="true" /></span>
           <span className="stat-num">{open}</span><span className="stat-note">New through Proposal</span>
@@ -80,7 +81,7 @@ export default async function PipelineSummary() {
         </div>
       </div>
 
-      <div className="stats" style={{ marginBottom: "1.5rem" }}>
+      <div className="stats mb-6">
         <div className={`stat${stalled.total > 0 ? " warn" : ""}`}>
           <span className="stat-top">Stalled deals<Hourglass className="ic" aria-hidden="true" /></span>
           <span className="stat-num">{stalled.total}</span>
@@ -93,7 +94,7 @@ export default async function PipelineSummary() {
         </div>
       </div>
 
-      {can(user, "sales.leads.read_all") && <p className="hint" style={{ marginBottom: "1.5rem" }}>You are the Sales head, so you can open the individual leads from the <Link href="/leads">Leads list</Link>.</p>}
+      {can(user, "sales.leads.read_all") && <p className="hint mb-6">You are the Sales head, so you can open the individual leads from the <Link href="/leads">Leads list</Link>.</p>}
 
       <section className="section" aria-labelledby="stage-h">
         <div className="section-head"><h2 id="stage-h">Leads by stage</h2></div>
@@ -115,7 +116,7 @@ export default async function PipelineSummary() {
 
       <section className="section" aria-labelledby="stalled-h">
         <div className="section-head"><h2 id="stalled-h">Stalled deals <span className="muted num">({stalled.total})</span></h2></div>
-        <p className="hint" style={{ marginBottom: ".75rem" }}>Open deals with no activity for {formatLimit(dealStageDays, "days")} or more. Counts only; the Sales head sets the limit on the Time limits page.</p>
+        <p className="hint mb-3">Open deals with no activity for {formatLimit(dealStageDays, "days")} or more. Counts only; the Sales head sets the limit on the Time limits page.</p>
         {open === 0 ? <p className="muted" role="status">No open deals yet.</p> : (
           <div className="table-wrap"><div className="table-scroll">
             <table className="responsive">
@@ -132,7 +133,7 @@ export default async function PipelineSummary() {
 
       <section className="section" aria-labelledby="source-h">
         <div className="section-head"><h2 id="source-h">Deals by source</h2></div>
-        <p className="hint" style={{ marginBottom: ".75rem" }}>
+        <p className="hint mb-3">
           Every deal ever created, by where it came from. Win rate is won out of won plus lost, so deals still open do not count against a source.
           Time to project is the median from a deal being created to its first project starting.
         </p>
@@ -162,7 +163,7 @@ export default async function PipelineSummary() {
 
       <section className="section" aria-labelledby="handover-h">
         <div className="section-head"><h2 id="handover-h">Delivery handovers from leads <span className="muted num">({handoverTotal})</span></h2></div>
-        <p className="hint" style={{ marginBottom: ".75rem" }}>
+        <p className="hint mb-3">
           {unacknowledged} awaiting acknowledgement for more than {formatLimit(ackHours, "hours")}.
         </p>
         <div className="table-wrap"><div className="table-scroll">

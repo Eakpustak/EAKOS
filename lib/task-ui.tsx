@@ -9,11 +9,11 @@ type Row = {
   assignee: { displayName: string };
 };
 
-export function TaskTable({ rows, empty, children }: { rows: Row[]; empty: string; children?: React.ReactNode }) {
+export function TaskTable({ rows, empty, emptyAction, children }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode; children?: React.ReactNode }) {
   if (rows.length === 0) {
     return (
       <div className="table-wrap">
-        <EmptyState icon={ClipboardList} title="Nothing here">{empty}</EmptyState>
+        <EmptyState icon={ClipboardList} title="Nothing here" action={emptyAction}>{empty}</EmptyState>
       </div>
     );
   }

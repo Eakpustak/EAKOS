@@ -14,9 +14,11 @@ import {
 import { canCreateFromHandover, canAccessProject } from "@/lib/projects";
 import { actOnHandover, reassignReceiver } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { loadSla } from "@/lib/sla-server";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Handover" };
 
 const EVENT_TEXT: Record<string, string> = {
   created: "sent the handover",
@@ -218,7 +220,7 @@ export default async function HandoverDetail({
                     <input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the handover. The receiver is notified and the history is kept.</p>
-                    <SubmitButton  className="quiet danger-text">Cancel handover</SubmitButton>
+                    <ConfirmSubmit danger buttonClass="quiet danger-text" label="Cancel handover" title="Cancel this handover?" message="The receiver can no longer accept it. The history is kept." confirmLabel="Cancel handover" />
                   </form>
                 )}
               </div>

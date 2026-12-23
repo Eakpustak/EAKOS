@@ -12,6 +12,7 @@ import { createRelease } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Plan release" };
 type P = { error?: string; version?: string; assetId?: string; commitRef?: string; clientToken?: string };
 
 export default async function NewRelease({ searchParams }: { searchParams: P }) {

@@ -12,6 +12,7 @@ import { FREQUENCIES, FREQUENCY_LABEL } from "@/lib/task-schedules";
 import { createSchedule } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New recurring task" };
 
 export default async function NewRecurring() {
   const user = await requireUser();

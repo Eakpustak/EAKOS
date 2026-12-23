@@ -16,6 +16,7 @@ import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Invoices & quotations" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -56,7 +57,7 @@ export default async function Invoices({ searchParams }: { searchParams: SP }) {
         <Field id="kind" label="Type"><select id="kind" name="kind" defaultValue={kind}><option value="">Both</option>{RECORD_KINDS.map((k) => <option key={k} value={k}>{kindLabel(k)}</option>)}</select></Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton></div>
       </form>
-      <RecordTable rows={rows} today={today} empty={view === "overdue" ? "Nothing is overdue." : "No records here."} />
+      <RecordTable rows={rows} emptyAction={view !== "overdue" && can(user, "finance.records.manage") && <Link className="btn" href="/invoices/new"><Plus className="ic" aria-hidden="true" />Record document</Link>} today={today} empty={view === "overdue" ? "Nothing is overdue." : "No records here."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/invoices", { view, kind, page: p > 1 ? p : null })} />
     </Shell>
   );

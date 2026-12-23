@@ -39,7 +39,7 @@ export default async function ServiceStatus({ searchParams }: { searchParams: SP
       )}
       {url && !mixed && <p className="muted" style={{ marginTop: ".6rem" }}>If the box above stays blank, Uptime Kuma or its web server is refusing to be shown inside another page. Use “Open in a new tab”, or allow framing for this site in the proxy in front of Kuma.</p>}
       {admin && (
-        <section className="card" style={{ marginTop: "1.25rem" }} aria-labelledby="st-h">
+        <section className="card mt-5" aria-labelledby="st-h">
           <div className="card-head"><h2 id="st-h">Status page address</h2></div>
           <div className="card-body">
             <form action={saveStatusUrl} className="form-narrow">

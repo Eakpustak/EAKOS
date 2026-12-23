@@ -108,7 +108,7 @@ export default function HubForm({ contentId, version, clientToken, initial, allo
         <button type="submit" disabled={pending}>{pending ? "Saving…" : editing ? "Save changes" : "Save draft"}</button>
         <Link className="btn ghost" href={cancelHref}>Cancel</Link>
       </div>
-      <p className="hint" style={{ marginTop: "1rem" }}>
+      <p className="hint mt-4">
         {editing ? "Saving keeps the previous version in the history." : "A draft is visible only to you and the people who can publish it."}
       </p>
     </form>

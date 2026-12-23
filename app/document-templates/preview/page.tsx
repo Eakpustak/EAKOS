@@ -21,7 +21,7 @@ export default async function TemplatePreview({ searchParams }: { searchParams: 
   const m = (n: number) => formatMoney(n, "INR");
   return (
     <main className="invoice-sheet">
-      <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
+      <div className="no-print btn-row mb-4">
         <PrintButton />
         <Link className={quote ? "btn quiet" : "btn"} href="/document-templates/preview">Invoice</Link>
         <Link className={quote ? "btn" : "btn quiet"} href="/document-templates/preview?kind=quotation">Quotation</Link>
@@ -34,7 +34,7 @@ export default async function TemplatePreview({ searchParams }: { searchParams: 
       </Letterhead>
       <section className="invoice-meta">
         <div><b>{quote ? "Prepared for" : "Bill to"}</b><div>Sample Client Pvt Ltd</div><div>12 Example Road, Sample City</div></div>
-        <div style={{ textAlign: "right" }}><div>Issued: <span className="num">01 Jan</span></div><div>{quote ? "Valid until" : "Due"}: <span className="num">31 Jan</span></div></div>
+        <div className="text-right"><div>Issued: <span className="num">01 Jan</span></div><div>{quote ? "Valid until" : "Due"}: <span className="num">31 Jan</span></div></div>
       </section>
       <table className="invoice-table">
         <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Tax</th><th>Amount</th></tr></thead>
@@ -44,7 +44,7 @@ export default async function TemplatePreview({ searchParams }: { searchParams: 
           <tr><td colSpan={4}><b>Total</b></td><td className="num"><b>{m(1180000)}</b></td></tr>
         </tfoot>
       </table>
-      {quote && tpl.quoteTerms && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Terms and conditions</b><br />{tpl.quoteTerms}</p>}
+      {quote && tpl.quoteTerms && <p className="pre-line mt-6"><b>Terms and conditions</b><br />{tpl.quoteTerms}</p>}
       <DocFooter t={tpl} payment={!quote} />
     </main>
   );

@@ -9,6 +9,7 @@ import { MAX_ROLE_NAME, MIN_ROLE_NAME } from "@/lib/project-roles";
 import { createRole, renameRole, setRoleActive } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Project roles" };
 
 export default async function ProjectRoles({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
   await requireAdmin();

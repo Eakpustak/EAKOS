@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Lead" };
 
 /**
  * V3 slice 2.2: a lead is now opened as a deal. Old links, bookmarks and the lead actions' own redirects

@@ -13,6 +13,7 @@ import { PayslipTable, StructureTable } from "@/lib/salary-ui";
 import { formatMoney, mayManageSalaryOf, maySeeSalaryOf, payslipReadWhere, revisionInForce, salaryRevisionReadWhere, type Line } from "@/lib/salary";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Salary" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function PersonSalary({ params, searchParams }: { params: { id: string }; searchParams: SP }) {

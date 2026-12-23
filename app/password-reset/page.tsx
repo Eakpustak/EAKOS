@@ -6,6 +6,7 @@ import { requestPasswordReset } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Reset password" };
 
 /** Only these fixed messages are ever shown: nothing from the address bar is printed as-is. */
 const ERRORS: Record<string, string> = {
@@ -35,7 +36,7 @@ export default function PasswordReset({ searchParams }: { searchParams: { sent?:
               <SubmitButton pendingLabel="Sending…">Send reset link</SubmitButton>
             </form>
           )}
-          <p className="sub" style={{ marginTop: "1rem" }}><Link href="/login">Back to sign in</Link></p>
+          <p className="sub mt-4"><Link href="/login">Back to sign in</Link></p>
         </div>
       </main>
     </div>

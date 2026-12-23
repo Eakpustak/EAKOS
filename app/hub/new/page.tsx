@@ -9,6 +9,7 @@ import { EmptyState, PageHeader } from "@/lib/ui";
 import { allowedAudience } from "@/lib/hub";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New item" };
 
 export default async function NewContent() {
   const user = await requireUser();

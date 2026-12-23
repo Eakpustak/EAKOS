@@ -18,10 +18,12 @@ import { addMember, addMilestone, changeMemberRole, changeProjectStatus, clearPr
 import { LIVE_PROJECT_STATUSES } from "@/lib/projects";
 import { BLOCKER_REASON_MAX, blockedFor, currentProjectBlocker } from "@/lib/blockers";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Project" };
 
 export default async function ProjectDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
@@ -164,7 +166,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                           <input type="hidden" name="projectId" value={p.id} />
                           <input type="hidden" name="milestoneId" value={m.id} />
                           <SubmitButton name="to" value={m.status === "DONE" ? "OPEN" : "DONE"} className="quiet sm">{m.status === "DONE" ? "Reopen" : "Mark done"}</SubmitButton>
-                          <SubmitButton name="to" value="REMOVE" className="quiet sm danger-text" aria-label={`Remove milestone ${m.title}`}>Remove</SubmitButton>
+                          <ConfirmSubmit danger name="to" value="REMOVE" ariaLabel={`Remove milestone ${m.title}`} label="Remove" title="Remove this milestone?" message={`"${m.title}" is taken off the project.`} confirmLabel="Remove" />
                         </form>
                       )}
                     </li>
@@ -314,7 +316,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                       <div><SubmitButton className="quiet">{blocker ? "Update blocker" : "Mark as blocked"}</SubmitButton></div>
                     </form>
                     {blocker && (
-                      <form action={clearProjectBlocker} style={{ marginTop: ".75rem" }}>
+                      <form className="mt-3" action={clearProjectBlocker}>
                         <input type="hidden" name="projectId" value={p.id} />
                         <SubmitButton className="quiet">Clear blocker</SubmitButton>
                       </form>
@@ -357,7 +359,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                         <form action={removeMember}>
                           <input type="hidden" name="projectId" value={p.id} />
                           <input type="hidden" name="userId" value={m.userId} />
-                          <SubmitButton className="quiet sm danger-text" aria-label={`Remove ${r.name}`}>Remove</SubmitButton>
+                          <ConfirmSubmit danger ariaLabel={`Remove ${r.name}`} label="Remove" title="Remove from the project?" message={`${r.name} stops being a member of this project.`} confirmLabel="Remove" />
                         </form>
                       )}
                     </div>

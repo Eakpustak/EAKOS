@@ -12,6 +12,7 @@ import { fmtDate, todayStr } from "@/lib/tasks";
 import { Segmented, listHref, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Renewals" };
 type SP = Record<string, string | string[] | undefined>;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -36,10 +37,10 @@ export default async function Renewals({ searchParams }: { searchParams: SP }) {
         { label: "Active", href: listHref("/renewals", {}), active: view === "active", count: active.length },
         { label: "Cancelled", href: listHref("/renewals", { view: "cancelled" }), active: view === "cancelled" },
       ]} />
-      {view === "active" && attention > 0 && <p className="muted" style={{ marginTop: ".75rem" }}>{attention} need{attention === 1 ? "s" : ""} attention (overdue or inside the reminder window).</p>}
+      {view === "active" && attention > 0 && <p className="muted mt-3">{attention} need{attention === 1 ? "s" : ""} attention (overdue or inside the reminder window).</p>}
       <div className="table-wrap" style={{ marginTop: ".9rem" }}>
         {rows.length === 0 ? (
-          <EmptyState icon={RefreshCw} title={view === "active" ? "No active renewals" : "No cancelled renewals"}>{view === "active" ? "Add the subscriptions, domains and hosting you pay for." : "Cancelled renewals appear here."}</EmptyState>
+          <EmptyState icon={RefreshCw} title={view === "active" ? "No active renewals" : "No cancelled renewals"} action={view === "active" && can(user, "operations.renewals.manage") && <Link className="btn" href="/renewals/new"><Plus className="ic" aria-hidden="true" />Add renewal</Link>}>{view === "active" ? "Add the subscriptions, domains and hosting you pay for." : "Cancelled renewals appear here."}</EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="responsive">

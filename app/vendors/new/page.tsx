@@ -11,6 +11,7 @@ import { VendorFields } from "../vendor-form";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Add vendor" };
 
 type P = { error?: string; name?: string; category?: string; contactName?: string; email?: string; phone?: string; notes?: string; clientToken?: string };
 

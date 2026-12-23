@@ -11,6 +11,7 @@ import { EQUIPMENT_ACTION_LABEL, EQUIPMENT_STATUS_LABEL, availableEquipmentActio
 import { actOnEquipment } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Equipment item" };
 
 export default async function EquipmentItem({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
@@ -37,7 +38,7 @@ export default async function EquipmentItem({ params, searchParams }: { params: 
               <div><dt>Serial</dt><dd>{e.serial ?? "—"}</dd></div>
               <div><dt>Bought on</dt><dd>{e.purchasedOn ? fmtDate(e.purchasedOn) : "—"}</dd></div>
             </dl>
-            {e.notes && <p style={{ whiteSpace: "pre-line" }}>{e.notes}</p>}
+            {e.notes && <p className="pre-line">{e.notes}</p>}
           </div></section>
           <section className="card"><div className="card-body">
             <h2>History</h2>

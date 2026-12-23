@@ -12,6 +12,7 @@ import { uploadDocument } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Add document" };
 
 type P = { error?: string; subjectId?: string; kind?: string; note?: string; clientToken?: string; visibility?: string; expiresOn?: string };
 
@@ -53,9 +54,9 @@ export default async function NewDocument({ searchParams }: { searchParams: P })
         <fieldset className="field" style={{ border: 0, padding: 0, margin: "1rem 0 0" }}>
           <legend style={{ fontWeight: 600, marginBottom: ".4rem" }}>Who can open it</legend>
           {DOC_VISIBILITIES.map((o) => (
-            <label key={o} className="check" style={{ alignItems: "flex-start" }}>
+            <label key={o} className="check items-start">
               <input type="radio" name="visibility" value={o} required defaultChecked={(v.visibility || "EMPLOYEE") === o} />
-              <span><b>{DOC_VISIBILITY_LABEL[o]}</b><span className="hint" style={{ marginTop: 0 }}>{DOC_VISIBILITY_HELP[o]}</span></span>
+              <span><b>{DOC_VISIBILITY_LABEL[o]}</b><span className="hint mt-0">{DOC_VISIBILITY_HELP[o]}</span></span>
             </label>
           ))}
         </fieldset>
