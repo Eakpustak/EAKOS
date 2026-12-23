@@ -1,4 +1,4 @@
-import { Bell, KeyRound, Link2, Unplug, UserRound } from "lucide-react";
+import { Bell, KeyRound, Link2, LogOut, Unplug, UserRound } from "lucide-react";
 import { loadSignInClient } from "@/lib/google-signin";
 import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
@@ -6,9 +6,10 @@ import { Alert, DepartmentTags, Field, PageHeader } from "@/lib/ui";
 import { loadSmtpConfig } from "@/lib/mail";
 import { Flash } from "@/lib/task-ui";
 import { MAX_NAME, MAX_PASSWORD_BYTES, MIN_PASSWORD } from "@/lib/account";
-import { changePassword, setEmailNotifications, unlinkGoogle, updateProfile } from "./actions";
+import { changePassword, setEmailNotifications, signOutEverywhere, unlinkGoogle, updateProfile } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
 import { TwoStepCard } from "@/lib/two-step-ui";
+import { ConfirmSubmit } from "@/lib/confirm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Account settings" };
@@ -106,6 +107,16 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
               </Field>
             </div>
             <div className="btn-row"><SubmitButton >Change password</SubmitButton></div>
+          </form>
+        </div>
+      </section>
+
+      <section className="card form-narrow mt-6" aria-labelledby="signout-h">
+        <div className="card-head"><h2 id="signout-h"><LogOut className="ic" aria-hidden="true" /> Sign out everywhere</h2></div>
+        <div className="card-body">
+          <p className="hint mb-4">Lost a phone, or used a shared computer? This signs you out on every device, including this one. If someone may know your password, change it instead: that signs you out everywhere too.</p>
+          <form action={signOutEverywhere}>
+            <ConfirmSubmit danger buttonClass="quiet danger-text" label="Sign out everywhere" title="Sign out on every device?" message="You will need to sign in again here too. Anything typed but not saved is lost." confirmLabel="Sign out everywhere" />
           </form>
         </div>
       </section>

@@ -104,7 +104,7 @@ export const authOptions: NextAuthOptions = {
     async jwt({ token, user }) {
       if (user) {
         token.uid = user.id;
-        // When this sign-in began; compared with User.passwordChangedAt in requireUser.
+        // When this sign-in began; compared with User.passwordChangedAt and User.sessionsRevokedAt in activeSessionUser.
         token.authAt = Math.floor(Date.now() / 1000);
       }
       return token;
@@ -135,17 +135,26 @@ const loadSessionUser = requestCache(async () => {
 });
 
 /**
+ * The signed-in person, or null. The one place that decides whether a session still counts: the account is active and the
+ * sign-in began after the last password change and the last "sign out everywhere". Route handlers use this; never getServerSession alone.
+ */
+export async function activeSessionUser() {
+  const found = await loadSessionUser();
+  if (!found) return null;
+  const { user, authAt } = found;
+  if (user.status !== "ACTIVE") return null;
+  return isSessionStale(authAt, user.passwordChangedAt, user.sessionsRevokedAt) ? null : user;
+}
+
+/**
  * Always re-reads the user from the DB so deactivation takes effect immediately.
- * Also refuses a sign-in that began before the last password change, and sends someone who is still
+ * Also refuses a sign-in that was ended (activeSessionUser), and sends someone who is still
  * on a temporary password to /settings. Only the settings page and its actions pass
  * `allowPasswordChange`, so a temporary password cannot be used for anything else.
  */
 export async function requireUser(opts: { allowPasswordChange?: boolean } = {}) {
-  const found = await loadSessionUser();
-  if (!found) redirect("/login");
-  const { user, authAt } = found;
-  if (user.status !== "ACTIVE") redirect("/login");
-  if (isSessionStale(authAt, user.passwordChangedAt)) redirect("/login");
+  const user = await activeSessionUser();
+  if (!user) redirect("/login");
   if (user.mustChangePassword && !opts.allowPasswordChange) redirect("/settings?required=1");
   return user;
 }

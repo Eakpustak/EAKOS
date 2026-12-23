@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { activeSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { exchangeCode, loadOAuthClient, OAUTH_COOKIE, readPending, stateMatches } from "@/lib/google-oauth";
 import { seal, secretKey } from "@/lib/secret-box";
@@ -17,10 +16,8 @@ function done(req: Request, kind: "ok" | "error", msg: string) {
 /** Google sends the administrator back here with `code` and `state`. Both must match what /connect stored for this same signed-in admin. */
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const session = await getServerSession(authOptions);
-  const id = (session?.user as { id?: string } | undefined)?.id;
-  const user = id ? await db.user.findUnique({ where: { id }, select: { id: true, systemRole: true, status: true } }) : null;
-  if (!user || user.status !== "ACTIVE" || user.systemRole !== "ADMIN") return NextResponse.redirect(new URL("/", appBase(req.url)));
+  const user = await activeSessionUser();
+  if (!user || user.systemRole !== "ADMIN") return NextResponse.redirect(new URL("/", appBase(req.url)));
 
   const cookie = req.headers.get("cookie")?.split(/;\s*/).find((c) => c.startsWith(`${OAUTH_COOKIE}=`))?.slice(OAUTH_COOKIE.length + 1);
   const pending = readPending(cookie, process.env.NEXTAUTH_SECRET ?? "", Date.now());

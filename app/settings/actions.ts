@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import {
   attemptWindowStart, isLockedOut, parseDisplayName, validatePasswordChange,
 } from "@/lib/account";
+import { endSessions } from "@/lib/sessions-server";
 
 /** Redirect back with a message. Never call inside try/catch (redirect throws). Never carries a password. */
 function back(kind: "error" | "ok", msg: string): never {
@@ -88,6 +89,23 @@ export async function changePassword(formData: FormData) {
 
   // Every sign-in that began before now (including this one) is stale from here on.
   redirect("/login?notice=password-changed");
+}
+
+/** Sign out on every device, including this one (a lost phone, a shared computer). The password does not change. */
+export async function signOutEverywhere() {
+  const user = await requireUser({ allowPasswordChange: true });
+  try {
+    await db.$transaction(async (tx) => {
+      await endSessions(tx, user.id);
+      await tx.auditEvent.create({
+        data: { actorUserId: user.id, action: "account.sign_out_everywhere", resourceType: "user", resourceId: user.id, outcome: "success" },
+      });
+    });
+  } catch (e) {
+    console.error("signOutEverywhere failed", e);
+    back("error", "You could not be signed out everywhere. Nothing was changed; please try again.");
+  }
+  redirect("/login?notice=signed-out-everywhere");
 }
 
 /**
