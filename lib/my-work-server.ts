@@ -13,7 +13,7 @@ import { DONE_STATUSES } from "./incidents";
 import { blockerItems, currentProjectBlocker, taskBlockedReason, type BlockedDealRow } from "./blockers";
 import { isProjectOpen } from "./projects";
 import {
-  QUOTE_EXPIRY_DAYS, approvalItems, followUpItems, handoverItems, incidentItems, myWork, overdueInvoiceItems, quoteItems, taskItems, toInvoiceItems, meetingItems, type WorkItem,
+  QUOTE_EXPIRY_DAYS, approvalItems, followUpItems, handoverItems, incidentItems, myWork, overdueInvoiceItems, quoteItems, reviewItems, taskItems, toInvoiceItems, meetingItems, type WorkItem,
 } from "./my-work";
 import { visibleMeetingWhere } from "./meetings";
 
@@ -52,6 +52,10 @@ export async function loadMyWork(viewer: Viewer, now: Date = new Date()): Promis
         // The newest status event holds the reason a blocked task was blocked (slice 4.3); one row per task.
         take: 100, select: { id: true, title: true, status: true, dueAt: true, updatedAt: true, ackRequired: true, acknowledgedAt: true, events: { where: { type: "status" }, orderBy: { createdAt: "desc" }, take: 1, select: { detail: true } } },
       })).map(({ events, ...t }) => ({ ...t, ackPending: ackPending(t), blockedReason: taskBlockedReason(t.status, events[0]?.detail) })), today)),
+
+    part("reviews", async () => reviewItems(await db.task.findMany({
+      where: { AND: [visibleTaskWhere(viewer), { reviewerId: viewer.id, status: "IN_REVIEW" }] }, orderBy: { updatedAt: "asc" }, take: 50, select: { id: true, title: true, updatedAt: true },
+    }))),
 
     // V3 slice 4.3: delivery blocked on a deal this person owns. Sales cannot open the project, so this reads only the one blocker line.
     part("blockers", async () => {

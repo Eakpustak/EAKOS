@@ -4,7 +4,7 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/lib/ui";
-import { todayStr, visibleTaskWhere } from "@/lib/tasks";
+import { isOpenTask, OPEN_STATUSES, todayStr, visibleTaskWhere } from "@/lib/tasks";
 import { formatMoney } from "@/lib/sales-invoices";
 import { exportableKinds } from "@/lib/csv-export";
 import { AGE_BUCKETS, agingByCurrency, countByMonth, lastMonths, monthLabel, sumByCurrencyMonth, sumByKey, tasksByPerson } from "@/lib/reports";
@@ -34,7 +34,7 @@ export default async function Reports() {
 
   const [tasks, invoices, payments, expenses, leave] = await Promise.all([
     db.task.findMany({
-      where: { AND: [visibleTaskWhere(user), { OR: [{ status: { in: ["TODO", "IN_PROGRESS", "BLOCKED"] } }, { completedAt: { gte: new Date(`${months6[0]}-01T00:00:00.000Z`) } }] }] },
+      where: { AND: [visibleTaskWhere(user), { OR: [{ status: { in: [...OPEN_STATUSES] } }, { completedAt: { gte: new Date(`${months6[0]}-01T00:00:00.000Z`) } }] }] },
       select: { status: true, dueAt: true, completedAt: true, assignee: { select: { displayName: true } } }, take: 20000,
     }),
     sales ? db.salesInvoice.findMany({ where: { status: { notIn: ["DRAFT", "CANCELLED"] } }, select: { issueDate: true, dueDate: true, currency: true, totalMinor: true, paidMinor: true, status: true }, take: 20000 }) : [],
@@ -43,7 +43,7 @@ export default async function Reports() {
     leaveAll ? db.leaveRequest.findMany({ where: { status: "APPROVED", endDate: { gte: yearStart }, startDate: { lte: new Date(`${year}-12-31T00:00:00.000Z`) } }, select: { leaveType: true, startDate: true, endDate: true }, take: 20000 }) : [],
   ]);
 
-  const open = tasks.filter((t) => ["TODO", "IN_PROGRESS", "BLOCKED"].includes(t.status));
+  const open = tasks.filter((t) => isOpenTask(t.status));
   const overdue = open.filter((t) => t.dueAt && iso(t.dueAt) < today).length;
   const doneByMonth = countByMonth(tasks.filter((t) => t.status === "DONE" && t.completedAt).map((t) => t.completedAt!), months6);
   const people = tasksByPerson(tasks.map((t) => ({ assignee: t.assignee.displayName, status: t.status, dueISO: t.dueAt ? iso(t.dueAt) : null, completedAt: t.completedAt })), today).slice(0, 25);

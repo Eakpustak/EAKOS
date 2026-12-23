@@ -7,7 +7,7 @@ import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { ConfirmSubmit } from "@/lib/confirm";
-import { todayStr } from "@/lib/tasks";
+import { OPEN_STATUSES, todayStr } from "@/lib/tasks";
 import { MAX_NOTE, fmtMinutes, isLocked, shiftWeek, weekOf, weekTotals } from "@/lib/timesheets";
 import { addTimeEntry, removeTimeEntry } from "./actions";
 
@@ -25,7 +25,7 @@ export default async function Timesheets({ searchParams }: { searchParams: { w?:
   const heads = user.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
   const [mine, tasks, projects, team] = await Promise.all([
     db.timeEntry.findMany({ where: { userId: user.id, workDate: { gte: from, lte: to } }, orderBy: [{ workDate: "asc" }, { createdAt: "asc" }], include: { task: { select: { id: true, title: true } }, project: { select: { id: true, name: true } } } }),
-    db.task.findMany({ where: { assigneeId: user.id, status: { in: ["TODO", "IN_PROGRESS", "BLOCKED"] } }, orderBy: { updatedAt: "desc" }, take: 50, select: { id: true, title: true } }),
+    db.task.findMany({ where: { assigneeId: user.id, status: { in: [...OPEN_STATUSES] } }, orderBy: { updatedAt: "desc" }, take: 50, select: { id: true, title: true } }),
     db.project.findMany({ where: { OR: [{ ownerId: user.id }, { members: { some: { userId: user.id } } }], status: { notIn: ["COMPLETED", "CANCELLED"] } }, orderBy: { name: "asc" }, take: 50, select: { id: true, name: true } }),
     heads.length ? db.user.findMany({
       where: { status: "ACTIVE", id: { not: user.id }, memberships: { some: { departmentId: { in: heads } } } }, orderBy: { displayName: "asc" },

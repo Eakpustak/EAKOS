@@ -395,6 +395,7 @@ select { appearance: none; color-scheme: inherit; padding-right: 2rem; cursor: p
 .badge.st-todo { color: var(--text-2); }
 .badge.st-in_progress { color: var(--info); background: var(--info-soft); border-color: transparent; }
 .badge.st-blocked { color: var(--danger); background: var(--danger-soft); border-color: transparent; }
+.badge.st-in_review::before { border-radius: 1px; transform: rotate(45deg); }
 .badge.st-blocked::before { border-radius: 1px; }               /* shape differs, not only colour */
 .badge.st-done { color: var(--success); background: var(--success-soft); border-color: transparent; }
 .badge.st-cancelled { color: var(--text-3); text-decoration: line-through; }
@@ -1001,10 +1002,10 @@ input[type="date"], input[type="datetime-local"] { min-width: 0; }
 .stack > section.card, .stack > section.card + section.card, .stack > section[aria-labelledby] { margin-top: 0; }
 
 
-/* Task page: the blocked-reason box only appears when "Blocked" is the selected status (zero JS).
+/* Task page: the reason box only appears when "Blocked" or "Cancelled" is the selected status (zero JS).
    Browsers without :has() keep it visible, so nothing is ever hidden from them. */
 @supports selector(:has(*)) {
-  .status-form:not(:has(#status option[value="BLOCKED"]:checked)) .reason-when-blocked { display: none; }
+  .status-form:not(:has(#status option:is([value="BLOCKED"], [value="CANCELLED"]):checked)) .reason-when-blocked { display: none; }
 }
 .status-form .reason-when-blocked textarea { min-height: 4.5rem; }
 

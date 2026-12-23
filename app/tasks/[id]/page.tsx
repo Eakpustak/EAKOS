@@ -12,7 +12,8 @@ import {
 } from "@/lib/tasks";
 import { canReassignTask, sortPeople } from "@/lib/assignment";
 import { ackPending, canAcknowledge } from "@/lib/task-ack";
-import { acknowledgeTask, addComment, editTask, reassignTask, updateStatus } from "../actions";
+import { canDecideReview, canSendForReview, canSetReviewer, latestReviewNote, mayBeReviewer, pickableStatuses, REVIEW_NOTE_MAX } from "@/lib/task-review";
+import { acknowledgeTask, addComment, decideReview, editTask, reassignTask, sendForReview, setReviewer, updateStatus } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
@@ -31,6 +32,7 @@ export default async function TaskDetail({
     include: {
       creator: { select: { displayName: true } },
       assignee: { select: { displayName: true } },
+      reviewer: { select: { displayName: true } },
       department: { select: { name: true } },
       comments: { orderBy: { createdAt: "asc" }, take: 200, include: { author: { select: { displayName: true } } } },
       events: { orderBy: { createdAt: "desc" }, take: 100, include: { actor: { select: { displayName: true } } } },
@@ -52,6 +54,13 @@ export default async function TaskDetail({
       })).map((m) => ({ id: m.user.id, name: m.user.displayName, isHead: m.type === "HEAD" })))
     : [{ id: task.creatorId, name: task.creator.displayName, isHead: false }, { id: task.assigneeId, name: task.assignee.displayName, isHead: false }]
         .filter((p, i, a) => a.findIndex((x) => x.id === p.id) === i);
+  // Only people who can already open this task (its creator and the heads of its department) can be asked to check it.
+  const reviewers = canSetReviewer(user, task) && !(task.reviewerId && task.assigneeId === user.id)
+    ? (await db.user.findMany({
+        where: { status: "ACTIVE", OR: [{ id: task.creatorId }, ...(task.departmentId ? [{ memberships: { some: { departmentId: task.departmentId, type: "HEAD" as const } } }] : [])] },
+        orderBy: { displayName: "asc" }, select: { id: true, displayName: true, status: true, memberships: { select: { departmentId: true, type: true } } },
+      })).filter((p) => mayBeReviewer(p, task))
+    : [];
   const nm = (id: unknown) => (typeof id === "string" ? names.get(id) ?? "a former user" : "?");
 
   function describe(e: NonNullable<typeof task>["events"][number]): string {
@@ -61,6 +70,10 @@ export default async function TaskDetail({
       case "status": return `changed status from ${STATUS_LABEL[String(d.from)]} to ${STATUS_LABEL[String(d.to)]}${typeof d.reason === "string" && d.reason ? `. Reason: ${d.reason}` : ""}`;
       case "reassigned": return `reassigned from ${nm(d.from)} to ${nm(d.to)}`;
       case "acknowledged": return "confirmed they have seen this task";
+      case "reviewer": return d.to ? `asked ${nm(d.to)} to review this task` : "removed the reviewer";
+      case "review_requested": return `sent the task for review. ${typeof d.note === "string" ? d.note : ""}`;
+      case "review_approved": return "approved the work. The task is done";
+      case "review_changes": return `asked for changes: ${typeof d.note === "string" ? d.note : ""}`;
       case "comment": return "added a comment";
       case "edited": return "edited the title, description or due date";
       default: return e.type;
@@ -74,6 +87,9 @@ export default async function TaskDetail({
   const overdue = isOverdue(task);
   // Events are newest first, so the first status event is the one that set the current status.
   const blockedReason = taskBlockedReason(task.status, task.events.find((e) => e.type === "status")?.detail);
+  // Shown only until the task is sent again: the newest review event decides.
+  const lastReview = task.events.find((e) => e.type.startsWith("review_"));
+  const changesAsked = lastReview?.type === "review_changes" ? latestReviewNote([lastReview], "review_changes") : null;
   return (
     <Shell>
       <PageHeader title={task.title} crumbs={[{ label: "Tasks", href: "/tasks" }, { label: "Task" }]}>
@@ -93,6 +109,41 @@ export default async function TaskDetail({
               <span className="sub-line muted">The person who assigned it is told. Changing the status also counts.</span>
             </div>
             <form action={acknowledgeTask}><input type="hidden" name="taskId" value={task.id} /><SubmitButton>I have seen it</SubmitButton></form>
+          </div>
+        </section>
+      )}
+      {canSendForReview(user.id, task) && (
+        <section className="card" aria-labelledby="send-h">
+          <div className="card-head"><h2 id="send-h">Finished? Send it for review</h2></div>
+          <div className="card-body">
+            {changesAsked && <Alert kind="info">{`Changes asked for: ${changesAsked}`}</Alert>}
+            <form action={sendForReview} className="action-block">
+              <input type="hidden" name="taskId" value={task.id} />
+              <Field id="review-note" label="What is finished, and where to see it" required hint={`${task.reviewer?.displayName ?? "The reviewer"} reads this before deciding. Add files under Attachments first.`}>
+                <textarea id="review-note" name="note" rows={3} minLength={3} maxLength={REVIEW_NOTE_MAX} required />
+              </Field>
+              <div><SubmitButton>Send for review</SubmitButton></div>
+            </form>
+          </div>
+        </section>
+      )}
+      {task.status === "IN_REVIEW" && (
+        <section className="card" aria-labelledby="review-h">
+          <div className="card-head"><h2 id="review-h">{canDecideReview(user, task) ? "Check this work" : "Waiting for review"}</h2></div>
+          <div className="card-body">
+            <p className="desc">{latestReviewNote(task.events, "review_requested") ?? "No note was added."}</p>
+            {canDecideReview(user, task) ? (
+              <>
+                <form action={decideReview}><input type="hidden" name="taskId" value={task.id} /><input type="hidden" name="decision" value="approve" /><SubmitButton>Approve, it is done</SubmitButton></form>
+                <form action={decideReview} className="action-block mt-3">
+                  <input type="hidden" name="taskId" value={task.id} /><input type="hidden" name="decision" value="changes" />
+                  <Field id="changes-note" label="Or say what needs to change" required>
+                    <textarea id="changes-note" name="note" rows={2} minLength={3} maxLength={REVIEW_NOTE_MAX} required />
+                  </Field>
+                  <div><SubmitButton className="quiet sm">Ask for changes</SubmitButton></div>
+                </form>
+              </>
+            ) : <p className="hint m-0">{task.reviewer?.displayName ?? "The reviewer"} has been asked to check it.</p>}
           </div>
         </section>
       )}
@@ -154,6 +205,7 @@ export default async function TaskDetail({
               <dl className="props tight">
                 <div><dt>Owner</dt><dd><Person name={task.assignee.displayName} /></dd></div>
                 {task.ackRequired && (ackPending(task) || task.acknowledgedAt) && <div><dt>Seen by owner</dt><dd className="num">{task.acknowledgedAt ? fmtDateTime(task.acknowledgedAt) : "Not confirmed yet"}</dd></div>}
+                {task.reviewer && <div><dt>Reviewer</dt><dd><Person name={task.reviewer.displayName} /></dd></div>}
                 <div><dt>Created by</dt><dd><Person name={task.creator.displayName} /></dd></div>
                 <div><dt>Due</dt><dd className={`num${overdue ? " overdue" : ""}`}>{fmtDate(task.dueAt)}{overdue ? " · overdue" : ""}</dd></div>
                 <div><dt>Department</dt><dd>{task.department?.name ?? "—"}</dd></div>
@@ -175,11 +227,11 @@ export default async function TaskDetail({
                   <input type="hidden" name="taskId" value={task.id} />
                   <Field id="status" label="Status">
                     <select id="status" name="status" defaultValue={task.status} autoComplete="off">
-                      {STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+                      {pickableStatuses(STATUSES, task).map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
                     </select>
                   </Field>
                   <div className="reason-when-blocked">
-                    <Field id="reason" label="Reason for blocking" hint="Say what is in the way and who or what is needed. Shown in the task history.">
+                    <Field id="reason" label="Reason" hint="If blocked: what is in the way and who or what is needed. If cancelled: why. Shown in the task history.">
                       <textarea id="reason" name="reason" rows={2} maxLength={BLOCKER_REASON_MAX} />
                     </Field>
                   </div>
@@ -201,6 +253,24 @@ export default async function TaskDetail({
                       </select>
                     </Field>
                     <div><SubmitButton className="quiet sm">{isHeadHere ? "Assign" : "Reassign"}</SubmitButton></div>
+                  </form>
+                </div>
+              </details>
+            )}
+
+            {reviewers.length > 0 && (
+              <details className="disclosure">
+                <summary>{task.reviewerId ? "Change reviewer" : "Ask for a review"}</summary>
+                <div className="disclosure-body">
+                  <form action={setReviewer} className="action-block">
+                    <input type="hidden" name="taskId" value={task.id} />
+                    <Field id="reviewerId" label="Reviewer" hint="The task is done only when this person approves it. They must be the creator or a department head, and not the owner.">
+                      <select id="reviewerId" name="reviewerId" defaultValue={task.reviewerId ?? ""}>
+                        {task.status !== "IN_REVIEW" && <option value="">No review needed</option>}
+                        {reviewers.map((p) => <option key={p.id} value={p.id}>{p.displayName}</option>)}
+                      </select>
+                    </Field>
+                    <div><SubmitButton className="quiet sm">Save reviewer</SubmitButton></div>
                   </form>
                 </div>
               </details>

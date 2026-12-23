@@ -2079,3 +2079,11 @@ User decision: GST is a switch that can be turned on or off.
 
 - `/admin/integrations/discord`, administrators only. It shows whether each setting is present, never its value, and never the text of a message.
 - "Add or update commands" replaces the whole list on the company server, so it is safe to press again; press it after the command list in `lib/discord-commands.ts` changes.
+
+## 107. Task review (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- Optional reviewer per task (`lib/task-review.ts`). It must be someone who can already open the task: its creator or a head of its department, never the owner. The database refuses an owner as reviewer too.
+- With a reviewer, "Done" is reached only through approval. A new owner starts the review again. When a reviewer leaves the company, waiting tasks go back to their owner and people are told.
+- Notes are kept in `TaskEvent` (`review_requested`, `review_changes`, `review_approved`), never in a notification.
+- Use `OPEN_STATUSES` or `isOpenTask` from `lib/tasks.ts`; never write the list out again.
+- Before going back to an image without `IN_REVIEW`: set those tasks to `IN_PROGRESS` first (SQL in the migration).

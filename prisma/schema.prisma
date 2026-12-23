@@ -69,6 +69,7 @@ model User {
   memberships       DepartmentMembership[]
   tasksCreated      Task[]                 @relation("TaskCreator")
   tasksAssigned     Task[]                 @relation("TaskAssignee")
+  tasksReviewing    Task[]                 @relation("TaskReviewer")
   taskComments      TaskComment[]
   taskEvents        TaskEvent[]
   notifications     Notification[]
@@ -257,6 +258,7 @@ enum TaskStatus {
   TODO
   IN_PROGRESS
   BLOCKED
+  IN_REVIEW
   DONE
   CANCELLED
 }
@@ -298,7 +300,11 @@ model Task {
   /// Someone else assigned this task, so its owner is asked to confirm they have seen it (lib/task-ack.ts).
   ackRequired    Boolean       @default(false)
   acknowledgedAt DateTime?
+  /// Checks the work before it is done (lib/task-review.ts). Never the owner: a CHECK constraint in the migration says so too.
+  reviewerId     String?
+  reviewer       User?         @relation("TaskReviewer", fields: [reviewerId], references: [id], onDelete: Restrict)
 
+  @@index([reviewerId, status])
   @@index([projectId])
   @@index([assigneeId, status])
   @@index([creatorId])
