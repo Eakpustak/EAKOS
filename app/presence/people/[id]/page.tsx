@@ -12,7 +12,8 @@ import { LastSeen, PresenceBadge, PresenceNotice, fmtClock } from "@/lib/presenc
 
 export const dynamic = "force-dynamic";
 
-export default async function PersonActivity({ params }: { params: { id: string } }) {
+export default async function PersonActivity(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const own = params.id === user.id;
   // Who this is about, and which departments they are in: only what the access rule needs, read before the rule is applied.

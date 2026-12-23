@@ -37,7 +37,10 @@ function Tile({ href, icon: Icon, label, value, note, tone }: { href: string; ic
   );
 }
 
-export default async function Home({ searchParams = {} }: { searchParams?: Record<string, string | string[] | undefined> }) {
+export default async function Home(
+  props: { searchParams?: Promise<Record<string, string | string[] | undefined>> }
+) {
+  const searchParams = (await props.searchParams) ?? {};
   const user = await requireUser();
   const today = todayStr();
   const todayDate = parseDueDate(today)!;

@@ -13,7 +13,8 @@ import { closePoll, createPoll, vote } from "./actions";
 export const dynamic = "force-dynamic";
 
 /** Company polls: everyone may vote; results follow lib/polls.ts canSeeResults. Voter names are shown only on named polls, only to the creator. */
-export default async function Polls({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function Polls(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const now = new Date();
   const manage = can(user, "content.polls.manage");

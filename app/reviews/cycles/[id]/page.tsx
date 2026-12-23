@@ -15,7 +15,11 @@ import { closeCycle, openCycle } from "../../actions";
 export const dynamic = "force-dynamic";
 
 /** Head of HR: progress of a cycle. Ratings and text are opened per review (the head's own review stays hidden until shared). */
-export default async function CyclePage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function CyclePage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "hr.reviews.manage")) redirect("/reviews");
   const c = await db.reviewCycle.findUnique({ where: { id: params.id }, include: { reviews: { include: { employee: { select: { displayName: true } }, reviewer: { select: { displayName: true } } }, orderBy: { employee: { displayName: "asc" } } } } });

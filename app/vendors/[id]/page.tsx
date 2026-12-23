@@ -15,7 +15,11 @@ import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-export default async function VendorDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
+export default async function VendorDetail(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "operations.vendors.read")) redirect("/");
   const v = await db.vendor.findUnique({ where: { id: params.id }, include: { createdBy: { select: { displayName: true } } } });

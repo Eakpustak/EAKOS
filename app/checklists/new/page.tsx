@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 
 type P = { error?: string; subjectId?: string; type?: string; effectiveDate?: string; clientToken?: string };
 
-export default async function NewChecklist({ searchParams }: { searchParams: P }) {
+export default async function NewChecklist(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "hr.checklists.manage")) redirect("/");
   const people = await db.user.findMany({ where: { status: "ACTIVE", id: { not: user.id } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true, email: true } });

@@ -1,12 +1,12 @@
 "use client";
-import { useFormState } from "react-dom";
+import { useActionState } from "react";
 import { AlertCircle } from "lucide-react";
 import { SubmitButton } from "@/lib/submit-button";
 import { FIELD_MAX, HONEYPOT_FIELD, INITIAL_FORM_STATE, type Enquiry } from "@/lib/enquiry-form-state";
 import { sendEnquiry } from "./actions";
 
 export function EnquiryForm({ initialToken }: { initialToken: string }) {
-  const [state, action] = useFormState(sendEnquiry, INITIAL_FORM_STATE);
+  const [state, action] = useActionState(sendEnquiry, INITIAL_FORM_STATE);
   const v = state.values;
   const bad = (f: keyof Enquiry) => (state.error && state.field === f ? true : undefined);
   const hint = (f: keyof Enquiry) => (bad(f) ? "enquiry-error" : undefined);

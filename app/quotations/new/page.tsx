@@ -17,7 +17,8 @@ import { saveQuotation } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewQuotation({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function NewQuotation(props: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const leadId = (searchParams.leadId ?? "").slice(0, 60);
   // The Finance head may start any quotation. A Sales owner or head may start one only for a deal (the deal is checked below and again on save).

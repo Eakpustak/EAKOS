@@ -18,7 +18,8 @@ import { SubmitButton } from "@/lib/submit-button";
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Notifications({ searchParams }: { searchParams: SP }) {
+export default async function Notifications(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const f = parseNotificationFilters({ view: param(searchParams.view, 10), kind: param(searchParams.kind, 20), page: param(searchParams.page, 6) });
   const today = todayStr();

@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 
 type Params = { error?: string; ok?: string; required?: string };
 
-export default async function AccountSettings({ searchParams }: { searchParams: Params }) {
+export default async function AccountSettings(props: { searchParams: Promise<Params> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser({ allowPasswordChange: true });
   const mustChange = user.mustChangePassword;
   const emailAvailable = loadSmtpConfig() !== null;

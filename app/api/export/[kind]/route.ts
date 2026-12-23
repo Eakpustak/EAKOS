@@ -7,7 +7,8 @@ import { todayStr } from "@/lib/tasks";
 export const dynamic = "force-dynamic";
 
 /** CSV download. Each kind applies its list page's access rule (lib/csv-export.ts); a refused kind looks missing. Every export is audited. */
-export async function GET(_req: Request, { params }: { params: { kind: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ kind: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   if (!isExportKind(params.kind)) return new Response("Not found", { status: 404 });
   const out = await buildExport(user, params.kind);

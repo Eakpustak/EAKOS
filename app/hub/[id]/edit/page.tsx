@@ -9,7 +9,8 @@ import { allowedAudience, canEditItem } from "@/lib/hub";
 
 export const dynamic = "force-dynamic";
 
-export default async function EditContent({ params }: { params: { id: string } }) {
+export default async function EditContent(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const item = await db.contentItem.findUnique({ where: { id: params.id }, include: { audiences: { select: { departmentId: true } } } });
   // Same response for "missing" and "forbidden" so IDs cannot be probed.

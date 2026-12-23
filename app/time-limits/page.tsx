@@ -42,7 +42,8 @@ function Section({ id, title, description, group, sla, sp, action }: { id: strin
 }
 
 /** V3 slice 4.1: the head of Sales sets the deal limit, the head of Technology the delivery limits. Anyone else is sent home. */
-export default async function TimeLimits({ searchParams }: { searchParams: SP }) {
+export default async function TimeLimits(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const deals = can(user, "sales.sla.manage");
   const delivery = can(user, "tech.sla.manage");

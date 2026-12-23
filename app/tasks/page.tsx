@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Tasks({ searchParams }: { searchParams: SP }) {
+export default async function Tasks(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
   const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];

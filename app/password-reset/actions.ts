@@ -15,14 +15,14 @@ import { isSystemAccount } from "@/lib/enquiry";
  * per network address; the token is random, stored only as a hash, works once for 30 minutes, and using it ends every sign-in.
  * Nothing typed goes into an address.
  */
-function ipNow(): string {
-  const h = headers();
+async function ipNow(): Promise<string> {
+  const h = await headers();
   return clientIp({ "x-forwarded-for": h.get("x-forwarded-for") ?? undefined, "x-real-ip": h.get("x-real-ip") ?? undefined });
 }
 
 export async function requestPasswordReset(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const ip = ipNow();
+  const ip = await ipNow();
   if (!isEmailAddress(email)) redirect("/password-reset?e=email");
   const cfg = loadSmtpConfig();
   const base = appBaseUrl();

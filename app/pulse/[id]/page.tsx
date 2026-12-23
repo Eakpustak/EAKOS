@@ -13,7 +13,11 @@ import { savePulse } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function EditPulse({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
+export default async function EditPulse(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const contributor = await isPulseContributor(user.id);
   const row = await db.pulseUpdate.findUnique({ where: { id: params.id } });

@@ -15,7 +15,9 @@ import { formatMoney, mayManageSalaryOf, maySeeSalaryOf, payslipReadWhere, revis
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function PersonSalary({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
+export default async function PersonSalary(props: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const id = params.id;
   // Same reply for a missing person and a forbidden one, so IDs cannot be probed.

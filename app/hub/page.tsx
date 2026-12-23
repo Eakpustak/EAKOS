@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 20;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Hub({ searchParams }: { searchParams: SP }) {
+export default async function Hub(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const manage = can(user, "content.author") || headDepartmentIds(user).length > 0;
   const views: [string, string][] = [["live", "Published"], ...(manage ? [["draft", "Drafts"], ["archived", "Archived"]] as [string, string][] : [])];

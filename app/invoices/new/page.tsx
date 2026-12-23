@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 
 type P = { error?: string; kind?: string; vendorId?: string; reference?: string; amount?: string; currency?: string; issueDate?: string; dueDate?: string; clientToken?: string };
 
-export default async function NewRecord({ searchParams }: { searchParams: P }) {
+export default async function NewRecord(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.records.manage")) redirect("/");
   const v = searchParams;

@@ -15,7 +15,8 @@ import { SubmitButton } from "@/lib/submit-button";
 export const dynamic = "force-dynamic";
 type P = { error?: string; name?: string; category?: string; vendorId?: string; amount?: string; currency?: string; cycle?: string; renewalDate?: string; reminderDays?: string; clientToken?: string };
 
-export default async function NewRenewal({ searchParams }: { searchParams: P }) {
+export default async function NewRenewal(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "operations.renewals.manage")) redirect("/");
   const v = searchParams;

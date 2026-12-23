@@ -14,7 +14,8 @@ import { SubmitButton } from "@/lib/submit-button";
 export const dynamic = "force-dynamic";
 type P = { error?: string; version?: string; assetId?: string; commitRef?: string; clientToken?: string };
 
-export default async function NewRelease({ searchParams }: { searchParams: P }) {
+export default async function NewRelease(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "tech.releases.create")) redirect("/");
   const v = searchParams;

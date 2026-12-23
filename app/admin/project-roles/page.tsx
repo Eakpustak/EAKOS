@@ -10,7 +10,8 @@ import { createRole, renameRole, setRoleActive } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function ProjectRoles({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function ProjectRoles(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const roles = await db.projectRole.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
