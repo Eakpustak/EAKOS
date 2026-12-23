@@ -58,3 +58,15 @@ test("next.config drops the instrumentation flag (on by default in Next 15) and 
   assert.doesNotMatch(cfg, /instrumentationHook/);
   assert.match(cfg, /serverActions: \{ bodySizeLimit: "6mb" \}/);
 });
+
+test("zod 4: the advisory is closed, issue paths with symbols are accepted, and user-facing limits keep their own wording", async () => {
+  const pkg = JSON.parse(read("package.json"));
+  assert.match(String(pkg.dependencies.zod), /^\^?4\.(6\.([6-9]|\d{2,})|([7-9]|\d{2,})\.)/, "zod >= 4.6.6");
+  const { issueField } = await import("../lib/form-action");
+  assert.equal(issueField([{ path: ["title"] }]), "title");
+  assert.equal(issueField([{ path: [Symbol("x")] }]), null);
+  assert.equal(issueField([{ path: [0] }]), null);
+  assert.match(read("app/leads/actions.ts"), /max\(254, "Email address is too long \(max 254\)"\)/);
+  assert.match(read("app/leads/actions.ts"), /max\(25, "Phone number is too long \(max 25\)"\)/);
+  assert.match(read("app/admin/users/actions.ts"), /max\(200, "Temporary password is too long \(max 200\)"\)/);
+});
