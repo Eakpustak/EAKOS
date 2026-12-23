@@ -15,7 +15,7 @@ async function scene() {
   const d = await makeDepartment();
   const [head, asha, ravi, outsider] = [await makePerson({ departmentId: d.id, head: true }), await makePerson({ departmentId: d.id }), await makePerson({ departmentId: d.id }), await makePerson({ departmentId: (await makeDepartment()).id })];
   await makePerson({ departmentId: d.id, status: "DEACTIVATED" });
-  const item = await db.contentItem.create({ data: { type: "POLICY", title: "Travel policy", body: "x", status: "PUBLISHED", audienceScope: "DEPARTMENTS", authorId: head.id, publishedAt: new Date(), audiences: { create: { departmentId: d.id } } } });
+  const item = await db.contentItem.create({ data: { type: "POLICY", title: "Travel policy", body: "x", status: "PUBLISHED", audienceScope: "DEPARTMENTS", authorId: head.id, publisherId: head.id, publishedAt: new Date(), audiences: { create: { departmentId: d.id } } } });
   return { head, asha, ravi, outsider, id: item.id };
 }
 type Viewer = Parameters<typeof loadMyWork>[0];
