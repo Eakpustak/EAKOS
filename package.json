@@ -9,6 +9,7 @@
     "lint": "tsc --noEmit",
     "db:migrate": "prisma migrate deploy",
     "test": "tsx --test tests/*.test.ts",
+    "test:db": "tsx --test --test-concurrency=1 tests/db/*.test.ts",
     "smoke:journey": "tsx scripts/journey-smoke.mjs"
   },
   "dependencies": {
