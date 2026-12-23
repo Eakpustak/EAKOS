@@ -183,12 +183,12 @@ test("render: the text inside the file carries the numbers, the totals, the mark
   const dir = mkdtempSync(path.join(tmpdir(), "pdf-"));
   const f = path.join(dir, "a.pdf");
   writeFileSync(f, r.bytes);
-  const txt = spawnSync("pdftotext", ["-layout", f, "-"], { encoding: "utf8" }).stdout;
+  const txt = spawnSync("pdftotext", ["-enc", "UTF-8", "-layout", f, "-"], { encoding: "utf8" }).stdout;
   for (const must of ["INVOICE", "INV-2026-0042", "DRAFT — not sent", "Acme Ltd", formatMoney(t.totalMinor, "INR"), formatMoney(t.subtotalMinor, "INR"), "Payment information", "Thank you.", "Page 1 of 1"]) assert.ok(txt.includes(must), `missing "${must}"`);
   const long = quotationPdf(quotation({ terms: Array.from({ length: 150 }, (_, i) => `Clause ${i + 1}`).join("\n") }), tpl, "SENT");
   const r2 = await renderPdf(long, { now: NOW });
   writeFileSync(f, r2.bytes);
-  const pagesTxt = spawnSync("pdftotext", ["-layout", f, "-"], { encoding: "utf8" }).stdout.split("\f").filter((p) => p.trim());
+  const pagesTxt = spawnSync("pdftotext", ["-enc", "UTF-8", "-layout", f, "-"], { encoding: "utf8" }).stdout.split("\f").filter((p) => p.trim());
   assert.equal(pagesTxt.length, r2.pages);
   pagesTxt.forEach((p, i) => { assert.ok(p.includes("Thank you."), `footer on page ${i + 1}`); assert.ok(p.includes(`Page ${i + 1} of ${r2.pages}`)); assert.ok(p.includes("QUO-2026-0007")); });
 });
