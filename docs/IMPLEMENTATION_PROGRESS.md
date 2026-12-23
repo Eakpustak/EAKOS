@@ -149,6 +149,17 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** the page has not been opened in a browser. Change requests wait for the approval engine. Risks owned by someone who leaves stay with them until a manager closes them.
 - **Rollback:** previous image; it does not use the new columns or tables.
 
+### Feasibility checks on deals
+- **Status:** written, not merged.
+- **What changes:** from Qualified until it is handed over, Sales can ask Operations or Engineering whether a deal can be delivered. The head of that department answers on `/feasibility`. An unanswered or negative check stops the delivery handover. The person who asked can never answer.
+- **Privacy:** Operations and Engineering see only the text Sales wrote for them, not the deal, client or price.
+- **Files:** `lib/feasibility.ts`, `lib/services/feasibility.ts`, `app/feasibility/*`, the deal page's Delivery tab, `app/handovers/actions.ts`.
+- **Database changes:** `20270116000000_feasibility_checks`: one new table.
+- **Tests:** `tests/feasibility.test.ts`, `tests/db/feasibility.test.ts`.
+- **Limits:** not opened in a browser. A handover already sent is not affected by a later answer.
+- **Rollback:** previous image; the table is ignored, and handovers are no longer stopped.
+- **Decision needed:** should a check be compulsory for every deal? Today a deal nobody asked about can still be handed over.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.

@@ -14,7 +14,7 @@ const BY_AREA: Record<string, DeliveryClass> = {
   account: "NEVER",
   content: "PUBLIC",
   incident: "DEPARTMENT", release: "DEPARTMENT",
-  task: "PERSONAL", handover: "PERSONAL", lead: "PERSONAL", deal: "PERSONAL", project: "PERSONAL", meeting: "PERSONAL",
+  task: "PERSONAL", handover: "PERSONAL", lead: "PERSONAL", deal: "PERSONAL", project: "PERSONAL", meeting: "PERSONAL", feasibility: "PERSONAL",
   service: "PERSONAL", equipment: "PERSONAL",
   leave: "CONFIDENTIAL", payslip: "CONFIDENTIAL", document: "CONFIDENTIAL", review: "CONFIDENTIAL", case: "CONFIDENTIAL",
   expense: "CONFIDENTIAL", purchase: "CONFIDENTIAL", "sales-invoice": "CONFIDENTIAL",

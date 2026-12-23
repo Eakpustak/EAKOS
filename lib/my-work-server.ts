@@ -1,5 +1,6 @@
 import { db } from "./db";
 import { hasRead } from "./content-ack";
+import { feasibilityKindsFor } from "./feasibility";
 import { can } from "./permissions";
 import { ackPending } from "./task-ack";
 import { todayStr, visibleTaskWhere, OPEN_STATUSES } from "./tasks";
@@ -14,7 +15,7 @@ import { DONE_STATUSES } from "./incidents";
 import { blockerItems, currentProjectBlocker, taskBlockedReason, type BlockedDealRow } from "./blockers";
 import { isProjectOpen } from "./projects";
 import {
-  QUOTE_EXPIRY_DAYS, approvalItems, followUpItems, handoverItems, incidentItems, myWork, overdueInvoiceItems, quoteItems, readItems, reviewItems, taskItems, toInvoiceItems, meetingItems, type WorkItem,
+  QUOTE_EXPIRY_DAYS, approvalItems, feasibilityItems, followUpItems, handoverItems, incidentItems, myWork, overdueInvoiceItems, quoteItems, readItems, reviewItems, taskItems, toInvoiceItems, meetingItems, type WorkItem,
 } from "./my-work";
 import { visibleMeetingWhere } from "./meetings";
 
@@ -57,6 +58,10 @@ export async function loadMyWork(viewer: Viewer, now: Date = new Date()): Promis
     part("reviews", async () => reviewItems(await db.task.findMany({
       where: { AND: [visibleTaskWhere(viewer), { reviewerId: viewer.id, status: "IN_REVIEW" }] }, orderBy: { updatedAt: "asc" }, take: 50, select: { id: true, title: true, updatedAt: true },
     }))),
+
+    feasibilityKindsFor(viewer).length ? part("feasibility", async () => feasibilityItems(await db.feasibilityCheck.findMany({
+      where: { kind: { in: feasibilityKindsFor(viewer) }, status: "PENDING", requestedById: { not: viewer.id } }, orderBy: { createdAt: "asc" }, take: 50, select: { id: true, createdAt: true },
+    }))) : Promise.resolve([]),
 
     part("reading", async () => {
       const mine = viewer.memberships.map((m) => m.departmentId);

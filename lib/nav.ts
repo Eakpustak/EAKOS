@@ -1,3 +1,4 @@
+import { feasibilityKindsFor } from "./feasibility";
 import { can } from "./permissions";
 import type { NavIcon } from "./shell-client";
 
@@ -70,6 +71,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
       items: [
         e("handovers", "/handovers", "Handovers", "handovers", { count: n.awaitingHandovers, countLabel: "awaiting your response" }),
         e("projects", "/projects", "Projects", "projects"),
+        ...when(feasibilityKindsFor(u).length > 0, e("feasibility", "/feasibility", "Feasibility checks", "feasibility")),
         e("service", "/service-requests", "Service requests", "service", { count: n.assignedService, countLabel: "assigned to you" }),
         ...when(tech, e("assets", "/assets", "Technical assets", "assets")),
         ...when(tech, e("incidents", "/incidents", "Incidents", "incidents", { count: n.openIncidents, countLabel: "need your attention" })),

@@ -163,6 +163,8 @@ model User {
   decisions         Decision[]
   risksOwned        ProjectRisk[]          @relation("RiskOwner")
   risksRaised       ProjectRisk[]          @relation("RiskRaisedBy")
+  feasibilityAsked  FeasibilityCheck[]     @relation("FeasibilityAsked")
+  feasibilityDecided FeasibilityCheck[]    @relation("FeasibilityDecided")
 }
 
 model Department {
@@ -644,6 +646,7 @@ model Lead {
   invoices         SalesInvoice[]
   notifications    Notification[]
   meetings         Meeting[]
+  feasibility      FeasibilityCheck[]
 
   @@index([clientId])
   @@index([ownerId, stage])
@@ -2441,4 +2444,27 @@ model Deliverable {
   project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@index([projectId, status])
+}
+
+/// "Can we deliver this?" (lib/feasibility.ts). One open check per deal and team: a partial unique index in the migration. Never deleted.
+model FeasibilityCheck {
+  id            String    @id @default(cuid())
+  leadId        String
+  /// OPERATIONS or ENGINEERING
+  kind          String
+  /// Everything the other team sees of the deal.
+  brief         String
+  /// PENDING, FEASIBLE, NOT_FEASIBLE or WITHDRAWN
+  status        String    @default("PENDING")
+  requestedById String
+  createdAt     DateTime  @default(now())
+  decidedById   String?
+  decidedAt     DateTime?
+  note          String?
+  lead          Lead      @relation(fields: [leadId], references: [id], onDelete: Restrict)
+  requestedBy   User      @relation("FeasibilityAsked", fields: [requestedById], references: [id], onDelete: Restrict)
+  decidedBy     User?     @relation("FeasibilityDecided", fields: [decidedById], references: [id], onDelete: Restrict)
+
+  @@index([leadId, createdAt])
+  @@index([kind, status])
 }
