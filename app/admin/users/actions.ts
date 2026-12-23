@@ -9,7 +9,9 @@ import { db } from "@/lib/db";
 import { validatePassword } from "@/lib/account";
 import { endSessions } from "@/lib/sessions-server";
 import { removeDiscordLink } from "@/lib/services/discord-link";
+import { notifyAboutTask } from "@/lib/services/notifications";
 import { releaseReviews } from "@/lib/services/tasks";
+import { ackOnAssign } from "@/lib/task-ack";
 import { OPEN_STATUSES, todayStr } from "@/lib/tasks";
 import { validateProfile } from "@/lib/employees";
 import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMemberships, type MembershipRow } from "@/lib/memberships";
@@ -313,7 +315,8 @@ export async function offboardPerson(formData: FormData) {
         // The new owner cannot also be the reviewer of the same task.
         await releaseReviews(tx, admin.id, to, tasks.map((t) => t.id));
         for (const t of tasks) {
-          await tx.task.update({ where: { id: t.id }, data: { assigneeId: to } });
+          await tx.task.update({ where: { id: t.id }, data: { assigneeId: to, ...ackOnAssign(admin.id, to) } });
+          await notifyAboutTask(tx, { taskId: t.id, actorId: admin.id, to: [to], type: "task.assigned", title: "A task was assigned to you" });
           await tx.taskEvent.create({ data: { taskId: t.id, actorId: admin.id, type: "reassigned", detail: { from: id, to, reason: "offboarding" } } });
         }
         moved.tasks = tasks.length;
