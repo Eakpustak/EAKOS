@@ -46,6 +46,9 @@ jobs:
           tags: |
             ghcr.io/eakpustak/eakos:latest
             ghcr.io/eakpustak/eakos:${{ github.sha }}
+          # Reuse layers between runs (dependency install is the slow part).
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Deploy to OCI
         env:
@@ -54,6 +57,7 @@ jobs:
           OCI_SSH_KEY: ${{ secrets.OCI_SSH_KEY }}
           GHCR_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
           OCI_KNOWN_HOSTS: ${{ secrets.OCI_KNOWN_HOSTS }}
+          IMAGE_SHA: ${{ github.sha }}
         run: |
           set -e
 
@@ -77,16 +81,37 @@ jobs:
           read -r token
           printf "%s" "$token" | sudo docker login ghcr.io -u "$GHCR_USER" --password-stdin
           cd "$DEPLOY_DIR"
-          sudo docker compose pull app
+          image=ghcr.io/eakpustak/eakos
+
+          # W5: deploy this commit's image, never whatever :latest points to in the registry. The server's compose file
+          # runs :latest, so the commit's image is tagged :latest locally; the image that was running is remembered first.
+          prev=$(sudo docker image inspect --format "{{.Id}}" "$image:latest" 2>/dev/null || true)
+          sudo docker pull "$image:$IMAGE_SHA"
+          sudo docker tag "$image:$IMAGE_SHA" "$image:latest"
+
+          wait_healthy() {
+            cid=$(sudo docker compose ps -q app)
+            for i in $(seq 1 36); do
+              status=$(sudo docker inspect --format "{{.State.Health.Status}}" "$cid" 2>/dev/null || true)
+              [ "$status" = "healthy" ] && return 0
+              [ "$status" = "unhealthy" ] && return 1
+              sleep 5
+            done
+            return 1
+          }
+
           sudo docker compose up -d --no-build app
-          cid=$(sudo docker compose ps -q app)
-          for i in $(seq 1 36); do
-            status=$(sudo docker inspect --format "{{.State.Health.Status}}" "$cid" 2>/dev/null || true)
-            [ "$status" = "healthy" ] && exit 0
-            [ "$status" = "unhealthy" ] && exit 1
-            sleep 5
-          done
-          echo "Application did not become healthy"
+          if wait_healthy; then echo "Deployed $IMAGE_SHA"; exit 0; fi
+
+          echo "::error::$IMAGE_SHA did not become healthy."
+          sudo docker compose logs --tail 80 app || true
+          if [ -z "$prev" ]; then echo "No previous image to roll back to."; exit 1; fi
+          # Roll back: put the previous image back under :latest and start it again. Migrations are additive (tests
+          # enforce it), so the previous code runs on the newer schema.
+          echo "Rolling back to $prev"
+          sudo docker tag "$prev" "$image:latest"
+          sudo docker compose up -d --no-build app
+          if wait_healthy; then echo "::warning::Rolled back to the previous image; the deploy of $IMAGE_SHA failed."; else echo "::error::Rollback did not become healthy either."; fi
           exit 1
           REMOTE
           )
@@ -96,6 +121,6 @@ jobs:
             -o IdentitiesOnly=yes \
             -o StrictHostKeyChecking=yes \
             "$OCI_USER@$OCI_HOST" \
-            "export GHCR_USER=$(printf '%q' "$GHCR_USER") DEPLOY_DIR=$(printf '%q' "$DEPLOY_DIR"); $remote"
+            "export GHCR_USER=$(printf '%q' "$GHCR_USER") DEPLOY_DIR=$(printf '%q' "$DEPLOY_DIR") IMAGE_SHA=$(printf '%q' "$IMAGE_SHA"); $remote"
 
 

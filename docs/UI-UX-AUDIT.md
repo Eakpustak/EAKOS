@@ -478,3 +478,17 @@ Decisions (2026-11-30): an extension goes to the **same approving department** a
 
 **Not in this phase:** moving the *start* date of approved leave (cancel and ask again instead). There is no "withdraw my extension request" button yet.
 
+
+### Phase 8 — branch `deploy-hardening-phase-8`, from `main` (2026-12-23)
+
+| Item | Done | Where |
+|---|---|---|
+| W5 | The deploy pulls **this commit's image** (`:<sha>`), not the registry's `:latest`. The server's compose file runs `:latest`, so the commit's image is tagged `:latest` on the server, and the image that was running is remembered first. If the new container is not healthy within 3 minutes, its last 80 log lines are printed, the previous image goes back under `:latest` and starts again, and the job still **fails**, so a broken commit never looks deployed. Migrations are additive (tests enforce it), so the previous code runs on the newer schema. The build reuses the GitHub Actions layer cache. | `.github/workflows/deploy.yml` |
+| W6 | The runtime stage copies only `package.json`, `next.config.mjs`, `node_modules`, `.next`, `prisma`, `scripts`, `assets` (PDF fonts) and `deploy`, each `--chown=node:node`. There is no `chown -R` layer, and source, tests and docs are not copied. Dev dependencies are pruned after the build, and the Prisma client is generated again so `prisma migrate deploy` in the entrypoint keeps working. `next start` is unchanged. | `Dockerfile` |
+| Tests | `tests/deploy-hardening.test.ts`: the SHA is pinned and passed quoted, the previous image is recorded before the pull, rollback and failure paths, the remote script passes `bash -n`, the build cache, and the runtime stage's contents. | – |
+
+**Decided against for now: `output: "standalone"`.** It changes how the server starts (`node server.js`), and the Prisma CLI, engines and font files would need copying by hand. None of that can be tested without building the image, and the dev machine cannot (no Docker access, 3.7 GB RAM). Revisit once CI builds images again.
+
+**Not verified:** the image has not been built and the deploy has not been run. GitHub Actions is blocked by a billing problem. **The first deploy after merging is the test**: watch that it reports "Deployed <sha>" and that `/api/health` is OK. If the new image is unhealthy, the workflow now rolls back by itself.
+
+**W4** (server architecture) is still open. The image builds for the CI runner's architecture (amd64). If the OCI server is Ampere (arm64), add `platforms: linux/arm64` (or both) to the build step.
