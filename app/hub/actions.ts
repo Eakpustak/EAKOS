@@ -8,6 +8,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { CONTENT_ACTION_DONE, CONTENT_TYPES, MAX_BODY, MAX_TITLE, canEditItem, canPublishTo, decideContentAction, parseAudience, safeHttpUrl, type ContentAction } from "@/lib/hub";
 import { techContentSecretProblem } from "@/lib/assets";
+import * as content from "@/lib/services/content";
+import { ServiceError } from "@/lib/services/errors";
 
 export type SaveResult = { error: string } | undefined;
 
@@ -237,6 +239,39 @@ export async function actOnContent(formData: FormData) {
   revalidatePath("/hub");
   revalidatePath(path);
   back(path, "ok", CONTENT_ACTION_DONE[act]);
+}
+
+// ---- "I have read this" (rules in lib/services/content.ts) --------------------------------
+
+async function confirmStep(formData: FormData, run: (user: Awaited<ReturnType<typeof requireUser>>, id: string) => Promise<string>): Promise<never> {
+  const user = await requireUser();
+  const id = String(formData.get("contentId") ?? "");
+  let done = "", refused: ServiceError | null = null;
+  try {
+    done = await run(user, id);
+  } catch (e) {
+    if (!(e instanceof ServiceError)) console.error("hub confirmation failed", e instanceof Error ? e.name : "error");
+    refused = e instanceof ServiceError ? e : new ServiceError("FAILED", "That could not be saved. Nothing was changed.");
+  }
+  if (refused?.code === "NOT_FOUND") redirect("/hub");
+  if (refused) back(`/hub/${id}`, "error", refused.message);
+  revalidatePath("/");
+  back(`/hub/${id}`, "ok", done);
+}
+
+export async function confirmContentRead(formData: FormData) {
+  await confirmStep(formData, async (u, id) => ((await content.confirmRead(u, id, Number(formData.get("version")))).changed ? "Thank you. Your confirmation is saved." : "Nothing to confirm on this item."));
+}
+
+export async function askContentConfirmation(formData: FormData) {
+  await confirmStep(formData, async (u, id) => {
+    const r = await content.askToConfirm(u, id);
+    return r.changed ? `Asked. ${r.asked} ${r.asked === 1 ? "person has" : "people have"} been told.` : "People are already being asked to confirm this version.";
+  });
+}
+
+export async function stopContentConfirmation(formData: FormData) {
+  await confirmStep(formData, async (u, id) => ((await content.stopAskingToConfirm(u, id)).changed ? "Stopped asking. Earlier confirmations are kept." : "Nobody is being asked."));
 }
 
 // ---- helpers ------------------------------------------------------------------------------

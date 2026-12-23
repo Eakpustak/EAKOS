@@ -122,6 +122,15 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** who may create a lead or project task is still decided in those modules.
 - **Rollback:** revert the PR.
 
+### "I have read this" for hub items
+- **Status:** written, not merged.
+- **What changes:** whoever may publish a hub item can ask its audience to confirm they read it. People see it in My Work and confirm on the page. The publisher sees how many confirmed and who has not. A small correction does not ask again; "Ask again" does.
+- **Files:** `lib/content-ack.ts`, `lib/services/content.ts`, `app/hub/*`, My Work.
+- **Database changes:** `20270113000000_content_acknowledgement`: one column on `ContentItem`, one new table.
+- **Tests:** `tests/content-ack.test.ts`, `tests/db/content-ack.test.ts`.
+- **Limits:** the page has not been opened in a browser. No reminder is sent to people who do not confirm.
+- **Rollback:** previous image; the column and table are unused by it.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.
