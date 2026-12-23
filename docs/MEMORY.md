@@ -2136,3 +2136,8 @@ User decision: GST is a switch that can be turned on or off.
 - `lib/task-links.ts`: `parentId` and `TaskDependency` never affect access. Do not add them to `visibleTaskWhere` or `canAccessTask`.
 - A task's own row is locked before its open parts are counted, and adding or reopening a part locks the larger task first, so neither slips past the other.
 - Adding a "waits for" link takes one advisory lock, because two opposite links at the same moment would make a circle.
+
+## 116. Work updates (2026-12-23, WRITTEN; NOT TRIED IN DISCORD OR A BROWSER)
+
+- `lib/work-updates.ts`: voluntary, one per person and day, readable by the author and their department heads. Do not add reminders or a "missing" list without a decision.
+- `/report` opens a form with today's text already in it. Both ways save through `saveUpdate`, which takes neither a person nor a date.

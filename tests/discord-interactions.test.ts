@@ -67,7 +67,7 @@ test("answers are private and cannot ping anyone", () => {
 });
 
 test("commands: valid for Discord, and none can approve or reject", () => {
-  assert.deepEqual(COMMANDS.map((c) => c.name), ["help", "mytasks", "task", "blocker", "deadline", "project", "approval"]);
+  assert.deepEqual(COMMANDS.map((c) => c.name), ["help", "mytasks", "task", "blocker", "deadline", "project", "approval", "report"]);
   for (const c of COMMANDS) {
     assert.match(c.name, /^[a-z]{1,32}$/);
     assert.ok(c.description.length <= 100);

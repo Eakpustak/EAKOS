@@ -52,6 +52,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("tasks", "/tasks", "Tasks", "tasks"),
         e("calendar", "/calendar", "Calendar", "calendar"),
         e("timesheet", "/timesheets", "Timesheet", "timesheet"),
+        e("updates", "/updates", "Work updates", "updates"),
         ...when(n.decisions !== undefined, e("approvals", "/approvals", "Approvals", "approvals", { count: n.decisions, countLabel: "waiting for your decision" })),
         e("requests", "/requests", "Requests", "requests"),
         e("meetings", "/meetings", "Meetings", "meetings", { count: n.meetingsNeedOutcome, countLabel: "need an outcome" }),
