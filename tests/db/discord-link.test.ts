@@ -6,7 +6,7 @@ import { db } from "../../lib/db";
 import { DiscordError, type DiscordConfig, type DiscordLinkApi } from "../../lib/discord-api";
 import { queueDelivery } from "../../lib/delivery-server";
 import { ServiceError } from "../../lib/services/errors";
-import { finishDiscordLink, LINK_TTL_MS, removeDiscordLink, startDiscordLink, unlinkDiscord } from "../../lib/services/discord-link";
+import { finishDiscordLink, LINK_TTL_MS, removeDiscordLink, startDiscordLink, unlinkDiscord, unlinkDiscordFor } from "../../lib/services/discord-link";
 
 // Discord linking against a real PostgreSQL, with a fake Discord.
 
@@ -88,4 +88,14 @@ test("discord unlink: removes the link, open requests and waiting messages, for 
   assert.deepEqual([await linkOf(p.id), await waiting(p.id), await waiting(other.id)], [null, 0, 1]);
   assert.ok(await linkOf(other.id));
   assert.equal(await db.$transaction((tx) => removeDiscordLink(tx, other.id)), true);
+});
+
+test("discord unlink by an administrator: only an administrator, audited, and the person is told in EAK OS only", async () => {
+  const admin = await makePerson({ admin: true }), p = await makePerson();
+  await finishDiscordLink(p, { state: await begin(p), code: "c" }, fake().api);
+  await assert.rejects(unlinkDiscordFor(p, p.id), says(/Only an administrator/));
+  assert.deepEqual([await unlinkDiscordFor(admin, p.id), await unlinkDiscordFor(admin, p.id)], [{ changed: true }, { changed: false }]);
+  assert.equal(await linkOf(p.id), null);
+  assert.equal(await db.notification.count({ where: { userId: p.id, type: "account.discord_unlinked" } }), 1);
+  assert.equal(await db.auditEvent.count({ where: { actorUserId: admin.id, action: "discord.unlink", resourceId: p.id } }), 1);
 });

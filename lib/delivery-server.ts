@@ -91,3 +91,18 @@ export async function retryDelivery(tx: Prisma.TransactionClient, id: string, no
   const r = await tx.notificationDelivery.updateMany({ where: { id, status: "FAILED" }, data: { status: "PENDING", attempts: 0, queuedAt: now, nextAttemptAt: now, lastError: null } });
   return r.count === 1;
 }
+
+/** Numbers and problems for the administrator page. No message text. */
+export async function deliveryOverview(channel: DeliveryChannel, now: Date = new Date()) {
+  const day = new Date(now.getTime() - 86_400_000);
+  const [waiting, sent24h, failed, oldest] = await Promise.all([
+    db.notificationDelivery.count({ where: { channel, status: { in: ["PENDING", "RETRY", "PROCESSING"] } } }),
+    db.notificationDelivery.count({ where: { channel, status: "DELIVERED", deliveredAt: { gte: day } } }),
+    db.notificationDelivery.findMany({
+      where: { channel, status: "FAILED" }, orderBy: { createdAt: "desc" }, take: 20,
+      select: { id: true, createdAt: true, attempts: true, lastError: true, notification: { select: { user: { select: { displayName: true } } } } },
+    }),
+    db.notificationDelivery.findFirst({ where: { channel, status: { in: ["PENDING", "RETRY"] } }, orderBy: { queuedAt: "asc" }, select: { queuedAt: true, lastError: true } }),
+  ]);
+  return { waiting, sent24h, failed, oldest };
+}

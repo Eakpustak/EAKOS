@@ -2074,3 +2074,8 @@ User decision: GST is a switch that can be turned on or off.
 - Who someone is comes from the link; what they may do is read fresh from EAK OS. Discord roles are never used. Writes go only through `lib/services` (a test enforces it).
 - `DiscordInteraction` (migration `20270110000000_discord_interactions`): claimed with a 30-second lease, answer stored. A repeat gets the stored answer; a crash is taken over. Any new command that writes must be harmless to run twice.
 - Slower than 2 seconds: "working on it", then the answer.
+
+## 106. Discord administrator page (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `/admin/integrations/discord`, administrators only. It shows whether each setting is present, never its value, and never the text of a message.
+- "Add or update commands" replaces the whole list on the company server, so it is safe to press again; press it after the command list in `lib/discord-commands.ts` changes.

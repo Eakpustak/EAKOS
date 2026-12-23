@@ -74,3 +74,33 @@ export function discordLinkApi(c: DiscordConfig, f: typeof fetch = fetch): Disco
     },
   };
 }
+
+/** What the administrator page asks of Discord, with the bot's own token. */
+export type DiscordAdminApi = { check(): Promise<{ bot: string; server: string }>; registerCommands(commands: unknown[]): Promise<number> };
+
+export function discordAdminApi(c: DiscordConfig, f: typeof fetch = fetch): DiscordAdminApi {
+  const ask = async (what: string, path: string, init: RequestInit = {}): Promise<unknown> => {
+    let res: Response;
+    try {
+      res = await f(`${API}${path}`, { ...init, redirect: "error", signal: AbortSignal.timeout(8000), headers: { Authorization: `Bot ${c.botToken}`, "Content-Type": "application/json", "User-Agent": `DiscordBot (${c.base}, 1)` } });
+    } catch {
+      throw new DiscordError("Discord could not be reached. Try again in a minute.");
+    }
+    if (res.status === 401) throw new DiscordError("Discord does not accept the bot token. Create a new one and put it in DISCORD_BOT_TOKEN.", 401);
+    if (res.status === 429) throw new DiscordError("Discord asked us to slow down. Try again in a few minutes.", 429);
+    if (!res.ok) throw new DiscordError(`${what} (Discord answered ${res.status})`, res.status);
+    return res.json().catch(() => ({}));
+  };
+  return {
+    async check() {
+      const me = (await ask("The bot could not be read", "/users/@me")) as { username?: unknown };
+      const guild = (await ask("The bot is not in the company server, or DISCORD_GUILD_ID is wrong", `/guilds/${c.guildId}`)) as { name?: unknown };
+      return { bot: cleanDiscordName(me.username), server: cleanDiscordName(guild.name) };
+    },
+    /** Replaces the full list for the company server, so running it again is harmless. */
+    async registerCommands(commands) {
+      const done = await ask("The commands could not be added. Check that the bot was invited with applications.commands", `/applications/${c.applicationId}/guilds/${c.guildId}/commands`, { method: "PUT", body: JSON.stringify(commands) });
+      return Array.isArray(done) ? done.length : 0;
+    },
+  };
+}

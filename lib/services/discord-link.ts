@@ -110,3 +110,15 @@ export async function unlinkDiscord(actor: { id: string }): Promise<{ changed: b
     return { changed };
   });
 }
+
+/** An administrator removes someone's link (a lost Discord account, for example). The person is told and can link again. */
+export async function unlinkDiscordFor(admin: { id: string; systemRole: string }, userId: string): Promise<{ changed: boolean }> {
+  if (admin.systemRole !== "ADMIN") throw new ServiceError("FORBIDDEN", "Only an administrator can do this.");
+  return db.$transaction(async (tx) => {
+    const changed = await removeDiscordLink(tx, userId);
+    if (!changed) return { changed };
+    if (userId !== admin.id) await tx.notification.create({ data: { userId, type: "account.discord_unlinked", title: "An administrator unlinked your Discord account" } });
+    await tx.auditEvent.create({ data: { actorUserId: admin.id, action: "discord.unlink", resourceType: "user", resourceId: userId, outcome: "success" } });
+    return { changed };
+  });
+}

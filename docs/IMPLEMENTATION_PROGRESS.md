@@ -87,6 +87,14 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** never run against the real Discord. `/report` is not built: it needs a place to store reports. Approving stays in EAK OS.
 - **Rollback:** empty `DISCORD_PUBLIC_KEY` and restart, or the previous image.
 
+### Discord administrator page
+- **Status:** written, not merged. `/admin/integrations/discord`: what is switched on, check connection, add or update commands, linked people, messages that failed with "Try again".
+- **Files:** `app/admin/integrations/discord/*`, `lib/discord-api.ts` (`discordAdminApi`), `unlinkDiscordFor`, `deliveryOverview`, `lib/nav.ts`.
+- **Database changes:** none.
+- **Tests:** `tests/discord-link.test.ts`, `tests/db/discord-link.test.ts`.
+- **Limits:** no channel messages yet. Page not opened in a browser.
+- **Rollback:** revert the PR.
+
 ## Phase 3 — Operational accountability: IN PROGRESS
 
 ### Task acknowledgement (PR #41)
