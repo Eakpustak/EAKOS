@@ -7,11 +7,12 @@ import { db } from "@/lib/db";
 import { MembershipEditor } from "@/lib/membership-editor";
 import { Flash } from "@/lib/task-ui";
 import { Alert, Avatar, DepartmentTags, Field, PageHeader } from "@/lib/ui";
-import { offboardPerson, reactivatePerson, resetTwoStep, updateMemberships, updateProfile } from "../actions";
+import { offboardPerson, reactivatePerson, resetTwoStep, signOutPerson, updateMemberships, updateProfile } from "../actions";
 import { OFFBOARD_REASONS, OFFBOARD_REASON_LABEL, describeWork, needsTakeover, offboardReasonLabel, totalWork } from "@/lib/offboarding";
 import { loadOpenRecords, loadOpenWork } from "@/lib/offboarding-server";
 import { fmtDateTime } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Person" };
@@ -151,6 +152,13 @@ export default async function ManagePerson({ params, searchParams }: { params: {
                 </div>
                 <div><dt>Two-step sign-in</dt><dd>{person.totpEnabledAt ? <span className="badge ok">On</span> : <span className="muted">Off</span>}</dd></div>
               </dl>
+              {active && !isSelf && (
+                <form className="mt-3" action={signOutPerson}>
+                  <input type="hidden" name="id" value={person.id} />
+                  <p className="hint">Lost or stolen device? If someone may know the password too, reset it instead.</p>
+                  <ConfirmSubmit danger buttonClass="quiet danger-text" label="Sign out on all devices" title={`Sign out ${person.displayName}?`} message="They are signed out on every device and lose anything not saved. They can sign in again with their password, and they are told." confirmLabel="Sign them out" />
+                </form>
+              )}
               {person.totpEnabledAt && !isSelf && (
                 <form className="mt-3" action={resetTwoStep}>
                   <input type="hidden" name="id" value={person.id} />

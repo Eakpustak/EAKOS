@@ -30,6 +30,8 @@ model User {
   passwordHash      String?
   /// Set whenever the password changes; any sign-in that began earlier is treated as signed out.
   passwordChangedAt DateTime?
+  /// "Sign out everywhere", by the person or an administrator: any sign-in that began earlier is treated as signed out. Null = never used.
+  sessionsRevokedAt DateTime?
   /// True for a temporary password (new person, admin reset, bootstrap admin) until they choose their own.
   mustChangePassword Boolean              @default(false)
   /// Send an email copy of in-app notifications (only when SMTP is configured). Users can turn this off in Account settings.

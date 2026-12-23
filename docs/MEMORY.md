@@ -2024,3 +2024,9 @@ User decision: GST is a switch that can be turned on or off.
   Focus ring is EAK Blue in light mode (orange is only 2.7:1 on white). Sign-in/enquiry side panel: Deep Navy with blue and orange
   glows and the full logo on a white plate (the logo circle is only 1.4:1 against Deep Navy); the card shows the logo only on
   narrow screens, where the panel is hidden.
+
+## 98. Sign out everywhere (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `User.sessionsRevokedAt` (migration `20270106000000_session_revocation`, additive). A sign-in counts only if it began after both it and `passwordChangedAt` (`isSessionStale`).
+- `activeSessionUser()` in `lib/auth.ts` is the one session check for pages and route handlers; the presence route does the same check itself. A test fails if other code calls `getServerSession`.
+- People: Account settings. Administrators: the person page (not themselves). The password, two-step sign-in and linked Google account stay.

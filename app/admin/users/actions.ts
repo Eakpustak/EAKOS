@@ -7,6 +7,7 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { validatePassword } from "@/lib/account";
+import { endSessions } from "@/lib/sessions-server";
 import { todayStr } from "@/lib/tasks";
 import { validateProfile } from "@/lib/employees";
 import { droppedHeadships, normalizeMemberships, readMembershipForm, sameMemberships, type MembershipRow } from "@/lib/memberships";
@@ -242,6 +243,32 @@ export async function resetUserPassword(formData: FormData) {
   }
   revalidatePath("/admin/users");
   back("ok", `A temporary password was set for ${target.displayName}. Share it privately; they must choose a new one when they sign in.`);
+}
+
+/**
+ * Admin signs someone else out on every device (a lost or stolen laptop). Their password still works: if it may be known to
+ * someone, reset it instead, which also ends every sign-in. The person is told, and it is audited.
+ */
+export async function signOutPerson(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = String(formData.get("id") ?? "");
+  if (!id) back("error", "Choose a person first.");
+  if (id === admin.id) backToPerson(id, "error", "Sign yourself out everywhere in Account settings.");
+  const target = await db.user.findUnique({ where: { id }, select: { displayName: true, status: true } });
+  if (!target) back("error", "That person no longer exists.");
+  if (target.status !== "ACTIVE") backToPerson(id, "ok", `${target.displayName} has no access, so there is nothing to sign out.`);
+  try {
+    await db.$transaction(async (tx) => {
+      await endSessions(tx, id);
+      await tx.notification.create({ data: { userId: id, type: "account.signed_out", title: "An administrator signed you out on all devices" } });
+      await tx.auditEvent.create({ data: { actorUserId: admin.id, action: "user.sign_out_everywhere", resourceType: "user", resourceId: id, outcome: "success" } });
+    });
+  } catch (e) {
+    console.error("signOutPerson failed", e);
+    backToPerson(id, "error", "They could not be signed out. Nothing was changed; please try again.");
+  }
+  revalidatePath(`/admin/users/${id}`);
+  backToPerson(id, "ok", `${target.displayName} is signed out on every device. They can sign in again with their password.`);
 }
 
 /**

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { activeSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { stateMatches } from "@/lib/google-oauth";
 import { completeSignIn, hashTicket, loadSignInClient, newTicket, readSignInPending, SIGNIN_COOKIE, TICKET_TTL_MS } from "@/lib/google-signin";
@@ -35,8 +34,7 @@ export async function GET(req: Request) {
   catch (e) { return fail("failed", (e instanceof Error ? e.message : "error").slice(0, 120), pending.userId ?? null); }
 
   if (pending.mode === "link") {
-    const session = await getServerSession(authOptions);
-    const sid = (session?.user as { id?: string } | undefined)?.id;
+    const sid = (await activeSessionUser())?.id;
     if (!sid || sid !== pending.userId) return fail("failed", "session mismatch");
     const owner = await db.user.findUnique({ where: { googleSubject: who.sub }, select: { id: true } });
     if (owner && owner.id !== sid) return go("/settings", { error: "That Google account is already linked to another EAK OS person." });

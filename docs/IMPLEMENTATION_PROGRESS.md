@@ -21,10 +21,29 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** revert the PR. The app is unaffected.
 
 ### Fix: withdraw leave extension (PR #42)
-- **Status:** written, waiting for approval to deploy. **Broken in production until then.**
+- **Status:** done. Deployed 2026-12-23 as `2df1c8e`; not clicked in production.
 - **Cause:** the action stored no note; the check `LeaveChange_reject_chk` requires one. Shipped in #39 without a database test.
 - **Files:** `app/leave/actions.ts`, `lib/leave-change.ts`, `app/leave/[id]/page.tsx`, test. **Database changes:** none.
 - **Rollback:** revert the PR.
+
+## Phase 1 — Security and service foundation: IN PROGRESS
+
+### Production releases started by a person (PR #44)
+- **Status:** merged. The merge ran the tests and started no deploy. Steps: `DEPLOY.md`, "Releasing to production". The manual release itself has not been used yet.
+- **Rollback:** revert the PR.
+
+### Security headers (PR #45)
+- **Status:** merged, not released. Content policy is report-only.
+- **Tests:** full suite; sign-in, enquiry, privacy and password-reset opened in Chromium. Signed-in pages not checked.
+- **Rollback:** revert the PR.
+
+### Sign out everywhere
+- **Status:** written, not merged. Needs PR #43 first.
+- **Files:** `lib/account.ts`, `lib/auth.ts`, `lib/sessions-server.ts`, `app/settings/*`, `app/admin/users/*`, `app/api/google/*`, `app/api/presence/route.ts`.
+- **Database changes:** `20270106000000_session_revocation`: one additive, empty column.
+- **Tests:** typecheck; full suite 1103 of 1103; `tests/db/sessions.test.ts` runs in CI.
+- **Limits:** screens not opened in a browser (they need a database).
+- **Rollback:** the previous image runs on the new schema.
 
 ## Phase 3 — Operational accountability: NOT STARTED, one part written early
 
