@@ -79,13 +79,27 @@ export async function finishDiscordLink(actor: { id: string }, input: { state: s
   return { name: who.name };
 }
 
+const cancelWaiting = (tx: Prisma.TransactionClient, userId: string, why: string) =>
+  tx.notificationDelivery.updateMany({
+    where: { channel: "DISCORD_DM", status: { in: ["PENDING", "RETRY"] }, notification: { userId } },
+    data: { status: "CANCELLED", lastError: why },
+  });
+
+/** The person's own switch. Turning it off also drops messages that are still waiting. */
+export async function setDiscordMessages(actor: { id: string }, on: boolean): Promise<{ changed: boolean }> {
+  return db.$transaction(async (tx) => {
+    const r = await tx.discordUserLink.updateMany({ where: { userId: actor.id, dmEnabled: !on }, data: { dmEnabled: on } });
+    if (r.count === 0) return { changed: false };
+    if (!on) await cancelWaiting(tx, actor.id, "Discord messages turned off");
+    await audit(tx, actor.id, on ? "discord.messages_on" : "discord.messages_off", "success");
+    return { changed: true };
+  });
+}
+
 /** Removes the link, unfinished requests and waiting Discord messages. Also called when someone's access is removed. */
 export async function removeDiscordLink(tx: Prisma.TransactionClient, userId: string): Promise<boolean> {
   await tx.discordLinkState.deleteMany({ where: { userId } });
-  await tx.notificationDelivery.updateMany({
-    where: { channel: "DISCORD_DM", status: { in: ["PENDING", "RETRY"] }, notification: { userId } },
-    data: { status: "CANCELLED", lastError: "Discord account unlinked" },
-  });
+  await cancelWaiting(tx, userId, "Discord account unlinked");
   return (await tx.discordUserLink.deleteMany({ where: { userId } })).count > 0;
 }
 

@@ -56,7 +56,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 ## Phase 5 — Discord and notifications: groundwork
 
 ### Delivery queue
-- **Status:** merged (PR #48), not released. Nothing fills or runs it yet: the Discord sender comes next.
+- **Status:** merged (PR #48), not released. The Discord direct messages below use it.
 - **Files:** `lib/delivery-policy.ts` (privacy classes, retry rules), `lib/delivery-server.ts` (queue, claim, recover, retry).
 - **Database changes:** `20270107000000_notification_delivery`: one new table, no change to existing ones. Email keeps its own outbox.
 - **Tests:** `tests/delivery-policy.test.ts`; `tests/db/delivery.test.ts` (two workers, crash recovery, rate limit, people who left) in CI.
@@ -64,12 +64,20 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** the previous image ignores the table.
 
 ### Discord account linking
-- **Status:** written, not merged. Off until four settings are filled in (`DEPLOY.md`).
+- **Status:** merged (PR #49), not released. Off until four settings are filled in (`DEPLOY.md`).
 - **Files:** `lib/discord-api.ts`, `lib/services/discord-link.ts`, `app/api/discord/link/*`, Account settings, `app/admin/users/actions.ts`, `.env.example`, `docker-compose.yml`.
 - **Database changes:** `20270108000000_discord_link`: two new tables.
 - **Tests:** `tests/discord-link.test.ts` and `tests/db/discord-link.test.ts`, both with a fake Discord.
 - **Limits:** never run against the real Discord; screens not opened in a browser. Administrators cannot yet see or remove links except by removing access.
 - **Rollback:** empty the settings, or the previous image, which ignores the tables.
+
+### Discord direct messages
+- **Status:** written, not merged. Off unless `DISCORD_JOB=on` and Discord is set up.
+- **Files:** `lib/discord-dm.ts` (queue, send), `lib/discord-worker.ts`, `instrumentation.ts`, a switch in Account settings.
+- **Database changes:** `20270109000000_discord_dm`: two columns on `DiscordUserLink`.
+- **Tests:** `tests/discord-dm.test.ts`; `tests/db/discord-dm.test.ts` (sent once with two servers, nobody unlinked or gone, no pay or HR detail).
+- **Limits:** never run against the real Discord; screens not opened in a browser. Failed messages are visible only in the database: the administrator page comes later.
+- **Rollback:** `DISCORD_JOB=off` and restart, or the previous image.
 
 ## Phase 3 — Operational accountability: NOT STARTED, one part written early
 

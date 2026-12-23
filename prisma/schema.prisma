@@ -2104,6 +2104,10 @@ model DiscordUserLink {
   discordUserId String   @unique
   discordName   String
   linkedAt      DateTime @default(now())
+  /// The person's own switch for direct messages.
+  dmEnabled     Boolean  @default(true)
+  /// The conversation with this person, remembered so it is opened only once.
+  dmChannelId   String?
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 

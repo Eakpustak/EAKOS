@@ -136,6 +136,20 @@ export async function setEmailNotifications(formData: FormData) {
  * Unlink Google. The account and the password stay; only Google sign-in stops working. Refused when there is no password to fall back on,
  * so nobody can lock themselves out.
  */
+export async function setDiscordMessages(formData: FormData) {
+  const user = await requireUser();
+  const on = formData.get("discordMessages") === "on";
+  let changed: boolean;
+  try {
+    ({ changed } = await discord.setDiscordMessages(user, on));
+  } catch (e) {
+    console.error("setDiscordMessages failed", e);
+    back("error", "Your preference could not be saved. Please try again.");
+  }
+  revalidatePath("/settings");
+  back("ok", !changed ? "Nothing to change." : on ? "Discord messages are on." : "Discord messages are off.");
+}
+
 export async function unlinkDiscord() {
   const user = await requireUser();
   let changed: boolean;

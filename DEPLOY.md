@@ -121,6 +121,9 @@ People can link their Discord account in Account settings. It is off until all f
    DISCORD_CLIENT_SECRET=
    DISCORD_BOT_TOKEN=
    DISCORD_GUILD_ID=
+   DISCORD_JOB=off
    ```
+
+7. Link your own account and check it works. Then set `DISCORD_JOB=on` and restart: people who linked get their notifications as direct messages. `DISCORD_JOB=off` stops the messages at once after a restart and keeps the links.
 
 To switch it off, empty any of them and restart. Existing links stay and can still be removed. If a secret leaks, reset it on the Discord page and update `.env`.

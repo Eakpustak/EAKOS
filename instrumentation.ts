@@ -9,5 +9,7 @@ export async function register() {
     startMeetingWorker();
     const { startHousekeepingWorker } = await import("./lib/housekeeping-worker");
     startHousekeepingWorker();
+    const { startDiscordWorker } = await import("./lib/discord-worker");
+    startDiscordWorker();
   }
 }
