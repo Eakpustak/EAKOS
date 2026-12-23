@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { can } from "@/lib/permissions";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,6 +7,7 @@ import { Shell } from "@/lib/shell";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { PageHeader } from "@/lib/ui";
+import { PanelSkeleton, TileSkeletons } from "@/lib/section-skeleton";
 import { todayStr } from "@/lib/tasks";
 import { OPEN_STAGES, WON_STAGES } from "@/lib/leads";
 import { HANDOVER_STATUSES, HANDOVER_STATUS_LABEL, ackCutoff } from "@/lib/handovers";
@@ -32,8 +34,10 @@ export default async function PipelineSummary() {
   const today = todayStr();
   const { ackHours, dealStageDays } = (await loadSla()).values;
   const t = new Date(`${today}T00:00:00.000Z`);
-  const [insights, byStage, overdue, none, closedGroups, handoverGroups, unacknowledged, projectGroups] = await Promise.all([
-    loadPipelineInsights(new Date(), dealStageDays),
+  // P3: the insights read every deal's history, so they stream in; the plain counts below answer first.
+  const insightsP = loadPipelineInsights(new Date(), dealStageDays);
+  insightsP.catch(() => {}); // still thrown where it is awaited; this only stops an early failure counting as unhandled
+  const [byStage, overdue, none, closedGroups, handoverGroups, unacknowledged, projectGroups] = await Promise.all([
     db.lead.groupBy({ by: ["stage"], _count: { _all: true } }),
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: { lt: t } } }),
     db.lead.count({ where: { stage: { in: OPEN_STAGES }, nextFollowUpAt: null } }),
@@ -43,8 +47,6 @@ export default async function PipelineSummary() {
     db.project.groupBy({ by: ["status"], where: { handover: { is: { leadId: { not: null } } } }, _count: { _all: true } }),
   ]);
 
-  const { stalled, sources } = insights;
-  const overall = sources.overall;
   const rows = stageBreakdown(byStage.map((g) => ({ stage: g.stage, count: g._count._all })));
   const open = openLeadTotal(rows);
   const closed = closedGroups.map((g) => ({ key: g.stage as string, count: g._count._all }));
@@ -82,16 +84,7 @@ export default async function PipelineSummary() {
       </div>
 
       <div className="stats mb-6">
-        <div className={`stat${stalled.total > 0 ? " warn" : ""}`}>
-          <span className="stat-top">Stalled deals<Hourglass className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{stalled.total}</span>
-          <span className="stat-note">{open === 0 ? "No open deals" : `Open, no activity for ${formatLimit(dealStageDays, "days")}`}</span>
-        </div>
-        <div className="stat">
-          <span className="stat-top">Enquiry to project<Timer className="ic" aria-hidden="true" /></span>
-          <span className="stat-num">{overall.medianToProjectMs === null ? "No data yet" : formatSpan(overall.medianToProjectMs)}</span>
-          <span className="stat-note">{overall.medianToProjectMs === null ? "No deal has reached a project" : `Median of ${overall.projects} ${overall.projects === 1 ? "deal" : "deals"}, first project`}</span>
-        </div>
+        <Suspense fallback={<TileSkeletons count={2} />}><InsightTiles insights={insightsP} open={open} dealStageDays={dealStageDays} /></Suspense>
       </div>
 
       {can(user, "sales.leads.read_all") && <p className="hint mb-6">You are the Sales head, so you can open the individual leads from the <Link href="/leads">Leads list</Link>.</p>}
@@ -114,6 +107,66 @@ export default async function PipelineSummary() {
         </div></div>
       </section>
 
+      <Suspense fallback={<><PanelSkeleton /><PanelSkeleton /></>}><InsightSections insights={insightsP} open={open} dealStageDays={dealStageDays} /></Suspense>
+
+      <section className="section" aria-labelledby="handover-h">
+        <div className="section-head"><h2 id="handover-h">Delivery handovers from leads <span className="muted num">({handoverTotal})</span></h2></div>
+        <p className="hint mb-3">
+          {unacknowledged} awaiting acknowledgement for more than {formatLimit(ackHours, "hours")}.
+        </p>
+        <div className="table-wrap"><div className="table-scroll">
+          <table className="responsive">
+            <thead><tr><th>Status</th><th>Handovers</th></tr></thead>
+            <tbody>
+              {HANDOVER_STATUSES.map((s) => (
+                <tr key={s}><td className="primary">{HANDOVER_STATUS_LABEL[s]}</td><td data-label="Handovers" className="num">{countFor(handovers, s)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div></div>
+      </section>
+
+      <section className="section" aria-labelledby="project-h">
+        <div className="section-head"><h2 id="project-h">Delivery projects started from those handovers <span className="muted num">({projectTotal})</span></h2></div>
+        <div className="table-wrap"><div className="table-scroll">
+          <table className="responsive">
+            <thead><tr><th>Status</th><th>Projects</th></tr></thead>
+            <tbody>
+              {PROJECT_STATUSES.map((s) => (
+                <tr key={s}><td className="primary">{projectStatusLabel(s)}</td><td data-label="Projects" className="num">{countFor(projects, s)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div></div>
+      </section>
+    </Shell>
+  );
+}
+
+type InsightProps = { insights: ReturnType<typeof loadPipelineInsights>; open: number; dealStageDays: number };
+
+async function InsightTiles({ insights, open, dealStageDays }: InsightProps) {
+  const { stalled, sources: { overall } } = await insights;
+  return (
+    <>
+      <div className={`stat${stalled.total > 0 ? " warn" : ""}`}>
+        <span className="stat-top">Stalled deals<Hourglass className="ic" aria-hidden="true" /></span>
+        <span className="stat-num">{stalled.total}</span>
+        <span className="stat-note">{open === 0 ? "No open deals" : `Open, no activity for ${formatLimit(dealStageDays, "days")}`}</span>
+      </div>
+      <div className="stat">
+        <span className="stat-top">Enquiry to project<Timer className="ic" aria-hidden="true" /></span>
+        <span className="stat-num">{overall.medianToProjectMs === null ? "No data yet" : formatSpan(overall.medianToProjectMs)}</span>
+        <span className="stat-note">{overall.medianToProjectMs === null ? "No deal has reached a project" : `Median of ${overall.projects} ${overall.projects === 1 ? "deal" : "deals"}, first project`}</span>
+      </div>
+    </>
+  );
+}
+
+async function InsightSections({ insights, open, dealStageDays }: InsightProps) {
+  const { stalled, sources } = await insights;
+  return (
+    <>
       <section className="section" aria-labelledby="stalled-h">
         <div className="section-head"><h2 id="stalled-h">Stalled deals <span className="muted num">({stalled.total})</span></h2></div>
         <p className="hint mb-3">Open deals with no activity for {formatLimit(dealStageDays, "days")} or more. Counts only; the Sales head sets the limit on the Time limits page.</p>
@@ -160,37 +213,6 @@ export default async function PipelineSummary() {
           </div></div>
         )}
       </section>
-
-      <section className="section" aria-labelledby="handover-h">
-        <div className="section-head"><h2 id="handover-h">Delivery handovers from leads <span className="muted num">({handoverTotal})</span></h2></div>
-        <p className="hint mb-3">
-          {unacknowledged} awaiting acknowledgement for more than {formatLimit(ackHours, "hours")}.
-        </p>
-        <div className="table-wrap"><div className="table-scroll">
-          <table className="responsive">
-            <thead><tr><th>Status</th><th>Handovers</th></tr></thead>
-            <tbody>
-              {HANDOVER_STATUSES.map((s) => (
-                <tr key={s}><td className="primary">{HANDOVER_STATUS_LABEL[s]}</td><td data-label="Handovers" className="num">{countFor(handovers, s)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div></div>
-      </section>
-
-      <section className="section" aria-labelledby="project-h">
-        <div className="section-head"><h2 id="project-h">Delivery projects started from those handovers <span className="muted num">({projectTotal})</span></h2></div>
-        <div className="table-wrap"><div className="table-scroll">
-          <table className="responsive">
-            <thead><tr><th>Status</th><th>Projects</th></tr></thead>
-            <tbody>
-              {PROJECT_STATUSES.map((s) => (
-                <tr key={s}><td className="primary">{projectStatusLabel(s)}</td><td data-label="Projects" className="num">{countFor(projects, s)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div></div>
-      </section>
-    </Shell>
+    </>
   );
 }

@@ -523,3 +523,17 @@ Decisions (2026-11-30): an extension goes to the **same approving department** a
 **Not verified:** the image has not been built and the deploy has not been run. GitHub Actions is blocked by a billing problem. **The first deploy after merging is the test**: watch that it reports "Deployed <sha>" and that `/api/health` is OK. If the new image is unhealthy, the workflow now rolls back by itself.
 
 **W4** (server architecture) is still open. The image builds for the CI runner's architecture (amd64). If the OCI server is Ampere (arm64), add `platforms: linux/arm64` (or both) to the build step.
+
+### Phase 9 — branch `ui-ux-phase-9`, stacked on `deploy-hardening-phase-8` (2026-12-23)
+
+Also brings in **Phase 7b**: its PR (#34) was merged into `ui-ux-phase-7` after that branch had already reached `main`, so `main` never got it.
+
+| Item | Done | Where |
+|---|---|---|
+| P3 | The rest of the streaming. **Deal:** meetings and the open tab. **Pipeline:** stalled deals, time to project and deals by source (they read every deal). **HR:** the checklist and next-holiday tiles. **Department:** the work tiles, team table, overdue and done lists. Permission checks still run before any of it loads. | those pages, `lib/section-skeleton.tsx` |
+| Leave | The requester can **withdraw an extension** that is still waiting. The leave keeps its dates, the request leaves the approvals queue and the approvers are told. It is stored as `REJECTED` with the requester as decider (as cancelling the leave already did) and shown as "Withdrawn", so there is no migration. | `lib/leave-change.ts`, `app/leave/*` |
+| Tests | `tests/streaming-sections.test.ts` | – |
+
+**Postponed:** the Next 15 / React 19 (#36) and zod 4 (#37) upgrades. Those PRs show as merged but went into other branches, so **`main` is still on Next 14.2.35 and zod 3**.
+
+**Not verified:** not checked in a browser or against a database.
