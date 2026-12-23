@@ -83,7 +83,7 @@ test("wiring", () => {
   assert.match(read("lib/housekeeping-worker.ts"), /runTaskSchedules/);
   assert.match(read("app/tasks/recurring/actions.ts"), /verifyAssignment\(user, departmentId/);
   assert.doesNotMatch(read("app/tasks/recurring/actions.ts"), /export (async )?function canManage/, "not a server action endpoint");
-  const act = read("app/tasks/actions.ts");
+  const act = read("lib/services/tasks.ts");
   assert.match(act, /canAccessTask\(p as unknown as/, "mentions only notify people who can open the task");
   assert.match(act, /title: "You were mentioned in a task comment"/);
   const ts = read("app/timesheets/actions.ts");

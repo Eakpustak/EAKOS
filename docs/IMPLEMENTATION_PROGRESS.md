@@ -38,12 +38,20 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** revert the PR.
 
 ### Sign out everywhere
-- **Status:** written, not merged. Needs PR #43 first.
+- **Status:** merged (PR #46), not released.
 - **Files:** `lib/account.ts`, `lib/auth.ts`, `lib/sessions-server.ts`, `app/settings/*`, `app/admin/users/*`, `app/api/google/*`, `app/api/presence/route.ts`.
 - **Database changes:** `20270106000000_session_revocation`: one additive, empty column.
-- **Tests:** typecheck; full suite 1103 of 1103; `tests/db/sessions.test.ts` runs in CI.
+- **Tests:** typecheck; full suite 1103 of 1103; `tests/db/sessions.test.ts` passes in CI.
 - **Limits:** screens not opened in a browser (they need a database).
 - **Rollback:** the previous image runs on the new schema.
+
+### Task service
+- **Status:** written, not merged. No change for users is intended: same rules, same messages.
+- **Files:** `lib/services/errors.ts`, `notifications.ts`, `tasks.ts`; `app/tasks/actions.ts` now only reads the form, calls the service and redirects.
+- **Database changes:** none.
+- **Tests:** `tests/db/task-service.test.ts` (permissions, history, notifications, races) in CI; `tests/services.test.ts` keeps web and Discord code out of services.
+- **Limits:** tasks are also created from leads, projects and recurring schedules; those still write directly and move later. Pages not opened in a browser.
+- **Rollback:** revert the PR.
 
 ## Phase 3 — Operational accountability: NOT STARTED, one part written early
 
