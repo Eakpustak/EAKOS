@@ -11,7 +11,8 @@ import {
   STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue,
 } from "@/lib/tasks";
 import { canReassignTask, sortPeople } from "@/lib/assignment";
-import { addComment, editTask, reassignTask, updateStatus } from "../actions";
+import { ackPending, canAcknowledge } from "@/lib/task-ack";
+import { acknowledgeTask, addComment, editTask, reassignTask, updateStatus } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
@@ -59,6 +60,7 @@ export default async function TaskDetail({
       case "created": return `created the task for ${nm(d.assigneeId)}`;
       case "status": return `changed status from ${STATUS_LABEL[String(d.from)]} to ${STATUS_LABEL[String(d.to)]}${typeof d.reason === "string" && d.reason ? `. Reason: ${d.reason}` : ""}`;
       case "reassigned": return `reassigned from ${nm(d.from)} to ${nm(d.to)}`;
+      case "acknowledged": return "confirmed they have seen this task";
       case "comment": return "added a comment";
       case "edited": return "edited the title, description or due date";
       default: return e.type;
@@ -83,6 +85,17 @@ export default async function TaskDetail({
       </PageHeader>
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {task.status === "BLOCKED" && <Alert kind="info">{blockedReason ? `Blocked: ${blockedReason}` : "Blocked. No reason was recorded: it was blocked before reasons were required."}</Alert>}
+      {canAcknowledge(user.id, task) && (
+        <section className="card next-action" aria-labelledby="ack-h">
+          <div className="card-body">
+            <div className="grow">
+              <b id="ack-h">Confirm you have seen this task</b>
+              <span className="sub-line muted">The person who assigned it is told. Changing the status also counts.</span>
+            </div>
+            <form action={acknowledgeTask}><input type="hidden" name="taskId" value={task.id} /><SubmitButton>I have seen it</SubmitButton></form>
+          </div>
+        </section>
+      )}
       <div className="layout-2">
         <div className="stack">
           <section className="card" aria-labelledby="desc-h">
@@ -140,6 +153,7 @@ export default async function TaskDetail({
             <div className="card-body">
               <dl className="props tight">
                 <div><dt>Owner</dt><dd><Person name={task.assignee.displayName} /></dd></div>
+                {task.ackRequired && (ackPending(task) || task.acknowledgedAt) && <div><dt>Seen by owner</dt><dd className="num">{task.acknowledgedAt ? fmtDateTime(task.acknowledgedAt) : "Not confirmed yet"}</dd></div>}
                 <div><dt>Created by</dt><dd><Person name={task.creator.displayName} /></dd></div>
                 <div><dt>Due</dt><dd className={`num${overdue ? " overdue" : ""}`}>{fmtDate(task.dueAt)}{overdue ? " · overdue" : ""}</dd></div>
                 <div><dt>Department</dt><dd>{task.department?.name ?? "—"}</dd></div>

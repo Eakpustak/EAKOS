@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { fmtDate, isOverdue } from "./tasks";
+import { ackPending } from "./task-ack";
 import { Alert, EmptyState, Person, PriorityBadge, StatusBadge } from "./ui";
 import { SuccessToast } from "@/lib/toast";
 
 type Row = {
   id: string; title: string; status: string; priority: string; dueAt: Date | null;
-  assignee: { displayName: string };
+  assignee: { displayName: string }; ackRequired: boolean; acknowledgedAt: Date | null;
 };
 
 export function TaskTable({ rows, empty, emptyAction, children }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode; children?: React.ReactNode }) {
@@ -27,7 +28,7 @@ export function TaskTable({ rows, empty, emptyAction, children }: { rows: Row[];
               <tr key={t.id}>
                 <td className="primary"><Link className="row-link" href={`/tasks/${t.id}`}>{t.title}</Link></td>
                 <td data-label="Owner"><Person name={t.assignee.displayName} /></td>
-                <td data-label="Status"><StatusBadge status={t.status} /></td>
+                <td data-label="Status"><StatusBadge status={t.status} />{ackPending(t) && <span className="sub-line muted">Not confirmed yet</span>}</td>
                 <td data-label="Priority"><PriorityBadge priority={t.priority} /></td>
                 <td data-label="Due" className={`num${isOverdue(t) ? " overdue" : ""}`}>{fmtDate(t.dueAt)}{isOverdue(t) ? " · overdue" : ""}</td>
               </tr>

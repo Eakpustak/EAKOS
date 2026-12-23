@@ -536,6 +536,8 @@ Also brings in **Phase 7b**: its PR (#34) was merged into `ui-ux-phase-7` after 
 
 **Follow-up — branch `feature/quick-create`:** a **Create** menu in the top bar (`EAKOS-PLAN.md` §7) with the same permission-checked list as the command palette (`createActions` in `lib/nav.ts`), which now also offers New project. Hidden on phones, where the palette has the same actions.
 
+**Follow-up — branch `feature/task-acknowledge`:** the first step of `EAKOS-PLAN.md` D-7. The owner of a task given by someone else **confirms they have seen it** (task page, and "New: confirm you have seen it" in My work); the assigner is told. Tasks has a **Not confirmed** view. Changing the status counts as confirming; reassigning asks the new owner again. Additive migration `20270105000000_task_acknowledge`; older tasks are not asked about. Not included: reminders for unconfirmed tasks, review and evidence steps.
+
 **Postponed:** the Next 15 / React 19 (#36) and zod 4 (#37) upgrades. Those PRs show as merged but went into other branches, so **`main` is still on Next 14.2.35 and zod 3**.
 
 **Not verified:** not checked in a browser or against a database.

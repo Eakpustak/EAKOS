@@ -131,3 +131,34 @@ test("comment: a mention replaces the ordinary notification, and never reaches s
   assert.deepEqual((await told(s.taskId)).filter((x) => !x.endsWith("assigned")), [`${s.creator.id}:task.mention`, `${s.head.id}:task.mention`].sort());
   assert.equal(await db.taskComment.count({ where: { taskId: s.taskId } }), 1);
 });
+
+test("acknowledge: only the owner, once; the assigner is told; reassigning asks the new owner again", async () => {
+  const s = await scene();
+  const task = () => db.task.findUniqueOrThrow({ where: { id: s.taskId } });
+  assert.equal((await task()).ackRequired, true);
+  await assert.rejects(tasks.acknowledgeTask(s.creator, s.taskId), refuses("FORBIDDEN"));
+  await assert.rejects(tasks.acknowledgeTask(s.outsider, s.taskId), refuses("NOT_FOUND"));
+  const both = await Promise.allSettled([tasks.acknowledgeTask(s.owner, s.taskId), tasks.acknowledgeTask(s.owner, s.taskId)]);
+  for (const r of both) if (r.status === "rejected") refuses("STALE")(r.reason);
+  assert.equal(await db.taskEvent.count({ where: { taskId: s.taskId, type: "acknowledged" } }), 1);
+  assert.equal((await told(s.taskId)).filter((x) => x === `${s.creator.id}:task.acknowledged`).length, 1);
+  assert.deepEqual(await tasks.acknowledgeTask(s.owner, s.taskId), { changed: false });
+  assert.equal((await task()).status, "TODO", "confirming is not starting");
+
+  await tasks.reassignTask(s.head, s.taskId, s.colleague.id);
+  const again = await task();
+  assert.deepEqual([again.ackRequired, again.acknowledgedAt], [true, null]);
+  await tasks.acknowledgeTask(s.colleague, s.taskId);
+  assert.ok((await told(s.taskId)).includes(`${s.head.id}:task.acknowledged`), "the head who handed it over is told");
+});
+
+test("acknowledge: the owner starting work counts; someone else changing the status does not; your own task is never asked about", async () => {
+  const s = await scene();
+  await tasks.changeTaskStatus(s.creator, s.taskId, { status: "IN_PROGRESS" });
+  const at = async () => (await db.task.findUniqueOrThrow({ where: { id: s.taskId } })).acknowledgedAt;
+  assert.equal(await at(), null);
+  await tasks.changeTaskStatus(s.owner, s.taskId, { status: "TODO" });
+  assert.ok(await at());
+  const own = await tasks.createTask(s.creator, { ...s.input, assigneeId: s.creator.id, clientToken: randomUUID() });
+  assert.equal((await db.task.findUniqueOrThrow({ where: { id: own.taskId } })).ackRequired, false);
+});

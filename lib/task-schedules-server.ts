@@ -1,3 +1,4 @@
+import { ackOnAssign } from "./task-ack";
 import { db } from "./db";
 import { APP_TIME_ZONE } from "./tasks";
 import { planRun, type Frequency } from "./task-schedules";
@@ -31,7 +32,7 @@ export async function runTaskSchedules(now = new Date()): Promise<number> {
         const r = await tx.taskSchedule.updateMany({ where: { id: s.id, active: true, nextDueOn: s.nextDueOn }, data: { nextDueOn: day(plan.nextDue), lastRunOn: day(today) } });
         if (!r.count) return false;
         const t = await tx.task.create({
-          data: { title: s.title, description: s.description, priority: s.priority, dueAt: day(plan.createDue), creatorId: s.creatorId, assigneeId: s.assigneeId, departmentId: s.departmentId, scheduleId: s.id },
+          data: { title: s.title, description: s.description, priority: s.priority, dueAt: day(plan.createDue), creatorId: s.creatorId, assigneeId: s.assigneeId, departmentId: s.departmentId, scheduleId: s.id, ...ackOnAssign(s.creatorId, s.assigneeId) },
         });
         await tx.taskEvent.create({ data: { taskId: t.id, actorId: s.creatorId, type: "created", detail: { assigneeId: t.assigneeId, scheduleId: s.id } } });
         if (t.assigneeId !== s.creatorId) await tx.notification.create({ data: { userId: t.assigneeId, type: "task.assigned", title: "A task was assigned to you", taskId: t.id } });

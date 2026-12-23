@@ -9,6 +9,7 @@ import { Field, PageHeader } from "@/lib/ui";
 import { OPEN_STATUSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, parseDueDate, todayStr, visibleTaskWhere } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { ackPendingWhere } from "@/lib/task-ack";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Tasks" };
@@ -18,7 +19,7 @@ type SP = Record<string, string | string[] | undefined>;
 export default async function Tasks({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
-  const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];
+  const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ["unconfirmed", "Not confirmed"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];
   const scope = scopes.some(([k]) => k === param(searchParams.scope)) ? param(searchParams.scope) : "mine";
   const status = (STATUSES as readonly string[]).includes(param(searchParams.status)) ? param(searchParams.status) : "";
   const priority = (PRIORITIES as readonly string[]).includes(param(searchParams.priority)) ? param(searchParams.priority) : "";
@@ -32,6 +33,8 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
   const and: Prisma.TaskWhereInput[] = [visibleTaskWhere(user)];
   if (scope === "mine") and.push({ assigneeId: user.id });
   if (scope === "created") and.push({ creatorId: user.id });
+  // Work given to others (by me, or in a department I head) that its owner has not confirmed seeing.
+  if (scope === "unconfirmed") and.push({ ...ackPendingWhere, assigneeId: { not: user.id } });
   if (scope === "team") and.push({ departmentId: { in: heads } });
   if (status) and.push({ status: status as (typeof STATUSES)[number] });
   if (priority) and.push({ priority: priority as (typeof PRIORITIES)[number] });
@@ -46,7 +49,7 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
     db.task.findMany({
       where, skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE,
       orderBy: [{ dueAt: { sort: "asc", nulls: "last" } }, { createdAt: "desc" }],
-      select: { id: true, title: true, status: true, priority: true, dueAt: true, assignee: { select: { displayName: true } } },
+      select: { id: true, title: true, status: true, priority: true, dueAt: true, ackRequired: true, acknowledgedAt: true, assignee: { select: { displayName: true } } },
     }),
   ]);
   const keep = { scope, status, priority, due, q };
@@ -72,7 +75,7 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
         </Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/tasks", { scope })}>Clear</Link></div>
       </form>
-      <TaskTable rows={rows} emptyAction={!(q || status || priority || due) && <Link className="btn" href="/tasks/new"><Plus className="ic" aria-hidden="true" />New task</Link>} empty={q || status || priority || due ? "No tasks match these filters." : "No tasks here yet."}>
+      <TaskTable rows={rows} emptyAction={!(q || status || priority || due) && <Link className="btn" href="/tasks/new"><Plus className="ic" aria-hidden="true" />New task</Link>} empty={q || status || priority || due ? "No tasks match these filters." : scope === "unconfirmed" ? "Everyone has confirmed the work you gave them." : "No tasks here yet."}>
         <Pager page={page} total={total} pageSize={PAGE_SIZE} href={href} />
       </TaskTable>
     </Shell>

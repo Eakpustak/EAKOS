@@ -70,6 +70,18 @@ export async function updateStatus(formData: FormData) {
   back(path, "ok", "Status updated.");
 }
 
+/** The owner confirms they have seen a task someone gave them. */
+export async function acknowledgeTask(formData: FormData) {
+  const user = await requireUser();
+  const id = text(formData, "taskId");
+  const path = `/tasks/${id}`;
+  const { changed } = await attempt(path, () => tasks.acknowledgeTask(user, id));
+  if (!changed) back(path, "ok", "Nothing to confirm on this task.");
+  revalidatePath("/");
+  revalidatePath("/tasks");
+  back(path, "ok", "Confirmed. The person who assigned it has been told.");
+}
+
 export async function reassignTask(formData: FormData) {
   const user = await requireUser();
   const id = text(formData, "taskId");

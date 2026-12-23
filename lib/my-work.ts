@@ -52,10 +52,10 @@ export function followUpItems(rows: { id: string; organizationName: string; stag
 }
 
 const OPEN_TASK = ["TODO", "IN_PROGRESS", "BLOCKED"];
-export function taskItems(rows: { id: string; title: string; status: string; dueAt: Date | null; updatedAt: Date; blockedReason?: string | null }[], today: string): WorkItem[] {
+export function taskItems(rows: { id: string; title: string; status: string; dueAt: Date | null; updatedAt: Date; blockedReason?: string | null; ackPending?: boolean }[], today: string): WorkItem[] {
   return rows.filter((t) => OPEN_TASK.includes(t.status)).map((t) => {
     const due = t.dueAt ? day(t.dueAt) : null;
-    return { key: `tk-${t.id}`, kind: "task" as const, title: t.title, detail: t.status === "BLOCKED" ? (t.blockedReason ? `Blocked: ${t.blockedReason}` : "Blocked") : t.status === "IN_PROGRESS" ? "In progress" : "To do", href: `/tasks/${enc(t.id)}`, dueAt: due, overdue: !!due && due < today, at: t.updatedAt };
+    return { key: `tk-${t.id}`, kind: "task" as const, title: t.title, detail: t.status === "BLOCKED" ? (t.blockedReason ? `Blocked: ${t.blockedReason}` : "Blocked") : t.status === "IN_PROGRESS" ? "In progress" : t.ackPending ? "New: confirm you have seen it" : "To do", href: `/tasks/${enc(t.id)}`, dueAt: due, overdue: !!due && due < today, at: t.updatedAt };
   });
 }
 

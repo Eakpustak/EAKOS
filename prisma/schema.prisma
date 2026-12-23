@@ -295,6 +295,9 @@ model Task {
   project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
   /// Post-delivery work (support, follow-up, small changes) on a Completed or Maintenance project. Stays on the original project.
   maintenance   Boolean        @default(false)
+  /// Someone else assigned this task, so its owner is asked to confirm they have seen it (lib/task-ack.ts).
+  ackRequired    Boolean       @default(false)
+  acknowledgedAt DateTime?
 
   @@index([projectId])
   @@index([assigneeId, status])

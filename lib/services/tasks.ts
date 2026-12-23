@@ -4,6 +4,7 @@ import { db } from "../db";
 import { verifyAssignment, verifyReassignment } from "../assignment-server";
 import { parseBlockerReason } from "../blockers";
 import { extractHandles, resolveHandles } from "../mentions";
+import { ackNotifyIds, ackOnAssign, ackPendingWhere, canAcknowledge } from "../task-ack";
 import { canAccessTask, dueStr, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL, type SessionUser } from "../tasks";
 import { ServiceError } from "./errors";
 import { notifyAboutTask } from "./notifications";
@@ -78,7 +79,7 @@ export async function createTask(actor: SessionUser, input: CreateTaskInput): Pr
         data: {
           title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
           creatorId: actor.id, assigneeId: assignee.id, departmentId: d.departmentId ?? null,
-          clientToken: d.clientToken,
+          clientToken: d.clientToken, ...ackOnAssign(actor.id, assignee.id),
         },
       });
       await tx.taskEvent.create({ data: { taskId: t.id, actorId: actor.id, type: "created", detail: { assigneeId: t.assigneeId } } });
@@ -110,16 +111,34 @@ export async function changeTaskStatus(actor: SessionUser, taskId: string, input
     if (!r.ok) throw new ServiceError("INVALID", `A blocked task needs a reason. ${r.message}`, "reason");
     reason = r.reason;
   }
+  // The owner changing the status has clearly seen the task, so it counts as confirming it.
+  const seen = canAcknowledge(actor.id, task);
   await write("changeTaskStatus", "The status could not be saved. Nothing was changed.", async (tx) => {
     // Optimistic guard: refuses if someone else changed the status since it was read.
     const res = await tx.task.updateMany({
       where: { id: task.id, status: task.status },
-      data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null },
+      data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null, ...(seen ? { acknowledgedAt: new Date() } : {}) },
     });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "status", detail: reason ? { from: task.status, to: status.data, reason } : { from: task.status, to: status.data } } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.creatorId, task.assigneeId], type: "task.status", title: `Task marked ${STATUS_LABEL[status.data].toLowerCase()}` });
     await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.status", resourceType: "task", resourceId: task.id, outcome: "success" } });
+  });
+  return { changed: true };
+}
+
+/** The owner confirms they have seen a task someone gave them (lib/task-ack.ts). Confirming twice changes nothing. */
+export async function acknowledgeTask(actor: SessionUser, taskId: string): Promise<{ changed: boolean }> {
+  const task = await getTaskFor(actor, taskId);
+  if (task.assigneeId !== actor.id) throw new ServiceError("FORBIDDEN", "Only the owner of this task can confirm it.");
+  if (!canAcknowledge(actor.id, task)) return { changed: false };
+  await write("acknowledgeTask", "That could not be saved. Nothing was changed.", async (tx) => {
+    const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: actor.id, ...ackPendingWhere }, data: { acknowledgedAt: new Date() } });
+    if (res.count !== 1) throw new ServiceError("STALE", "This task changed since you opened it. Review it and try again.");
+    const last = await tx.taskEvent.findFirst({ where: { taskId: task.id, type: "reassigned" }, orderBy: { createdAt: "desc" }, select: { actorId: true } });
+    await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "acknowledged" } });
+    await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: ackNotifyIds(actor.id, task.creatorId, last?.actorId ?? null), type: "task.acknowledged", title: "A task you assigned was confirmed" });
+    await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.acknowledge", resourceType: "task", resourceId: task.id, outcome: "success" } });
   });
   return { changed: true };
 }
@@ -132,7 +151,7 @@ export async function reassignTask(actor: SessionUser, taskId: string, assigneeI
   const check = await verifyReassignment(actor, task, assigneeId);
   if (!check.ok) throw new ServiceError("FORBIDDEN", check.message, "assigneeId");
   await write("reassignTask", "The owner could not be changed. Nothing was changed.", async (tx) => {
-    const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: task.assigneeId }, data: { assigneeId } });
+    const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: task.assigneeId }, data: { assigneeId, ...ackOnAssign(actor.id, assigneeId) } });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "reassigned", detail: { from: task.assigneeId, to: assigneeId } } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [assigneeId], type: "task.assigned", title: "A task was assigned to you" });

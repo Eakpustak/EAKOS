@@ -79,13 +79,14 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** never run against the real Discord; screens not opened in a browser. Failed messages are visible only in the database: the administrator page comes later.
 - **Rollback:** `DISCORD_JOB=off` and restart, or the previous image.
 
-## Phase 3 — Operational accountability: NOT STARTED, one part written early
+## Phase 3 — Operational accountability: IN PROGRESS
 
-### Task acknowledgement (draft PR #41)
-- **Status:** written before the directive arrived; on hold.
-- **Files:** `lib/task-ack.ts`, `app/tasks/*`, `app/leads/actions.ts`, `app/projects/actions.ts`, `lib/task-schedules-server.ts`, `lib/my-work*.ts`, `lib/task-ui.tsx`.
+### Task acknowledgement (PR #41)
+- **Status:** written, not merged. Whoever is given a task confirms they have seen it; old tasks are not asked about.
+- **Files:** `lib/task-ack.ts`, `lib/services/tasks.ts`, `app/tasks/*`, leads, projects and recurring tasks, `lib/my-work*.ts`, `lib/task-ui.tsx`.
 - **Database changes:** `20270105000000_task_acknowledge` (two additive columns).
-- **Tests:** 1104 of 1106, then the two registry tests were updated and re-run with the feature's own (55 of 55). Not yet run against PostgreSQL.
+- **Tests:** `tests/task-ack.test.ts`; `tests/db/task-service.test.ts` in CI.
+- **Limits:** screens not opened in a browser.
 - **Rollback:** the previous image runs on the new schema.
 
 ## Parked

@@ -2054,3 +2054,16 @@ User decision: GST is a switch that can be turned on or off.
 - Every 15 seconds `queueDiscordDms` queues new unread notifications of linked people (from after they linked, last 24 hours), then `deliverPending` sends them. Code that creates notifications does not change.
 - Off unless `DISCORD_JOB=on` and all Discord settings are present. Each person has a switch (`dmEnabled`, migration `20270109000000_discord_dm`).
 - A wrong bot token or a rate limit pauses sending and loses nothing. "Does not accept messages" fails at once. Discord's answers are never stored or logged.
+
+## 103. UI/UX Phases 7-9, deploy hardening, Create menu (2026-12-23, DEPLOYED UP TO PR #40; TESTED; TYPE-CHECKED; NOT CLICKED IN A BROWSER)
+
+- Details per phase are in `docs/UI-UX-AUDIT.md` section 12. In short: consistency sweep (7), Home streaming and Combobox (7b), deploy of the commit's own image with automatic rollback (8), streaming on deal, Pipeline, HR and Department plus withdrawing a leave extension (9), Create menu in the top bar (`createActions` in `lib/nav.ts`, PR #40).
+- PRs #34, #36 and #37 were merged into branches that had already gone into `main`, so `main` did not get them. #34 arrived with PR #39. **Next 15 / React 19 (#36) and zod 4 (#37) are still NOT in `main`** (parked in the local branch `upgrade/next-15-main`, not verified). Always target `main` directly.
+
+## 104. Task acknowledgement (2026-12-23, WRITTEN, NOT MERGED; RULES AND WIRING TESTED; MIGRATION NOT APPLIED TO A DATABASE HERE; NOT CLICKED IN A BROWSER)
+
+- Migration `20270105000000_task_acknowledge` (additive): `Task.ackRequired` (default false), `Task.acknowledgedAt`. Older tasks keep `ackRequired = false`: they are not asked about and not shown as confirmed.
+- Rules in `lib/task-ack.ts`. `ackOnAssign` must be spread into EVERY write that gives a task an owner (task form, lead follow-up, project task, recurring tasks, reassign); `tests/task-ack.test.ts` checks this.
+- UI: confirm card on the task, "Seen by owner" in Details, "Not confirmed" view on `/tasks`, "New: confirm you have seen it" in My work. The creator and the last assigner are notified (`task.acknowledged`).
+- Not included: reminders for unconfirmed tasks, declining a task, review and evidence steps (rest of D-7).
+- Known gap against `WORKFLOWS.md` section 1: cancelling a task does not ask for a reason yet; blocking does.

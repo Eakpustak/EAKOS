@@ -23,6 +23,8 @@ Required concepts:
 
 Assignment is not acknowledgement. If explicit acceptance is required for a particular work type, model it as a separate event/state rather than assuming task assignment means the person accepted it.
 
+Implemented for tasks (`lib/task-ack.ts`): when someone else assigns a task, its owner is asked to confirm they have seen it. It is a separate event with its own time, not a status. Only the owner can confirm; the owner changing the status also counts; reassigning asks the new owner again. It means "seen", not "agreed": a task still cannot be declined.
+
 ## 2. Cross-department handover lifecycle
 
 ### Creation
