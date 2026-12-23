@@ -3,7 +3,7 @@ import { FileQuestion } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <main style={{ maxWidth: "32rem" }}>
+    <main className="measure">
       <div className="empty-state">
         <span className="ico"><FileQuestion className="ic" aria-hidden="true" /></span>
         <h3>Page not found</h3>

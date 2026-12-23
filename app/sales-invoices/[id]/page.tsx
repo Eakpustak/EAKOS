@@ -18,6 +18,7 @@ import { STAGE_LABEL, isRemindable } from "@/lib/invoice-reminders";
 import { gstTaxRows, stateLabel, type GstMode } from "@/lib/gst";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Sales invoice" };
 const EVENT_LABEL: Record<string, string> = { send: "Sent to client", pay: "Payment recorded", cancel: "Cancelled" };
 
 export default async function SalesInvoiceDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
@@ -62,7 +63,7 @@ export default async function SalesInvoiceDetail({ params, searchParams }: { par
               {gst && <div><dt>GST</dt><dd>{gst === "INTRA" ? "Within the state (CGST + SGST)" : "Between states (IGST)"} · place of supply {x.placeOfSupply ? stateLabel(x.placeOfSupply) : "—"}{x.buyerGstin ? ` · client GSTIN ${x.buyerGstin}` : " · unregistered client"}</dd></div>}
               {x.quotation && <div><dt>From quotation</dt><dd><Link href={`/quotations/${x.quotation.id}`}>{x.quotation.number}</Link></dd></div>}
             </dl>
-            {x.notes && <p style={{ whiteSpace: "pre-line" }}><b>Notes</b><br />{x.notes}</p>}
+            {x.notes && <p className="pre-line"><b>Notes</b><br />{x.notes}</p>}
           </div></section>
           <section className="table-wrap"><div className="table-scroll">
             <table className="responsive">

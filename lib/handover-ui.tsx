@@ -22,11 +22,11 @@ function todayUtcStr() {
  * `actions` (UI/UX Phase 6, B2) renders inline buttons for a row, e.g. Accept / Ask for clarification for the receiver. It returns
  * null for rows the viewer cannot act on.
  */
-export function HandoverTable<R extends Row>({ rows, empty, ackHours, children, actions }: { rows: R[]; empty: string; ackHours: number; children?: React.ReactNode; actions?: (h: R) => React.ReactNode }) {
+export function HandoverTable<R extends Row>({ rows, empty, emptyAction, ackHours, children, actions }: { rows: R[]; empty: string; emptyAction?: React.ReactNode; ackHours: number; children?: React.ReactNode; actions?: (h: R) => React.ReactNode }) {
   if (rows.length === 0) {
     return (
       <div className="table-wrap">
-        <EmptyState icon={Handshake} title="Nothing here">{empty}</EmptyState>
+        <EmptyState icon={Handshake} title="Nothing here" action={emptyAction}>{empty}</EmptyState>
       </div>
     );
   }

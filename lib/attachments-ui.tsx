@@ -35,7 +35,7 @@ export async function AttachmentsCard({ type, id, userId, status }: { type: Pare
         {files.length === 0 && <li className="muted">No files yet.</li>}
       </ul>
       {files.length < MAX_PER_PARENT && (
-        <form action={uploadAttachment} className="stack" style={{ marginTop: ".75rem" }}>
+        <form action={uploadAttachment} className="stack mt-3">
           <input type="hidden" name="parentType" value={type} />
           <input type="hidden" name="parentId" value={id} />
           <label className="sr-only" htmlFor={`file-${type}`}>File</label>

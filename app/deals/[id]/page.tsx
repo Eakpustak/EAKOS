@@ -33,6 +33,7 @@ import { loadDealTimeline } from "@/lib/deal-timeline-server";
 import { changeStage, createFollowUpTask, logInteraction, reassignLead, setFollowUp } from "../../leads/actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Deal" };
 
 export default async function DealPage({
   params, searchParams,
@@ -522,7 +523,7 @@ async function MeetingsCard({ userId, leadId }: { userId: string; leadId: string
     select: { id: true, title: true, status: true, startsAt: true, endsAt: true },
   });
   return (
-    <section className="card" aria-labelledby="mtg-h" style={{ marginBottom: "1rem" }}>
+    <section className="card mb-4" aria-labelledby="mtg-h">
       <div className="card-head"><h2 id="mtg-h">Meetings</h2><Link className="btn sm" href={`/meetings/new?leadId=${encodeURIComponent(leadId)}`}>Schedule meeting</Link></div>
       <div className="card-body">
         {rows.length === 0 ? <p className="muted">No meeting is linked to this deal that you organise or are invited to.</p> : (

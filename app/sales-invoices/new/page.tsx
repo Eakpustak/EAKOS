@@ -14,6 +14,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { saveInvoice } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New invoice" };
 
 export default async function NewSalesInvoice({ searchParams }: { searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
@@ -32,7 +33,7 @@ export default async function NewSalesInvoice({ searchParams }: { searchParams: 
         {leadId ? <input type="hidden" name="leadId" value={leadId} /> : null}
         {projectId ? <input type="hidden" name="projectId" value={projectId} /> : null}
         <InvoiceFields v={{ ...(dealClient ? { clientId: dealClient } : {}), ...searchParams }} clients={clients} today={todayStr()} />
-        <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href="/sales-invoices">Cancel</Link></div>
+        <div className="btn-row mt-4"><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href="/sales-invoices">Cancel</Link></div>
       </form>
     </Shell>
   );

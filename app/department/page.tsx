@@ -13,6 +13,7 @@ import { headDepartmentIdsOf, sortPeople } from "@/lib/assignment";
 import { reassignTask } from "../tasks/actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Department" };
 
 /**
  * The department head's desk: work that arrived for the department, who is doing what, what is late, what is done.

@@ -18,7 +18,7 @@ export async function TwoStepCard({ user }: { user: U }) {
   const qr = pending?.secret ? await QRCode.toString(otpauthUri(pending.secret, user.email), { type: "svg", margin: 1, width: 180, errorCorrectionLevel: "M" }) : null;
 
   return (
-    <section className="card form-narrow" aria-labelledby="two-step-h" id="two-step" style={{ marginBottom: "1.5rem" }}>
+    <section className="card form-narrow mb-6" aria-labelledby="two-step-h" id="two-step">
       <div className="card-head">
         <h2 id="two-step-h"><ShieldCheck className="ic" aria-hidden="true" /> Two-step sign-in</h2>
         {user.totpEnabledAt ? <span className="badge ok">On</span> : <span className="badge">Off</span>}

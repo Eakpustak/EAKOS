@@ -12,6 +12,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { editMeeting } from "../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Change meeting" };
 type P = { error?: string; title?: string; agenda?: string; start?: string; durationMinutes?: string; guests?: string; colleagueIds?: string };
 
 export default async function EditMeeting({ params, searchParams }: { params: { id: string }; searchParams: P }) {

@@ -12,6 +12,7 @@ import { MAX_REVIEW_TEXT, RATING_LABEL, availableReviewActions, reviewRole, revi
 import { actOnReview } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Performance review" };
 
 const Rating = ({ name, value, required }: { name: string; value?: number | null; required?: boolean }) => (
   <fieldset className="radio-list"><legend>Rating{required ? " *" : ""}</legend>
@@ -48,7 +49,7 @@ export default async function ReviewPage({ params, searchParams }: { params: { i
               <ConfirmSubmit label="Submit self review" title="Submit your self review?" message="You cannot change it afterwards. Your reviewer will see it." confirmLabel="Submit" />
             </form>
           ) : see.self && r.selfSubmittedAt ? (
-            <><p style={{ whiteSpace: "pre-line" }}>{r.selfText}</p><p className="muted">Rating {r.selfRating} – {RATING_LABEL[r.selfRating ?? 0]} · submitted {fmtDateTime(r.selfSubmittedAt)}</p></>
+            <><p className="pre-line">{r.selfText}</p><p className="muted">Rating {r.selfRating} – {RATING_LABEL[r.selfRating ?? 0]} · submitted {fmtDateTime(r.selfSubmittedAt)}</p></>
           ) : <p className="muted">{role === "employee" ? "Not submitted." : "Not submitted yet."}</p>}
         </div></section>
 
@@ -62,7 +63,7 @@ export default async function ReviewPage({ params, searchParams }: { params: { i
               <div className="btn-row"><SubmitButton className="ghost">Save draft</SubmitButton></div>
             </form>
           ) : see.manager && r.managerText ? (
-            <><p style={{ whiteSpace: "pre-line" }}>{r.managerText}</p><p className="muted">Rating {r.managerRating} – {RATING_LABEL[r.managerRating ?? 0]}{r.sharedAt ? ` · shared ${fmtDateTime(r.sharedAt)}` : " · draft, not shared"}</p></>
+            <><p className="pre-line">{r.managerText}</p><p className="muted">Rating {r.managerRating} – {RATING_LABEL[r.managerRating ?? 0]}{r.sharedAt ? ` · shared ${fmtDateTime(r.sharedAt)}` : " · draft, not shared"}</p></>
           ) : <p className="muted">{role === "employee" ? "Not shared with you yet." : "Not written yet."}</p>}
           {acts.includes("share") && (
             <form action={actOnReview}><input type="hidden" name="id" value={r.id} /><input type="hidden" name="action" value="share" />
@@ -80,7 +81,7 @@ export default async function ReviewPage({ params, searchParams }: { params: { i
                 <div className="btn-row"><SubmitButton>I have read my review</SubmitButton></div>
               </form>
             ) : r.acknowledgedAt ? (
-              <><p className="muted">Acknowledged {fmtDateTime(r.acknowledgedAt)}</p>{r.employeeComment && <p style={{ whiteSpace: "pre-line" }}>{r.employeeComment}</p>}</>
+              <><p className="muted">Acknowledged {fmtDateTime(r.acknowledgedAt)}</p>{r.employeeComment && <p className="pre-line">{r.employeeComment}</p>}</>
             ) : <p className="muted">Waiting for {r.employee.displayName} to read it.</p>}
           </div></section>
         )}

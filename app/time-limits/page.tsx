@@ -19,10 +19,10 @@ const SOURCE_NOTE = { saved: "Saved here", env: "From the server setting HANDOVE
 
 function Section({ id, title, description, group, sla, sp, action }: { id: string; title: string; description: string; group: SlaGroup; sla: SlaResolved; sp: SP; action: (f: FormData) => Promise<void> }) {
   return (
-    <section className="card" style={{ marginTop: "1.25rem" }} aria-labelledby={id}>
+    <section className="card mt-5" aria-labelledby={id}>
       <div className="card-head"><h2 id={id}>{title}</h2></div>
       <div className="card-body">
-        <p className="muted" style={{ marginTop: 0 }}>{description}</p>
+        <p className="muted mt-0">{description}</p>
         <form action={action} className="form-narrow">
           {fieldsOf(group).map((f: SlaField) => {
             const m = SLA_FIELDS[f];

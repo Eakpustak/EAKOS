@@ -10,6 +10,7 @@ import { submitExpense } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New expense" };
 
 type P = { amount?: string; currency?: string; category?: string; date?: string; description?: string; evidenceRef?: string; clientToken?: string };
 

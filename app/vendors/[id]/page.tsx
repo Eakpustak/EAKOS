@@ -14,6 +14,7 @@ import { VendorFields } from "../vendor-form";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Vendor" };
 
 export default async function VendorDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
@@ -35,7 +36,7 @@ export default async function VendorDetail({ params, searchParams }: { params: {
             <VendorFields v={shown} />
             <div className="btn-row"><SubmitButton >Save changes</SubmitButton><Link className="btn ghost" href="/vendors">Back</Link></div>
           </form>
-          <form action={setVendorStatus} className="panel form-narrow" style={{ marginTop: "1rem" }}>
+          <form action={setVendorStatus} className="panel form-narrow mt-4">
             <input type="hidden" name="id" value={v.id} />
             <input type="hidden" name="to" value={v.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"} />
             <h2>{v.status === "ACTIVE" ? "Deactivate" : "Reactivate"}</h2>
@@ -59,7 +60,7 @@ export default async function VendorDetail({ params, searchParams }: { params: {
           </div>
         </section>
       )}
-      <p className="hint" style={{ marginTop: "1rem" }}>Added by <Person name={v.createdBy.displayName} /> on <span className="num">{fmtDateTime(v.createdAt)}</span>. Last changed <span className="num">{fmtDateTime(v.updatedAt)}</span>.</p>
+      <p className="hint mt-4">Added by <Person name={v.createdBy.displayName} /> on <span className="num">{fmtDateTime(v.createdAt)}</span>. Last changed <span className="num">{fmtDateTime(v.updatedAt)}</span>.</p>
     </Shell>
   );
 }

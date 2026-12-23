@@ -12,6 +12,7 @@ import { EQUIPMENT_CATEGORIES, EQUIPMENT_STATUSES, EQUIPMENT_STATUS_LABEL, type 
 import { addEquipment } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Equipment" };
 
 /** Managers see the whole register; everyone else sees what they hold. */
 export default async function EquipmentPage({ searchParams }: { searchParams: { error?: string; ok?: string; status?: string; q?: string } }) {
@@ -31,7 +32,7 @@ export default async function EquipmentPage({ searchParams }: { searchParams: { 
       <PageHeader title={manage ? "Equipment" : "My equipment"} description={manage ? "Laptops, phones and other company equipment, and who holds them." : "Company equipment handed to you. Tell Operations if something is wrong."} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {manage && (
-        <form className="filters" method="get" style={{ marginBottom: "1rem" }}>
+        <form className="filters mb-4" method="get">
           <Field id="q" label="Search"><input id="q" name="q" defaultValue={q} placeholder="Tag, name, serial or person" /></Field>
           <Field id="status" label="Status"><select id="status" name="status" defaultValue={status}><option value="">All but retired</option>{EQUIPMENT_STATUSES.map((s) => <option key={s} value={s}>{EQUIPMENT_STATUS_LABEL[s]}</option>)}</select></Field>
           <div className="btn-row"><SubmitButton className="ghost">Filter</SubmitButton></div>

@@ -11,6 +11,7 @@ import { createLead } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New lead" };
 
 type P = {
   organizationName?: string; contactName?: string; contactEmail?: string; contactPhone?: string;

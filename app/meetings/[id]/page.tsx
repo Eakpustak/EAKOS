@@ -17,6 +17,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { cancelMeeting, completeMeeting, markMeetingMissed, respondToMeeting, retryCalendar } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Meeting" };
 const RESP: Record<string, string> = { PENDING: "Not answered", ACCEPTED: "Will attend", DECLINED: "Cannot attend" };
 
 export default async function MeetingPage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
@@ -54,8 +55,8 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
             <dt>Calendar</dt><dd>{syncLabel(m.syncStatus, gaveUp)}{manage && m.syncError && m.syncStatus === "FAILED" ? <span className="sub-line muted">{m.syncError}</span> : null}</dd>
             {m.lead && canAccessDealLink(user, m.lead) && (<><dt>Deal</dt><dd><Link href={`/deals/${m.lead.id}`}>{m.lead.organizationName}</Link></dd></>)}
           </dl>
-          {m.agenda && <><h3>Agenda</h3><p style={{ whiteSpace: "pre-wrap" }}>{m.agenda}</p></>}
-          {m.outcome && <><h3>{m.status === "CANCELLED" ? "Reason for cancelling" : "Outcome"}</h3><p style={{ whiteSpace: "pre-wrap" }}>{m.outcome}</p></>}
+          {m.agenda && <><h3>Agenda</h3><p className="pre-wrap">{m.agenda}</p></>}
+          {m.outcome && <><h3>{m.status === "CANCELLED" ? "Reason for cancelling" : "Outcome"}</h3><p className="pre-wrap">{m.outcome}</p></>}
           {manage && m.syncStatus !== "SYNCED" && m.syncStatus !== "SKIPPED" && (
             <form action={retryCalendar}><input type="hidden" name="id" value={m.id} /><SubmitButton className="btn ghost">Send to Google Calendar again</SubmitButton></form>
           )}

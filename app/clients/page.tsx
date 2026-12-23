@@ -12,9 +12,11 @@ import Link from "next/link";
 import { MAX_CLIENT_NAME } from "@/lib/clients";
 import { STATE_OPTIONS } from "@/lib/gst";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { createClient, setClientStatus } from "../sales-invoices/actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Clients" };
 
 type P = { error?: string; ok?: string; name?: string; email?: string; phone?: string; address?: string; taxId?: string; stateCode?: string };
 
@@ -29,7 +31,7 @@ export default async function Clients({ searchParams }: { searchParams: P }) {
       <PageHeader title="Clients" description={manage ? "People and companies you invoice." : "Read-only. Finance maintains this list."} />
       <Flash error={v.error} ok={v.ok} />
       {manage && (
-        <form action={createClient} className="panel form-narrow" style={{ marginBottom: "1.5rem" }}>
+        <form action={createClient} className="panel form-narrow mb-6">
           <input type="hidden" name="clientToken" value={randomUUID()} />
           <div className="form-grid">
             <div className="full"><Field id="name" label="Client name" required><input id="name" name="name" required maxLength={MAX_CLIENT_NAME} autoComplete="off" defaultValue={v.name ?? ""} /></Field></div>
@@ -63,7 +65,9 @@ export default async function Clients({ searchParams }: { searchParams: P }) {
                       <form action={setClientStatus}>
                         <input type="hidden" name="id" value={c.id} />
                         <input type="hidden" name="to" value={c.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"} />
-                        <SubmitButton className="quiet sm">{c.status === "ACTIVE" ? "Deactivate" : "Reactivate"}</SubmitButton>
+                        {c.status === "ACTIVE"
+                          ? <ConfirmSubmit danger label="Deactivate" title="Deactivate this client?" message={`${c.name} can no longer be picked for new invoices or quotations. You can reactivate it later.`} confirmLabel="Deactivate" />
+                          : <SubmitButton className="quiet sm">Reactivate</SubmitButton>}
                       </form>
                     </td>
                   )}

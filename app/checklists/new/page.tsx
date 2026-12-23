@@ -12,6 +12,7 @@ import { createCase } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New checklist" };
 
 type P = { error?: string; subjectId?: string; type?: string; effectiveDate?: string; clientToken?: string };
 
@@ -52,7 +53,7 @@ export default async function NewChecklist({ searchParams }: { searchParams: P }
       <section className="section form-narrow" aria-labelledby="tpl-h">
         <h2 id="tpl-h">Steps that will be created</h2>
         {CASE_TYPES.map((t) => (
-          <div key={t} style={{ marginTop: ".75rem" }}>
+          <div className="mt-3" key={t}>
             <h3 style={{ fontSize: ".9rem" }}>{caseTypeLabel(t)}</h3>
             <ul>{TEMPLATES[t].map((i) => <li key={i.title}>{i.title}</li>)}</ul>
           </div>

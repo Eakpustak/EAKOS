@@ -15,11 +15,11 @@ export function Letterhead({ t, children }: { t: Template; children: ReactNode }
         )}
         <h1 style={{ color: t.accentColor }}>{t.companyName}</h1>
         {t.tagline && <div>{t.tagline}</div>}
-        {t.address && <div style={{ whiteSpace: "pre-line" }}>{t.address}</div>}
+        {t.address && <div className="pre-line">{t.address}</div>}
         {line && <div>{line}</div>}
         {t.taxId && <div>{t.gst ? "GSTIN" : "Tax no."} {t.taxId}</div>}
       </div>
-      <div style={{ textAlign: "right" }}>{children}</div>
+      <div className="text-right">{children}</div>
     </header>
   );
 }
@@ -28,7 +28,7 @@ export function Letterhead({ t, children }: { t: Template; children: ReactNode }
 export function DocFooter({ t, payment }: { t: Template; payment?: boolean }) {
   return (
     <>
-      {payment && t.paymentInfo && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Payment information</b><br />{t.paymentInfo}</p>}
+      {payment && t.paymentInfo && <p className="pre-line mt-6"><b>Payment information</b><br />{t.paymentInfo}</p>}
       {t.footerText && <p className="invoice-foot" style={{ whiteSpace: "pre-line", borderTopColor: t.accentColor } as CSSProperties}>{t.footerText}</p>}
     </>
   );

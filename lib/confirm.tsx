@@ -4,8 +4,8 @@ import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
 
 /** Confirm button inside the dialog. Must render inside the form so it can see the form's pending state. */
-function ConfirmButtons({ confirmLabel, danger, onDone, onCancel }: {
-  confirmLabel: string; danger?: boolean; onDone: () => void; onCancel: () => void;
+function ConfirmButtons({ confirmLabel, danger, onDone, onCancel, name, value }: {
+  confirmLabel: string; danger?: boolean; onDone: () => void; onCancel: () => void; name?: string; value?: string;
 }) {
   const { pending } = useFormStatus();
   const was = useRef(false);
@@ -18,7 +18,7 @@ function ConfirmButtons({ confirmLabel, danger, onDone, onCancel }: {
   return (
     <div className="dlg-foot">
       <button type="button" className="quiet" autoFocus onClick={onCancel} disabled={pending}>Cancel</button>
-      <button type="submit" className={danger ? "danger" : ""} disabled={pending} aria-busy={pending || undefined}>
+      <button type="submit" name={name} value={value} className={danger ? "danger" : ""} disabled={pending} aria-busy={pending || undefined}>
         {pending && <Loader2 className="ic spin" aria-hidden="true" />}{confirmLabel}
       </button>
     </div>
@@ -62,22 +62,28 @@ export function ReasonSubmit({
   );
 }
 
-/** Submit button that asks for confirmation in a dialog before the surrounding form posts. */
+/**
+ * Submit button that asks for confirmation in a dialog before the surrounding form posts.
+ * `name`/`value` go on the confirming button, for forms whose buttons choose the action. `buttonClass` replaces the row style.
+ */
 export function ConfirmSubmit({
-  label, title, message, confirmLabel, danger,
-}: { label: string; title: string; message: string; confirmLabel: string; danger?: boolean }) {
+  label, title, message, confirmLabel, danger, name, value, buttonClass, ariaLabel,
+}: {
+  label: string; title: string; message: string; confirmLabel: string; danger?: boolean;
+  name?: string; value?: string; buttonClass?: string; ariaLabel?: string;
+}) {
   const dlg = useRef<HTMLDialogElement>(null);
   const id = useId();
   const close = () => dlg.current?.close();
   return (
     <>
-      <button type="button" className={`quiet sm${danger ? " danger-text" : ""}`} onClick={() => dlg.current?.showModal()}>{label}</button>
+      <button type="button" className={buttonClass ?? `quiet sm${danger ? " danger-text" : ""}`} aria-label={ariaLabel} onClick={() => dlg.current?.showModal()}>{label}</button>
       <dialog ref={dlg} aria-labelledby={`${id}-t`} onClick={(e) => { if (e.target === dlg.current) close(); }} onCancel={(e) => {
         // Escape must not dismiss a dialog while the action is running.
         if (dlg.current?.querySelector("[aria-busy='true']")) e.preventDefault();
       }}>
         <div className="dlg-body"><h2 id={`${id}-t`}>{title}</h2><p>{message}</p></div>
-        <ConfirmButtons confirmLabel={confirmLabel} danger={danger} onDone={close} onCancel={close} />
+        <ConfirmButtons confirmLabel={confirmLabel} danger={danger} name={name} value={value} onDone={close} onCancel={close} />
       </dialog>
     </>
   );

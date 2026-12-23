@@ -15,6 +15,7 @@ import { todayStr } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Leads" };
 type SP = Record<string, string | string[] | undefined>;
 const TZ = process.env.APP_TZ || "Asia/Kolkata";
 
@@ -56,7 +57,7 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
         <Field id="to" label="Created to"><input id="to" name="to" type="date" defaultValue={f.to} /></Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton>{isFiltered(f) && <Link className="btn quiet" href={listHref("/leads", { scope: f.scope === "all" ? "all" : "" })}>Clear</Link>}</div>
       </form>
-      <LeadTable rows={rows} empty={isFiltered(f) ? "No lead matches these filters." : "No leads yet. Add the first one."} />
+      <LeadTable rows={rows} emptyAction={!isFiltered(f) && can(user, "sales.leads.create") && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>} empty={isFiltered(f) ? "No lead matches these filters." : "No leads yet. Add the first one."} />
       <Pager page={f.page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/leads", { ...keep, page: p > 1 ? p : null })} />
     </Shell>
   );

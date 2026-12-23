@@ -13,6 +13,7 @@ import { removeHoliday, updateHoliday } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Edit holiday" };
 
 export default async function EditHoliday({ params, searchParams }: { params: { id: string }; searchParams: { error?: string } }) {
   const user = await requireUser();
@@ -39,9 +40,9 @@ export default async function EditHoliday({ params, searchParams }: { params: { 
         {h.recurring && <span className="hint">This repeats from {date.slice(0, 4)} onward. Changes here apply to every repeat.</span>}
         <div className="btn-row"><SubmitButton>Save changes</SubmitButton><Link className="btn ghost" href={back}>Cancel</Link></div>
       </form>
-      <form action={removeHoliday} className="panel form-narrow" style={{ marginTop: "1.5rem" }}>
+      <form action={removeHoliday} className="panel form-narrow mt-6">
         <input type="hidden" name="id" value={h.id} />
-        <h2 style={{ margin: "0 0 .5rem" }}>Remove this holiday</h2>
+        <h2 className="m-0 mb-2">Remove this holiday</h2>
         <p className="muted">{h.recurring ? "It will disappear from every year, including past years it repeated in." : "It will disappear from the calendar."} The removal is recorded in the audit log.</p>
         <ConfirmSubmit label="Remove holiday" title={`Remove ${h.name}?`} message={h.recurring ? "This holiday repeats every year. Removing it removes it from all years." : "This removes the holiday from the calendar."} confirmLabel="Remove" danger />
       </form>

@@ -9,6 +9,7 @@ import { submitService } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New service request" };
 
 type P = { error?: string; title?: string; description?: string; category?: string; priority?: string; clientToken?: string };
 

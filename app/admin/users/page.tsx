@@ -11,6 +11,7 @@ import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { createUser } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Manage people" };
 const PAGE_SIZE = 30;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -36,7 +37,7 @@ export default async function ManageUsers({ searchParams }: { searchParams: SP }
     <Shell>
       <PageHeader title="Manage people" crumbs={[{ label: "Administration" }, { label: "Manage people" }]} description="Add people and set their departments. A new person must choose their own password at first sign-in." />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
-      <details className="card" open={!!param(searchParams.error)} style={{ marginBottom: "1rem" }}>
+      <details className="card mb-4" open={!!param(searchParams.error)}>
         <summary className="card-body"><b>Add a person</b></summary>
         <form action={createUser} className="card-body form-narrow">
           <div className="form-grid">

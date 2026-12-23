@@ -15,6 +15,7 @@ import { submitLeave } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Request leave" };
 
 type P = { leaveType?: string; startDate?: string; endDate?: string; reason?: string; clientToken?: string };
 
@@ -30,7 +31,7 @@ export default async function NewLeave({ searchParams }: { searchParams: P }) {
     <Shell>
       <PageHeader title="Request leave" crumbs={[{ label: "Leave", href: "/leave" }, { label: "Request leave" }]}
         description="Your department head decides. You are told the outcome here; nothing is approved until they respond." />
-      {holidays.length > 0 && <p className="hint" style={{ marginBottom: "1rem" }}>Upcoming company holidays: {holidays.map((h) => `${fmtDate(new Date(`${h.date}T00:00:00.000Z`))} ${h.name}`).join(" · ")}. {dayCount === "calendar" ? " They still count as leave days." : " They are not charged to your balance."}</p>}
+      {holidays.length > 0 && <p className="hint mb-4">Upcoming company holidays: {holidays.map((h) => `${fmtDate(new Date(`${h.date}T00:00:00.000Z`))} ${h.name}`).join(" · ")}. {dayCount === "calendar" ? " They still count as leave days." : " They are not charged to your balance."}</p>}
       <ActionForm action={submitLeave} className="panel form-narrow">
         <p className="form-legend"><span className="req" aria-hidden="true">*</span> Required field</p>
         <input type="hidden" name="clientToken" value={v.clientToken || randomUUID()} />

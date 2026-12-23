@@ -11,6 +11,7 @@ import { auditView, readPerson } from "@/lib/presence-server";
 import { LastSeen, PresenceBadge, PresenceNotice, fmtClock } from "@/lib/presence-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Activity" };
 
 export default async function PersonActivity({ params }: { params: { id: string } }) {
   const user = await requireUser();
@@ -48,7 +49,7 @@ export default async function PersonActivity({ params }: { params: { id: string 
         <div className="stat"><span className="stat-top">Sign-ins recorded</span><span className="stat-num">{status?.loginCount ?? 0}</span><span className="stat-note">Counted from when this feature started</span></div>
       </div>
 
-      <section className="card" style={{ marginBottom: "1rem" }} aria-labelledby="days-h">
+      <section className="card mb-4" aria-labelledby="days-h">
         <div className="card-head"><h2 id="days-h">Last 14 days</h2></div>
         {rows.length === 0 ? (
           <EmptyState icon={Activity} title="Nothing recorded yet">Time is recorded while the portal is open in a browser. It will appear here from the next time {own ? "you use" : "they use"} it.</EmptyState>

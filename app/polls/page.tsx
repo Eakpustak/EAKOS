@@ -6,11 +6,13 @@ import { can } from "@/lib/permissions";
 import { Flash } from "@/lib/task-ui";
 import { EmptyState, Field, PageHeader } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { fmtDate, todayStr } from "@/lib/tasks";
 import { MAX_OPTIONS, canSeeResults, isOpen, tally } from "@/lib/polls";
 import { closePoll, createPoll, vote } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Polls" };
 
 /** Company polls: everyone may vote; results follow lib/polls.ts canSeeResults. Voter names are shown only on named polls, only to the creator. */
 export default async function Polls({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
@@ -68,7 +70,7 @@ export default async function Polls({ searchParams }: { searchParams: { error?: 
                     ))}
                   </ul>
                 ) : <p className="muted">{voted ? "Thanks for voting. Results are shown when the poll closes." : "This poll closed before you voted."}</p>}
-                {open && p.createdById === user.id && <form action={closePoll}><input type="hidden" name="pollId" value={p.id} /><SubmitButton className="quiet sm">Close now</SubmitButton></form>}
+                {open && p.createdById === user.id && <form action={closePoll}><input type="hidden" name="pollId" value={p.id} /><ConfirmSubmit label="Close now" title="Close this poll?" message="Nobody can vote after it closes." confirmLabel="Close poll" /></form>}
               </div></section>
             );
           })}

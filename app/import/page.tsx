@@ -8,6 +8,7 @@ import { runImport } from "./actions";
 import { ImportForm } from "./import-form";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Bulk import" };
 
 const SECTIONS: { kind: ImportKind; title: string; noun: string; key: Parameters<typeof can>[1]; note: string }[] = [
   { kind: "people", title: "People", noun: "accounts", key: "admin.users.manage", note: "Departments and \"head of\" take department names separated by ;. Nobody gets a password: each person uses \"Forgot password?\" on the sign-in page (email must be set up), or you set a temporary password on their page." },

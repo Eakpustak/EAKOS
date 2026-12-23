@@ -14,10 +14,11 @@ import { BalanceList } from "@/lib/leave-balance-ui";
 import { actOnLeave, decideLeaveExtension, requestLeaveChange } from "../actions";
 import { CHANGE_KIND_LABEL, CHANGE_STATUS_LABEL, addDaysStr, changeOptions, decideExtension, leavePhase, onLeaveBanner, type ChangeKind } from "@/lib/leave-change";
 import { LeaveChangeDialog } from "@/lib/leave-change-ui";
-import { ReasonSubmit } from "@/lib/confirm";
+import { ReasonSubmit, ConfirmSubmit } from "@/lib/confirm";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Leave request" };
 
 export default async function LeaveDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const user = await requireUser();
@@ -116,7 +117,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                     <input type="hidden" name="leaveId" value={l.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the request. The history is kept.</p>
-                    <SubmitButton  className="quiet danger-text">Cancel request</SubmitButton>
+                    <ConfirmSubmit danger buttonClass="quiet danger-text" label="Cancel request" title="Cancel this leave request?" message="The request is withdrawn. The history is kept." confirmLabel="Cancel request" />
                   </form>
                 )}
               </div>
@@ -133,7 +134,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
                     {opts.extend && <LeaveChangeDialog action={requestLeaveChange} leaveId={l.id} kind="EXTEND" label="Request extension" title="Request an extension" dateLabel="New last day of leave" min={opts.extend.min} max={opts.extend.max} defaultDate={opts.extend.min} start={ymd(l.startDate)} end={ymd(l.endDate)} reasonRequired />}
                   </div>
                 )}
-                {!opts.blocked && <p className="muted" style={{ marginTop: ".5rem" }}>Returning early or shortening applies straight away. An extension needs a head of {l.approverDepartment.name} to approve it.</p>}
+                {!opts.blocked && <p className="muted mt-2">Returning early or shortening applies straight away. An extension needs a head of {l.approverDepartment.name} to approve it.</p>}
               </div>
             </section>
           )}
@@ -143,7 +144,7 @@ export default async function LeaveDetail({ params, searchParams }: { params: { 
               <div className="card-body">
                 <p>{l.requester.displayName} asks to extend to <b>{fmtDate(pendingChange.toEnd)}</b> ({leaveDays(l.startDate, pendingChange.toEnd)} days in total).</p>
                 {pendingChange.reason && <p className="desc">“{pendingChange.reason}”</p>}
-                <div className="row-actions" style={{ marginTop: ".75rem" }}>
+                <div className="row-actions mt-3">
                   <form action={decideLeaveExtension}><input type="hidden" name="changeId" value={pendingChange.id} /><input type="hidden" name="action" value="approve" /><SubmitButton>Approve extension</SubmitButton></form>
                   <form action={decideLeaveExtension}><input type="hidden" name="changeId" value={pendingChange.id} /><input type="hidden" name="action" value="reject" />
                     <ReasonSubmit label="Reject" danger title="Reject this extension?" message="The leave keeps its current dates. The requester is told your reason." fieldLabel="Reason" maxLength={MAX_REASON} confirmLabel="Reject extension" />

@@ -13,6 +13,7 @@ import { createRenewal } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Add renewal" };
 type P = { error?: string; name?: string; category?: string; vendorId?: string; amount?: string; currency?: string; cycle?: string; renewalDate?: string; reminderDays?: string; clientToken?: string };
 
 export default async function NewRenewal({ searchParams }: { searchParams: P }) {

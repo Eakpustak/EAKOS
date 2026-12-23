@@ -12,6 +12,7 @@ import { ContentList } from "@/lib/hub-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Company hub" };
 const PAGE_SIZE = 20;
 type SP = Record<string, string | string[] | undefined>;
 

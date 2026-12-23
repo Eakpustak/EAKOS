@@ -17,8 +17,8 @@ export function QuoteStatusBadge({ status, validUntil, today }: { status: string
 }
 
 type Row = { id: string; number: string; totalMinor: number; currency: string; issueDate: Date; validUntil: Date; status: string; client: { name: string } };
-export function QuoteTable({ rows, today, empty }: { rows: Row[]; today: string; empty: string }) {
-  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={FileText} title="Nothing here">{empty}</EmptyState></div>;
+export function QuoteTable({ rows, today, empty, emptyAction }: { rows: Row[]; today: string; empty: string; emptyAction?: React.ReactNode }) {
+  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={FileText} title="Nothing here" action={emptyAction}>{empty}</EmptyState></div>;
   return (
     <div className="table-wrap"><div className="table-scroll">
       <table className="responsive">
@@ -77,12 +77,12 @@ export function QuoteFields({ v, clients, today, defaultValidUntil, deal }: { v:
         </Field>
       </div>
       <LineFields v={v} />
-      <div className="full" style={{ marginTop: "1rem" }}>
+      <div className="full mt-4">
         <Field id="terms" label="Terms and conditions" hint={`Shown on the printed quotation. Plain text, up to ${MAX_TERMS} characters.`}>
           <textarea id="terms" name="terms" rows={5} maxLength={MAX_TERMS} defaultValue={v.terms ?? ""} />
         </Field>
       </div>
-      <div className="full" style={{ marginTop: "1rem" }}>
+      <div className="full mt-4">
         <Field id="notes" label="Internal notes" hint="Not printed. No bank or card details.">
           <textarea id="notes" name="notes" rows={3} maxLength={1000} defaultValue={v.notes ?? ""} />
         </Field>

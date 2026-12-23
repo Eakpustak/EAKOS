@@ -12,6 +12,7 @@ import { todayStr } from "@/lib/tasks";
 import { savePulse } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Edit company update" };
 
 export default async function EditPulse({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();

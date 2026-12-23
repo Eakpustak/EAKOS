@@ -13,6 +13,7 @@ import { formatMoney, periodLabel, summariseMonth, validatePeriod } from "@/lib/
 import { generatePayslips, publishDrafts } from "../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Payroll" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function PayrollMonth({ params, searchParams }: { params: { period: string }; searchParams: SP }) {
@@ -33,11 +34,11 @@ export default async function PayrollMonth({ params, searchParams }: { params: {
       <PageHeader title={`Payroll: ${periodLabel(period)}`} crumbs={[{ label: "Salary & payslips", href: "/salary?view=payroll" }, { label: periodLabel(period) }]}
         description="Drafts use each person's salary in force on the 1st and subtract approved unpaid leave. Only published payslips are visible to employees." />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
-      <div className="stats" style={{ marginBottom: "1.5rem" }}>
+      <div className="stats mb-6">
         <div className="stat"><span className="stat-top">Payslips</span><span className="stat-num">{s.count}</span><span className="stat-note">{s.draft} draft · {s.published} published · {s.paid} paid</span></div>
         <div className="stat"><span className="stat-top">Net total</span><span className="stat-num" style={{ fontSize: "1.1rem" }}>{s.netTotal !== null && s.currency ? formatMoney(s.netTotal, s.currency) : s.count ? "Mixed currencies" : "—"}</span><span className="stat-note">Voided payslips are left out</span></div>
       </div>
-      <div className="btn-row" style={{ marginBottom: "1rem" }}>
+      <div className="btn-row mb-4">
         <form action={generatePayslips}><input type="hidden" name="period" value={period} /><SubmitButton className="btn">Make drafts for everyone with a salary</SubmitButton></form>
         {drafts > 0 && <form action={publishDrafts}><input type="hidden" name="period" value={period} /><SubmitButton className="btn">Publish {drafts} draft{drafts === 1 ? "" : "s"}</SubmitButton></form>}
       </div>

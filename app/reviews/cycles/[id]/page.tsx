@@ -13,6 +13,7 @@ import { reviewStage } from "@/lib/reviews";
 import { closeCycle, openCycle } from "../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Review cycle" };
 
 /** Head of HR: progress of a cycle. Ratings and text are opened per review (the head's own review stays hidden until shared). */
 export default async function CyclePage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
@@ -27,14 +28,14 @@ export default async function CyclePage({ params, searchParams }: { params: { id
         description={`Period ${fmtDate(c.periodStart)} – ${fmtDate(c.periodEnd)} · due ${fmtDate(c.dueOn)} · ${c.status === "DRAFT" ? "not opened yet" : c.status === "OPEN" ? "open" : "closed"}`} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
       {c.status === "DRAFT" && (
-        <form action={openCycle} className="panel stack" style={{ marginBottom: "1rem" }}>
+        <form action={openCycle} className="panel stack mb-4">
           <input type="hidden" name="id" value={c.id} />
           <p>Opening creates a review for every active person. The reviewer is the head of their main department; for heads, the head of Management; for the head of Management, the head of HR. Everyone is told.</p>
           <div className="btn-row"><SubmitButton>Open the cycle</SubmitButton></div>
         </form>
       )}
       {c.status === "OPEN" && (
-        <form action={closeCycle} style={{ marginBottom: "1rem" }}>
+        <form className="mb-4" action={closeCycle}>
           <input type="hidden" name="id" value={c.id} />
           <ConfirmSubmit label="Close the cycle" title="Close this cycle?" message="Everything becomes read-only. Reviews not shared by now stay unshared." confirmLabel="Close" />
         </form>

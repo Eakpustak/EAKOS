@@ -31,7 +31,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
   const tpl = await loadTemplate();
   return (
     <main className="invoice-sheet">
-      <div className="no-print btn-row" style={{ marginBottom: "1rem" }}>
+      <div className="no-print btn-row mb-4">
         <PrintButton />
         <a className="btn ghost" href={`/api/sales-invoices/${x.id}/pdf`}>Download PDF</a>
         <Link className="btn ghost" href={`/sales-invoices/${x.id}`}>Back</Link>
@@ -48,11 +48,11 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
         <div>
           <b>Bill to</b>
           <div>{x.client.name}</div>
-          {x.client.address && <div style={{ whiteSpace: "pre-line" }}>{x.client.address}</div>}
+          {x.client.address && <div className="pre-line">{x.client.address}</div>}
           {x.client.email && <div>{x.client.email}</div>}
           {gst ? <GstPartyLines buyerGstin={x.buyerGstin} placeOfSupply={x.placeOfSupply} /> : x.client.taxId && <div>Tax no. {x.client.taxId}</div>}
         </div>
-        <div style={{ textAlign: "right" }}>
+        <div className="text-right">
           <div>Issued: <span className="num">{fmtDate(x.issueDate)}</span></div>
           <div>Due: <span className="num">{fmtDate(x.dueDate)}</span></div>
         </div>
@@ -77,7 +77,7 @@ export default async function PrintInvoice({ params }: { params: { id: string } 
         </tfoot>
       </table>
       {gst && x.taxMinor > 0 && <GstSummaryTable mode={gst} lines={x.lines} computed={t.lines} currency={x.currency} />}
-      {x.notes && <p style={{ whiteSpace: "pre-line", marginTop: "1.5rem" }}><b>Notes</b><br />{x.notes}</p>}
+      {x.notes && <p className="pre-line mt-6"><b>Notes</b><br />{x.notes}</p>}
       <DocFooter t={tpl} payment />
     </main>
   );

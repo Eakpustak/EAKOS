@@ -14,6 +14,7 @@ import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Releases" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 const STATUSES = ["PLANNED", "DEPLOYED", "FAILED", "ROLLED_BACK", "CANCELLED"] as const;

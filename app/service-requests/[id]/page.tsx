@@ -10,10 +10,12 @@ import { MAX_NOTE } from "@/lib/expenses";
 import { availableServiceActions, canAssign, canViewService, priorityLabel } from "@/lib/service-requests";
 import { actOnService, assignService } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Service request" };
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", assign: "Assigned", start: "Work started", resolve: "Marked as resolved", reopen: "Reopened", close: "Closed", decline: "Declined", cancel: "Cancelled" };
 
@@ -137,7 +139,7 @@ export default async function ServiceDetail({ params, searchParams }: { params: 
                     <input type="hidden" name="serviceId" value={x.id} /><input type="hidden" name="action" value="cancel" />
                     <h3>Cancel</h3>
                     <p className="muted">Withdraws the request. The history is kept.</p>
-                    <SubmitButton  className="quiet danger-text">Cancel request</SubmitButton>
+                    <ConfirmSubmit danger buttonClass="quiet danger-text" label="Cancel request" title="Cancel this service request?" message="Nobody will work on it any more. The history is kept." confirmLabel="Cancel request" />
                   </form>
                 )}
               </div>

@@ -11,6 +11,7 @@ import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Directory" };
 const PAGE_SIZE = 30;
 type SP = Record<string, string | string[] | undefined>;
 

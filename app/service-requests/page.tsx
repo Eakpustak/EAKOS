@@ -10,6 +10,7 @@ import { ServiceTable } from "@/lib/service-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Service requests" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -35,7 +36,7 @@ export default async function ServiceRequests({ searchParams }: { searchParams: 
         actions={<Link className="btn" href="/service-requests/new"><Plus className="ic" aria-hidden="true" />New request</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Service requests view" items={views.map(([k, l], i) => ({ label: l, href: listHref("/service-requests", { view: k }), active: k === view, count: k === "mine" ? undefined : counts[i] ?? undefined }))} />
-      <ServiceTable rows={rows} showPerson={!personal} empty={personal ? "You have not made any service requests." : "Nothing is waiting here."} />
+      <ServiceTable rows={rows} emptyAction={personal && <Link className="btn" href="/service-requests/new"><Plus className="ic" aria-hidden="true" />New request</Link>} showPerson={!personal} empty={personal ? "You have not made any service requests." : "Nothing is waiting here."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/service-requests", { view, page: p > 1 ? p : null })} />
     </Shell>
   );

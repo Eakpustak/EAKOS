@@ -8,6 +8,7 @@ import { APP_TIME_ZONE, todayStr } from "@/lib/tasks";
 import { monthGrid, parseMonth, shiftMonth, type CalItem } from "@/lib/calendar";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Calendar" };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const KIND_LABEL: Record<CalItem["kind"], string> = { holiday: "Holiday", leave: "Your leave", "team-leave": "Team leave", meeting: "Meeting", task: "Task due" };
@@ -51,9 +52,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: { m
   return (
     <Shell>
       <PageHeader title="Calendar" description="Your tasks, meetings and leave, and company holidays." />
-      <div className="btn-row" style={{ marginBottom: "1rem", alignItems: "center" }}>
+      <div className="btn-row mb-4 items-center">
         <Link className="btn quiet sm" href={`/calendar?m=${shiftMonth(month, -1)}`} aria-label="Previous month"><ChevronLeft className="ic" aria-hidden="true" /></Link>
-        <h2 style={{ margin: 0 }}>{title}</h2>
+        <h2 className="m-0">{title}</h2>
         <Link className="btn quiet sm" href={`/calendar?m=${shiftMonth(month, 1)}`} aria-label="Next month"><ChevronRight className="ic" aria-hidden="true" /></Link>
         {month !== today.slice(0, 7) && <Link className="btn ghost sm" href="/calendar">Today</Link>}
       </div>
