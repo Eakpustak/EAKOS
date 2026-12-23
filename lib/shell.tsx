@@ -8,7 +8,7 @@ import SignOutButton from "./signout";
 import { headDepartmentIdsOf } from "./assignment";
 import { NavItem, NavSection, ShellFrame } from "./shell-client";
 import { PresenceBeat } from "./presence-client";
-import { navGroups } from "./nav";
+import { createActions, navGroups } from "./nav";
 import { unreadCount } from "./shell-counts";
 import { loadQueueCounts } from "./approvals-server";
 import { documentReadWhere } from "./documents";
@@ -51,16 +51,9 @@ export async function Shell({ children, allowPasswordChange }: { children: React
   const groups = navGroups(user, headDepartmentIdsOf(user).length > 0, { unread, awaitingHandovers, openCaseItems, assignedService, renewalsAttention, openIncidents, pulseReview, ownDocs, ownSalary, meetingsNeedOutcome, decisions });
 
   // Command palette (⌘K): every page this person's sidebar offers, plus the common "new" actions they may start.
+  const create = createActions(user);
   const palette = [
-    ...[
-      { label: "New task", href: "/tasks/new" },
-      { label: "Request leave", href: "/leave/new" },
-      { label: "Submit an expense", href: "/expenses/new" },
-      { label: "Request a purchase", href: "/purchases/new" },
-      { label: "New service request", href: "/service-requests/new" },
-      { label: "Schedule a meeting", href: "/meetings/new" },
-      ...(can(user, "sales.leads.create") ? [{ label: "New lead", href: "/leads/new" }] : []),
-    ].map((a) => ({ ...a, group: "Create", kind: "action" as const })),
+    ...create.map((a) => ({ ...a, group: "Create", kind: "action" as const })),
     ...groups.flatMap((g) => g.items.map((i) => ({ label: i.label, href: i.href, group: g.label ?? "Workspace" }))),
     { label: "Notifications", href: "/notifications", group: "Account" },
     { label: "Account settings", href: "/settings", group: "Account" },
@@ -102,5 +95,5 @@ export async function Shell({ children, allowPasswordChange }: { children: React
       <DepartmentTags memberships={user.memberships} />
     </>
   );
-  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName} palette={palette}><PresenceBeat />{children}</ShellFrame>;
+  return <ShellFrame sidebar={sidebar} context={context} unread={unread} userName={user.displayName} palette={palette} create={create}><PresenceBeat />{children}</ShellFrame>;
 }

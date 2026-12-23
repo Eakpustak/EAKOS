@@ -22,6 +22,20 @@ export type NavCounts = {
 };
 type Viewer = Parameters<typeof can>[0] & { systemRole: string };
 
+/** What this person may start from the "Create" menu and the command palette. Each restricted entry uses the rule of the page it opens. */
+export function createActions(u: Viewer): { label: string; href: string }[] {
+  return [
+    { label: "New task", href: "/tasks/new" },
+    ...(can(u, "sales.leads.create") ? [{ label: "New lead", href: "/leads/new" }] : []),
+    ...(u.memberships.length > 0 || u.systemRole === "ADMIN" ? [{ label: "New project", href: "/projects/new" }] : []),
+    { label: "Schedule a meeting", href: "/meetings/new" },
+    { label: "New service request", href: "/service-requests/new" },
+    { label: "Request leave", href: "/leave/new" },
+    { label: "Submit an expense", href: "/expenses/new" },
+    { label: "Request a purchase", href: "/purchases/new" },
+  ];
+}
+
 export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] {
   const e = (key: string, href: string, label: string, icon: NavIcon, extra: Pick<NavEntry, "count" | "countLabel"> = {}): NavEntry => ({ key, href, label, icon, ...extra });
   const when = (ok: boolean, entry: NavEntry): NavEntry[] => (ok ? [entry] : []);

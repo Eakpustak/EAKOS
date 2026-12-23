@@ -534,6 +534,8 @@ Also brings in **Phase 7b**: its PR (#34) was merged into `ui-ux-phase-7` after 
 | Leave | The requester can **withdraw an extension** that is still waiting. The leave keeps its dates, the request leaves the approvals queue and the approvers are told. It is stored as `REJECTED` with the requester as decider (as cancelling the leave already did) and shown as "Withdrawn", so there is no migration. | `lib/leave-change.ts`, `app/leave/*` |
 | Tests | `tests/streaming-sections.test.ts` | – |
 
+**Follow-up — branch `feature/quick-create`:** a **Create** menu in the top bar (`EAKOS-PLAN.md` §7) with the same permission-checked list as the command palette (`createActions` in `lib/nav.ts`), which now also offers New project. Hidden on phones, where the palette has the same actions.
+
 **Postponed:** the Next 15 / React 19 (#36) and zod 4 (#37) upgrades. Those PRs show as merged but went into other branches, so **`main` is still on Next 14.2.35 and zod 3**.
 
 **Not verified:** not checked in a browser or against a database.
