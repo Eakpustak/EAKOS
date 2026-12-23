@@ -95,6 +95,39 @@ export async function reassignTask(formData: FormData) {
   back(path, "ok", "Owner changed.");
 }
 
+export async function setReviewer(formData: FormData) {
+  const user = await requireUser();
+  const id = text(formData, "taskId");
+  const path = `/tasks/${id}`;
+  const { changed } = await attempt(path, () => tasks.setTaskReviewer(user, id, text(formData, "reviewerId")));
+  if (!changed) back(path, "ok", "Reviewer unchanged.");
+  revalidatePath("/tasks");
+  back(path, "ok", "Reviewer saved.");
+}
+
+export async function sendForReview(formData: FormData) {
+  const user = await requireUser();
+  const id = text(formData, "taskId");
+  const path = `/tasks/${id}`;
+  const { changed } = await attempt(path, () => tasks.sendTaskForReview(user, id, { note: formData.get("note") }));
+  if (!changed) back(path, "ok", "Already waiting for the review.");
+  revalidatePath("/");
+  revalidatePath("/tasks");
+  back(path, "ok", "Sent for review. The reviewer has been told.");
+}
+
+export async function decideReview(formData: FormData) {
+  const user = await requireUser();
+  const id = text(formData, "taskId");
+  const path = `/tasks/${id}`;
+  const decision = text(formData, "decision");
+  if (decision !== "approve" && decision !== "changes") back(path, "error", "Choose approve or ask for changes.");
+  await attempt(path, () => tasks.decideTaskReview(user, id, { approve: decision === "approve", note: formData.get("note") }));
+  revalidatePath("/");
+  revalidatePath("/tasks");
+  back(path, "ok", decision === "approve" ? "Approved. The task is done." : "Sent back. The owner has been told.");
+}
+
 export async function editTask(formData: FormData) {
   const user = await requireUser();
   const id = text(formData, "taskId");

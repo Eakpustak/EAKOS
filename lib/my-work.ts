@@ -2,6 +2,7 @@ import { followUpState } from "./leads";
 import { FOLLOW_UP_LABEL } from "./leads";
 import { addDays } from "./notification-center";
 import type { Queue } from "./dashboard";
+import { isOpenTask } from "./tasks";
 
 /**
  * V3 slice 3.1: "My Work", everything that is waiting on this person, as one sorted list. Pure: rows and a date string in, items out.
@@ -51,12 +52,16 @@ export function followUpItems(rows: { id: string; organizationName: string; stag
   return out;
 }
 
-const OPEN_TASK = ["TODO", "IN_PROGRESS", "BLOCKED"];
 export function taskItems(rows: { id: string; title: string; status: string; dueAt: Date | null; updatedAt: Date; blockedReason?: string | null; ackPending?: boolean }[], today: string): WorkItem[] {
-  return rows.filter((t) => OPEN_TASK.includes(t.status)).map((t) => {
+  return rows.filter((t) => isOpenTask(t.status)).map((t) => {
     const due = t.dueAt ? day(t.dueAt) : null;
-    return { key: `tk-${t.id}`, kind: "task" as const, title: t.title, detail: t.status === "BLOCKED" ? (t.blockedReason ? `Blocked: ${t.blockedReason}` : "Blocked") : t.status === "IN_PROGRESS" ? "In progress" : t.ackPending ? "New: confirm you have seen it" : "To do", href: `/tasks/${enc(t.id)}`, dueAt: due, overdue: !!due && due < today, at: t.updatedAt };
+    return { key: `tk-${t.id}`, kind: "task" as const, title: t.title, detail: t.status === "BLOCKED" ? (t.blockedReason ? `Blocked: ${t.blockedReason}` : "Blocked") : t.status === "IN_REVIEW" ? "Waiting for review" : t.status === "IN_PROGRESS" ? "In progress" : t.ackPending ? "New: confirm you have seen it" : "To do", href: `/tasks/${enc(t.id)}`, dueAt: due, overdue: !!due && due < today, at: t.updatedAt };
   });
+}
+
+/** Work this person was asked to check. */
+export function reviewItems(rows: { id: string; title: string; updatedAt: Date }[]): WorkItem[] {
+  return rows.map((t) => ({ key: `rv-${t.id}`, kind: "task" as const, title: t.title, detail: "Finished: check the work and approve it", href: `/tasks/${enc(t.id)}`, dueAt: null, overdue: false, at: t.updatedAt }));
 }
 
 /** One item per queue that has something in it; the count is the number of records waiting. */

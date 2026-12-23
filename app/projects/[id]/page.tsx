@@ -8,7 +8,7 @@ import { Progress, ProjectStatusBadge } from "@/lib/project-ui";
 import { Flash } from "@/lib/task-ui";
 import { peopleRows } from "@/lib/project-roles";
 import { Alert, Field, PageHeader, Person } from "@/lib/ui";
-import { STATUS_LABEL, dueStr, fmtDate, fmtDateTime, todayStr, visibleTaskWhere } from "@/lib/tasks";
+import { STATUS_LABEL, dueStr, isOpenTask, fmtDate, fmtDateTime, todayStr, visibleTaskWhere } from "@/lib/tasks";
 import { canAccessHandover } from "@/lib/handovers";
 import {
   LIFECYCLE_STEPS, acceptsMaintenanceWork, canAccessProject, canAddTask, canChangeMembers, canManageProject, isProjectOpen, milestoneOverdue,
@@ -102,7 +102,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
         <Link href={`/tasks/${t.id}`}>{t.title}</Link>
         <span className="sub-line muted">
           {t.assignee.displayName} · {STATUS_LABEL[t.status] ?? t.status} · due {fmtDate(t.dueAt)}
-          {t.dueAt && dueStr(t.dueAt) < today && ["TODO", "IN_PROGRESS", "BLOCKED"].includes(t.status) ? " · overdue" : ""}
+          {t.dueAt && dueStr(t.dueAt) < today && isOpenTask(t.status) ? " · overdue" : ""}
         </span>
       </div>
     </li>

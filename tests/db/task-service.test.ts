@@ -94,7 +94,7 @@ test("status: of two simultaneous changes from the same state, one wins and leav
   const s = await scene();
   const r = await Promise.allSettled([
     tasks.changeTaskStatus(s.owner, s.taskId, { status: "IN_PROGRESS" }),
-    tasks.changeTaskStatus(s.creator, s.taskId, { status: "CANCELLED" }),
+    tasks.changeTaskStatus(s.creator, s.taskId, { status: "CANCELLED", reason: "Not needed" }),
   ]);
   const won = r.filter((x) => x.status === "fulfilled").length;
   // Truly simultaneous: one is refused as stale. If one finished before the other read the task, both are valid, in order.

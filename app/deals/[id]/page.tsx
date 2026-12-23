@@ -12,7 +12,7 @@ import { Alert, EmptyState, Field, PageHeader, Person } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { Disclosure } from "@/lib/disclosure";
 import { PanelSkeleton } from "@/lib/section-skeleton";
-import { APP_TIME_ZONE, fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr } from "@/lib/tasks";
+import { APP_TIME_ZONE, fmtDate, fmtDateTime, todayStr, visibleTaskWhere, STATUS_LABEL, dueStr, isOpenTask } from "@/lib/tasks";
 import {
   INTERACTION_LABEL, MANUAL_INTERACTIONS, MAX_REASON, MAX_SUMMARY, SALES_SLUG, STAGE_LABEL,
   allowedNextStages, canHandOverLead, canManageLead, isOpenStage, validEmail, validPhone,
@@ -510,7 +510,7 @@ async function ActivityTab({ user, deal }: { user: User; deal: Deal }) {
                   <Link href={`/tasks/${t.id}`}>{t.title}</Link>
                   <span className="sub-line muted">
                     {t.assignee.displayName} · {STATUS_LABEL[t.status] ?? t.status} · due {fmtDate(t.dueAt)}
-                    {t.dueAt && dueStr(t.dueAt) < today && (t.status === "TODO" || t.status === "IN_PROGRESS" || t.status === "BLOCKED") ? " · overdue" : ""}
+                    {t.dueAt && dueStr(t.dueAt) < today && isOpenTask(t.status) ? " · overdue" : ""}
                   </span>
                 </div>
               </li>

@@ -7,11 +7,12 @@ import { STAGE_LABEL } from "./leads";
 import { projectStatusLabel } from "./projects";
 import { ageLabel } from "./handovers";
 import { openRecordRows } from "./reassign";
+import { OPEN_STATUSES } from "./tasks";
 
 /** Open work that belongs to one person right now. Same definitions the offboarding action moves (keep the two in step). */
 export async function loadOpenWork(userId: string): Promise<OpenWork> {
   const [tasks, leads, projects, checklistItems, handovers, incidents, serviceRequests, assets] = await Promise.all([
-    db.task.count({ where: { assigneeId: userId, status: { in: ["TODO", "IN_PROGRESS", "BLOCKED"] } } }),
+    db.task.count({ where: { assigneeId: userId, status: { in: [...OPEN_STATUSES] } } }),
     db.lead.count({ where: { ownerId: userId, stage: { notIn: [...CLOSED_STAGES] } } }),
     db.project.count({ where: { ownerId: userId, status: { in: ["PLANNING", "ACTIVE", "ON_HOLD", "MAINTENANCE"] } } }),
     db.caseItem.count({ where: { ownerId: userId, status: "OPEN", case: { status: "OPEN" } } }),

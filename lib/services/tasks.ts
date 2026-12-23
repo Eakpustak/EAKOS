@@ -5,7 +5,8 @@ import { verifyAssignment, verifyReassignment } from "../assignment-server";
 import { parseBlockerReason } from "../blockers";
 import { extractHandles, resolveHandles } from "../mentions";
 import { ackNotifyIds, ackOnAssign, ackPendingWhere, canAcknowledge } from "../task-ack";
-import { canAccessTask, dueStr, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL, type SessionUser } from "../tasks";
+import { canDecideReview, canSendForReview, canSetReviewer, mayBeReviewer, REVIEW_NOTE_MAX, REVIEW_NOTE_MIN } from "../task-review";
+import { canAccessTask, dueStr, OPEN_STATUSES, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL, type SessionUser } from "../tasks";
 import { ServiceError } from "./errors";
 import { notifyAboutTask } from "./notifications";
 
@@ -99,16 +100,23 @@ export async function createTask(actor: SessionUser, input: CreateTaskInput): Pr
   }
 }
 
-/** `reason` is needed only when blocking (V3 slice 4.3). It is kept on the status event, never in a notification. */
+/** `reason` is needed when blocking (V3 slice 4.3) or cancelling. It is kept on the status event, never in a notification. */
 export async function changeTaskStatus(actor: SessionUser, taskId: string, input: { status: unknown; reason?: unknown }): Promise<{ changed: boolean }> {
   const task = await getTaskFor(actor, taskId);
   const status = z.enum(STATUSES).safeParse(input.status);
   if (!status.success) throw new ServiceError("INVALID", "Choose a valid status.", "status");
   if (status.data === task.status) return { changed: false };
+  if (status.data === "IN_REVIEW") throw new ServiceError("INVALID", "Use Send for review, so the reviewer knows what to look at.", "status");
+  if (status.data === "DONE" && task.reviewerId) throw new ServiceError("FORBIDDEN", "This task has a reviewer. Send it for review; it is done when they approve it.", "status");
   let reason: string | null = null;
   if (status.data === "BLOCKED") {
     const r = parseBlockerReason(input.reason);
     if (!r.ok) throw new ServiceError("INVALID", `A blocked task needs a reason. ${r.message}`, "reason");
+    reason = r.reason;
+  }
+  if (status.data === "CANCELLED") {
+    const r = parseBlockerReason(input.reason);
+    if (!r.ok) throw new ServiceError("INVALID", "A cancelled task needs a reason of 3 to 500 characters.", "reason");
     reason = r.reason;
   }
   // The owner changing the status has clearly seen the task, so it counts as confirming it.
@@ -116,7 +124,7 @@ export async function changeTaskStatus(actor: SessionUser, taskId: string, input
   await write("changeTaskStatus", "The status could not be saved. Nothing was changed.", async (tx) => {
     // Optimistic guard: refuses if someone else changed the status since it was read.
     const res = await tx.task.updateMany({
-      where: { id: task.id, status: task.status },
+      where: { id: task.id, status: task.status, reviewerId: task.reviewerId },
       data: { status: status.data, completedAt: status.data === "DONE" ? new Date() : null, ...(seen ? { acknowledgedAt: new Date() } : {}) },
     });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
@@ -150,10 +158,14 @@ export async function reassignTask(actor: SessionUser, taskId: string, assigneeI
   if (assigneeId === task.assigneeId) return { changed: false };
   const check = await verifyReassignment(actor, task, assigneeId);
   if (!check.ok) throw new ServiceError("FORBIDDEN", check.message, "assigneeId");
+  if (assigneeId === task.reviewerId) throw new ServiceError("INVALID", "That person reviews this task. Choose another reviewer first.", "assigneeId");
+  // Someone else's work must not be approved as the new owner's, nor by the person who did it: the review starts again.
+  const inReview = task.status === "IN_REVIEW";
   await write("reassignTask", "The owner could not be changed. Nothing was changed.", async (tx) => {
-    const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: task.assigneeId }, data: { assigneeId, ...ackOnAssign(actor.id, assigneeId) } });
+    const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: task.assigneeId, status: task.status }, data: { assigneeId, ...ackOnAssign(actor.id, assigneeId), ...(inReview ? { status: "IN_PROGRESS" as const } : {}) } });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "reassigned", detail: { from: task.assigneeId, to: assigneeId } } });
+    if (inReview) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "status", detail: { from: "IN_REVIEW", to: "IN_PROGRESS" } } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [assigneeId], type: "task.assigned", title: "A task was assigned to you" });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.assigneeId], type: "task.reassigned", title: "A task was reassigned away from you" });
     await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.reassign", resourceType: "task", resourceId: task.id, outcome: "success" } });
@@ -203,4 +215,87 @@ export async function commentOnTask(actor: SessionUser, taskId: string, text: un
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.creatorId, task.assigneeId].filter((id) => !mentioned.has(id)), type: "task.comment", title: "New comment on a task" });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: mentioned, type: "task.mention", title: "You were mentioned in a task comment" });
   });
+}
+
+// ---- Review (lib/task-review.ts) ---------------------------------------------------------------------------
+
+const reviewNote = (what: string) => z.string().trim().min(REVIEW_NOTE_MIN, what).max(REVIEW_NOTE_MAX, `That is too long (max ${REVIEW_NOTE_MAX}).`);
+const EVIDENCE = z.object({ note: reviewNote("Say what is finished and where to see it.") });
+const CHANGES = z.object({ note: reviewNote("Say what needs to change.") });
+
+/** Chooses who checks the work, or nobody (""). An owner may add a reviewer to a task they created, but not change or remove one. */
+export async function setTaskReviewer(actor: SessionUser, taskId: string, reviewerId: string): Promise<{ changed: boolean }> {
+  const task = await getTaskFor(actor, taskId);
+  const next = reviewerId || null;
+  if (next === task.reviewerId) return { changed: false };
+  if (!canSetReviewer(actor, task)) throw new ServiceError("FORBIDDEN", "Only the person who created the task or the head of its department can choose the reviewer, while the task is open.");
+  if (task.reviewerId && task.assigneeId === actor.id) throw new ServiceError("FORBIDDEN", "You own this task, so someone else has to change its reviewer.");
+  if (!next && task.status === "IN_REVIEW") throw new ServiceError("INVALID", "This task is being reviewed. Choose another reviewer, or decide the review first.", "reviewerId");
+  if (next) {
+    const p = await db.user.findUnique({ where: { id: next }, select: { id: true, status: true, memberships: { select: { departmentId: true, type: true } } } });
+    if (!p || !mayBeReviewer(p, task)) throw new ServiceError("INVALID", "The reviewer must be the person who created the task or the head of its department, and not its owner.", "reviewerId");
+  }
+  await write("setTaskReviewer", "The reviewer could not be saved. Nothing was changed.", async (tx) => {
+    const res = await tx.task.updateMany({ where: { id: task.id, reviewerId: task.reviewerId, assigneeId: task.assigneeId, status: task.status }, data: { reviewerId: next } });
+    if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "reviewer", detail: { from: task.reviewerId, to: next } } });
+    await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.assigneeId], type: "task.reviewer", title: next ? "A task you own now needs a review" : "A task you own no longer needs a review" });
+    if (next && task.status === "IN_REVIEW") await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [next], type: "task.review_requested", title: "A task is ready for your review" });
+    await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.reviewer", resourceType: "task", resourceId: task.id, outcome: "success" } });
+  });
+  return { changed: true };
+}
+
+/** The owner says what is finished and where to see it. The note stays in the task history, never in a notification. */
+export async function sendTaskForReview(actor: SessionUser, taskId: string, input: { note: unknown }): Promise<{ changed: boolean }> {
+  const task = await getTaskFor(actor, taskId);
+  if (task.assigneeId !== actor.id) throw new ServiceError("FORBIDDEN", "Only the owner of this task can send it for review.");
+  if (task.status === "IN_REVIEW") return { changed: false };
+  if (!canSendForReview(actor.id, task)) throw new ServiceError("INVALID", task.reviewerId ? "Only an open task can be sent for review." : "This task has no reviewer.");
+  const { note } = parse(EVIDENCE, { note: input.note ?? "" });
+  await write("sendTaskForReview", "The task could not be sent for review. Nothing was changed.", async (tx) => {
+    const res = await tx.task.updateMany({
+      where: { id: task.id, status: task.status, assigneeId: actor.id, reviewerId: task.reviewerId },
+      data: { status: "IN_REVIEW", ...(canAcknowledge(actor.id, task) ? { acknowledgedAt: new Date() } : {}) },
+    });
+    if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "review_requested", detail: { from: task.status, note } } });
+    await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [task.reviewerId!], type: "task.review_requested", title: "A task is ready for your review" });
+    await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.review_request", resourceType: "task", resourceId: task.id, outcome: "success" } });
+  });
+  return { changed: true };
+}
+
+/** Approve (the task is done) or ask for changes (back to in progress, with what to change). Never by the owner, whatever their role. */
+export async function decideTaskReview(actor: SessionUser, taskId: string, input: { approve: boolean; note?: unknown }): Promise<void> {
+  const task = await getTaskFor(actor, taskId);
+  if (task.assigneeId === actor.id) throw new ServiceError("FORBIDDEN", "You cannot review your own work.");
+  if (task.status !== "IN_REVIEW") throw new ServiceError("STALE", "This task is not waiting for a review any more.");
+  if (!canDecideReview(actor, task)) throw new ServiceError("FORBIDDEN", "Only the reviewer or the head of the department can decide this.");
+  const note = input.approve ? null : parse(CHANGES, { note: input.note ?? "" }).note;
+  await write("decideTaskReview", "The review could not be saved. Nothing was changed.", async (tx) => {
+    const res = await tx.task.updateMany({
+      where: { id: task.id, status: "IN_REVIEW", assigneeId: task.assigneeId, reviewerId: task.reviewerId },
+      data: input.approve ? { status: "DONE", completedAt: new Date() } : { status: "IN_PROGRESS" },
+    });
+    if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: input.approve ? "review_approved" : "review_changes", ...(note ? { detail: { note } } : {}) } });
+    await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: input.approve ? [task.assigneeId, task.creatorId] : [task.assigneeId], type: input.approve ? "task.review_approved" : "task.review_changes", title: input.approve ? "A task was approved and is done" : "Changes were asked for on a task you own" });
+    await tx.auditEvent.create({ data: { actorUserId: actor.id, action: input.approve ? "task.review_approve" : "task.review_changes", resourceType: "task", resourceId: task.id, outcome: "success" } });
+  });
+}
+
+/**
+ * Someone is leaving the company: open tasks they were to review lose their reviewer, and one waiting for them goes back to its owner.
+ * Its owner and creator are told, so a new reviewer can be chosen. `taskIds`: only these tasks.
+ */
+export async function releaseReviews(tx: Prisma.TransactionClient, actorId: string, reviewerId: string, taskIds?: string[]): Promise<number> {
+  const open = await tx.task.findMany({ where: { reviewerId, status: { in: [...OPEN_STATUSES] }, ...(taskIds ? { id: { in: taskIds } } : {}) }, select: { id: true, status: true, assigneeId: true, creatorId: true } });
+  for (const t of open) {
+    await tx.task.update({ where: { id: t.id }, data: { reviewerId: null, ...(t.status === "IN_REVIEW" ? { status: "IN_PROGRESS" as const } : {}) } });
+    await tx.taskEvent.create({ data: { taskId: t.id, actorId, type: "reviewer", detail: { from: reviewerId, to: null } } });
+    if (t.status === "IN_REVIEW") await tx.taskEvent.create({ data: { taskId: t.id, actorId, type: "status", detail: { from: "IN_REVIEW", to: "IN_PROGRESS" } } });
+    await notifyAboutTask(tx, { taskId: t.id, actorId, to: [t.assigneeId, t.creatorId].filter((x) => x !== reviewerId), type: "task.reviewer", title: "A task needs a new reviewer" });
+  }
+  return open.length;
 }

@@ -46,7 +46,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** the previous image runs on the new schema.
 
 ### Task service
-- **Status:** merged (PR #47), not released. No change for users is intended: same rules, same messages.
+- **Status:** done (PR #47). Released 2026-12-23 as `1592c89`. No change for users is intended: same rules, same messages.
 - **Files:** `lib/services/errors.ts`, `notifications.ts`, `tasks.ts`; `app/tasks/actions.ts` now only reads the form, calls the service and redirects.
 - **Database changes:** none.
 - **Tests:** `tests/db/task-service.test.ts` (permissions, history, notifications, races) in CI; `tests/services.test.ts` keeps web and Discord code out of services.
@@ -56,7 +56,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 ## Phase 5 — Discord and notifications: groundwork
 
 ### Delivery queue
-- **Status:** merged (PR #48), not released. The Discord direct messages below use it.
+- **Status:** done (PR #48). Released 2026-12-23 as `1592c89`. The Discord direct messages below use it.
 - **Files:** `lib/delivery-policy.ts` (privacy classes, retry rules), `lib/delivery-server.ts` (queue, claim, recover, retry).
 - **Database changes:** `20270107000000_notification_delivery`: one new table, no change to existing ones. Email keeps its own outbox.
 - **Tests:** `tests/delivery-policy.test.ts`; `tests/db/delivery.test.ts` (two workers, crash recovery, rate limit, people who left) in CI.
@@ -64,7 +64,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** the previous image ignores the table.
 
 ### Discord account linking
-- **Status:** merged (PR #49), not released. Off until four settings are filled in (`DEPLOY.md`).
+- **Status:** done (PR #49). Released 2026-12-23 as `1592c89`. Off until four settings are filled in (`DEPLOY.md`).
 - **Files:** `lib/discord-api.ts`, `lib/services/discord-link.ts`, `app/api/discord/link/*`, Account settings, `app/admin/users/actions.ts`, `.env.example`, `docker-compose.yml`.
 - **Database changes:** `20270108000000_discord_link`: two new tables.
 - **Tests:** `tests/discord-link.test.ts` and `tests/db/discord-link.test.ts`, both with a fake Discord.
@@ -72,7 +72,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** empty the settings, or the previous image, which ignores the tables.
 
 ### Discord direct messages
-- **Status:** written, not merged. Off unless `DISCORD_JOB=on` and Discord is set up.
+- **Status:** done (PR #50). Released 2026-12-23 as `1592c89`. Off unless `DISCORD_JOB=on` and Discord is set up.
 - **Files:** `lib/discord-dm.ts` (queue, send), `lib/discord-worker.ts`, `instrumentation.ts`, a switch in Account settings.
 - **Database changes:** `20270109000000_discord_dm`: two columns on `DiscordUserLink`.
 - **Tests:** `tests/discord-dm.test.ts`; `tests/db/discord-dm.test.ts` (sent once with two servers, nobody unlinked or gone, no pay or HR detail).
@@ -104,6 +104,15 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Tests:** `tests/task-ack.test.ts`; `tests/db/task-service.test.ts` in CI.
 - **Limits:** screens not opened in a browser.
 - **Rollback:** the previous image runs on the new schema.
+
+### Task review and reasons for cancelling
+- **Status:** written, not merged.
+- **What changes:** the creator or a head of the department can ask for a review. The owner then sends the task with a note (what is finished, where to see it), and it is done only when the reviewer approves. Cancelling a task needs a reason. Tasks without a reviewer work as before.
+- **Files:** `lib/task-review.ts`, `lib/services/tasks.ts`, `app/tasks/*`, My Work, offboarding. Every list of open task statuses now comes from `lib/tasks.ts`.
+- **Database changes:** `20270111000000_task_status_in_review` (one new status), `20270112000000_task_review` (`Task.reviewerId` and two checks: never the owner, and never in review without a reviewer).
+- **Tests:** `tests/task-review.test.ts`, `tests/db/task-review.test.ts`.
+- **Limits:** the page has not been opened in a browser. Not built: Backlog (every task has an owner today, so it needs a meaning first), collaborators, dependencies, subtasks.
+- **Rollback:** older images do not know the new status. First run `UPDATE "Task" SET "status" = 'IN_PROGRESS' WHERE "status" = 'IN_REVIEW';`, then start the previous image.
 
 ## Parked
 

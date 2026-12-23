@@ -37,7 +37,7 @@ test("every place that gives a task an owner records whether it must be confirme
     const src = read(f);
     for (const part of src.split("tx.task.create(").slice(1)) assert.match(part.slice(0, 500), /\.\.\.ackOnAssign\(/, f);
   }
-  assert.match(read("lib/services/tasks.ts"), /data: \{ assigneeId, \.\.\.ackOnAssign\(actor\.id, assigneeId\) \}/, "reassigning asks again");
+  assert.match(read("lib/services/tasks.ts"), /data: \{ assigneeId, \.\.\.ackOnAssign\(actor\.id, assigneeId\)/, "reassigning asks again");
 });
 
 test("acknowledge is guarded on the owner and on not being confirmed yet, and is recorded", () => {

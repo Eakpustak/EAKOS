@@ -1,3 +1,4 @@
+import { isOpenTask } from "./tasks";
 /**
  * Report maths. Pure: the reports page loads rows the viewer may already see and these helpers summarise them.
  * Money is never added across currencies.
@@ -57,13 +58,13 @@ export function agingByCurrency(rows: { dueISO: string; currency: string; outsta
 }
 
 export type PersonTasks = { name: string; open: number; overdue: number; doneRecent: number };
-/** Per assignee: open (to do, in progress, blocked), overdue (open and past due) and done in the last `days` days. Busiest first. */
+/** Per assignee: open (to do, in progress, blocked, in review), overdue (open and past due) and done in the last `days` days. Busiest first. */
 export function tasksByPerson(rows: { assignee: string; status: string; dueISO: string | null; completedAt: Date | null }[], todayISO: string, days = 30): PersonTasks[] {
   const since = Date.parse(`${todayISO}T00:00:00Z`) - days * 86_400_000;
   const m = new Map<string, PersonTasks>();
   for (const r of rows) {
     const p = m.get(r.assignee) ?? { name: r.assignee, open: 0, overdue: 0, doneRecent: 0 };
-    if (r.status === "TODO" || r.status === "IN_PROGRESS" || r.status === "BLOCKED") {
+    if (isOpenTask(r.status)) {
       p.open++;
       if (r.dueISO && r.dueISO < todayISO) p.overdue++;
     } else if (r.status === "DONE" && r.completedAt && r.completedAt.getTime() >= since) p.doneRecent++;

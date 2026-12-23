@@ -19,7 +19,7 @@ test("the task actions hold no rules: they read the form, call the service and r
   const act = read("app/tasks/actions.ts");
   assert.doesNotMatch(act, /\$transaction|db\.(task|taskEvent|taskComment|auditEvent|user)\b|canAccessTask|z\.object/);
   const names = [...act.matchAll(/export async function (\w+)/g)].map((m) => m[1]);
-  assert.deepEqual(names, ["createTask", "updateStatus", "acknowledgeTask", "reassignTask", "editTask", "addComment", "markAllNotificationsRead"]);
+  assert.deepEqual(names, ["createTask", "updateStatus", "acknowledgeTask", "reassignTask", "setReviewer", "sendForReview", "decideReview", "editTask", "addComment", "markAllNotificationsRead"]);
   for (const n of names.slice(1)) {
     assert.match(act.split(`export async function ${n}(`)[1].split("\n}\n")[0], /await requireUser\(\)/, n);
   }

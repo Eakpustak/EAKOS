@@ -3,12 +3,13 @@ import type { requireUser } from "./auth";
 
 export type SessionUser = Awaited<ReturnType<typeof requireUser>>;
 
-export const STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "DONE", "CANCELLED"] as const;
+export const STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW", "DONE", "CANCELLED"] as const;
 export const PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"] as const;
-export const OPEN_STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED"] as const;
+export const OPEN_STATUSES = ["TODO", "IN_PROGRESS", "BLOCKED", "IN_REVIEW"] as const;
+export const isOpenTask = (status: string): boolean => (OPEN_STATUSES as readonly string[]).includes(status);
 
 export const STATUS_LABEL: Record<string, string> = {
-  TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", DONE: "Done", CANCELLED: "Cancelled",
+  TODO: "To do", IN_PROGRESS: "In progress", BLOCKED: "Blocked", IN_REVIEW: "In review", DONE: "Done", CANCELLED: "Cancelled",
 };
 export const PRIORITY_LABEL: Record<string, string> = {
   LOW: "Low", NORMAL: "Normal", HIGH: "High", URGENT: "Urgent",
@@ -33,7 +34,7 @@ export function dueStr(d: Date | null): string {
   return d ? d.toISOString().slice(0, 10) : "";
 }
 export function isOverdue(t: { dueAt: Date | null; status: string }): boolean {
-  return !!t.dueAt && (OPEN_STATUSES as readonly string[]).includes(t.status) && dueStr(t.dueAt) < todayStr();
+  return !!t.dueAt && isOpenTask(t.status) && dueStr(t.dueAt) < todayStr();
 }
 export function fmtDate(d: Date | null): string {
   if (!d) return "—";
