@@ -57,6 +57,7 @@ export default async function MeetingPage({ params, searchParams }: { params: { 
           </dl>
           {m.agenda && <><h3>Agenda</h3><p className="pre-wrap">{m.agenda}</p></>}
           {m.outcome && <><h3>{m.status === "CANCELLED" ? "Reason for cancelling" : "Outcome"}</h3><p className="pre-wrap">{m.outcome}</p></>}
+          {m.status === "COMPLETED" && <p><Link className="btn quiet sm" href={`/decisions/new?meetingId=${m.id}`}>Record a decision from this meeting</Link></p>}
           {manage && m.syncStatus !== "SYNCED" && m.syncStatus !== "SKIPPED" && (
             <form action={retryCalendar}><input type="hidden" name="id" value={m.id} /><SubmitButton className="btn ghost">Send to Google Calendar again</SubmitButton></form>
           )}

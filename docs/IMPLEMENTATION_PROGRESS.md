@@ -131,6 +131,15 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** the page has not been opened in a browser. No reminder is sent to people who do not confirm.
 - **Rollback:** previous image; the column and table are unused by it.
 
+### Decision register
+- **Status:** written, not merged.
+- **What changes:** `/decisions`: what was decided, by whom, when and why. Each one is for the whole company, a department or a project, and only those people read it. Decisions cannot be edited or deleted; a new one replaces an old one. A completed meeting links to "Record a decision".
+- **Files:** `lib/decisions.ts`, `lib/services/decisions.ts`, `app/decisions/*`, `lib/nav.ts`.
+- **Database changes:** `20270114000000_decision_register`: one new table.
+- **Tests:** `tests/decisions.test.ts`, `tests/db/decisions.test.ts`.
+- **Limits:** pages have not been opened in a browser. Not shown on the project page or in search. Nobody is notified.
+- **Rollback:** previous image; the table is unused by it.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.
