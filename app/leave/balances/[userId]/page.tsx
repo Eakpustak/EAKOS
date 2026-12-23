@@ -15,6 +15,7 @@ import { BalanceList } from "@/lib/leave-balance-ui";
 import { addLeaveAdjustment } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Leave balance" };
 type SP = Record<string, string | string[] | undefined>;
 
 /** One person's balances and adjustment history. The person themselves, or the HR head. Same redirect for missing and forbidden. */

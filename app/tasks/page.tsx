@@ -11,6 +11,7 @@ import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Tasks" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -71,7 +72,7 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
         </Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/tasks", { scope })}>Clear</Link></div>
       </form>
-      <TaskTable rows={rows} empty={q || status || priority || due ? "No tasks match these filters." : "No tasks here yet."}>
+      <TaskTable rows={rows} emptyAction={!(q || status || priority || due) && <Link className="btn" href="/tasks/new"><Plus className="ic" aria-hidden="true" />New task</Link>} empty={q || status || priority || due ? "No tasks match these filters." : "No tasks here yet."}>
         <Pager page={page} total={total} pageSize={PAGE_SIZE} href={href} />
       </TaskTable>
     </Shell>

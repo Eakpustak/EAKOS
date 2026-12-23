@@ -8,6 +8,7 @@ import { PageHeader } from "@/lib/ui";
 import { allowedAudience, canEditItem } from "@/lib/hub";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Edit item" };
 
 export default async function EditContent({ params }: { params: { id: string } }) {
   const user = await requireUser();

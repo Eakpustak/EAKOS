@@ -40,11 +40,14 @@ export function Pager({ page, total, pageSize, href }: { page: number; total: nu
     <div className="table-foot">
       <span>Showing {from}–{to} of {total}</span>
       {pages > 1 && (
-        <span className="pager">
-          {page > 1 ? <Link className="btn quiet sm" href={href(page - 1)}>Previous</Link> : <span className="btn quiet sm" aria-disabled="true">Previous</span>}
-          <span>Page {page} of {pages}</span>
-          {page < pages ? <Link className="btn quiet sm" href={href(page + 1)}>Next</Link> : <span className="btn quiet sm" aria-disabled="true">Next</span>}
-        </span>
+        <nav className="pager" aria-label="Pages">
+          {/* D5: First and Last only when there are more than two pages; with two, Previous and Next already reach both ends. */}
+          {pages > 2 && (page > 1 ? <Link className="btn quiet sm" href={href(1)}>First</Link> : <span className="btn quiet sm" aria-disabled="true">First</span>)}
+          {page > 1 ? <Link className="btn quiet sm" href={href(page - 1)} rel="prev">Previous</Link> : <span className="btn quiet sm" aria-disabled="true">Previous</span>}
+          <span aria-current="page">Page {page} of {pages}</span>
+          {page < pages ? <Link className="btn quiet sm" href={href(page + 1)} rel="next">Next</Link> : <span className="btn quiet sm" aria-disabled="true">Next</span>}
+          {pages > 2 && (page < pages ? <Link className="btn quiet sm" href={href(pages)}>Last</Link> : <span className="btn quiet sm" aria-disabled="true">Last</span>)}
+        </nav>
       )}
     </div>
   );

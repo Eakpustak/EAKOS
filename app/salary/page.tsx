@@ -12,6 +12,7 @@ import { fmtDate, todayStr } from "@/lib/tasks";
 import { formatMoney, periodLabel, recentPeriods, revisionInForce, summariseMonth } from "@/lib/salary";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Salary & payslips" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Salary({ searchParams }: { searchParams: SP }) {

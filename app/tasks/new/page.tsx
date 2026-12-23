@@ -12,6 +12,7 @@ import { createTask } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New task" };
 
 type NewTaskParams = {
   title?: string; description?: string; assigneeId?: string;

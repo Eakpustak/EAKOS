@@ -135,7 +135,7 @@ export function RoleBlocks({ data, now }: { data: HomeData; now: Date }) {
                   <Stat href="/leads" label="Stalled deals" value={d.stalledTotal} tone={d.stalledTotal > 0 ? "warn" : undefined} note={`No activity for ${d.stalledDays} ${d.stalledDays === 1 ? "day" : "days"}`} />
                 </div>
                 {d.stalled.length > 0 && (
-                  <div className="table-wrap" style={{ marginTop: ".75rem" }}><ul className="list">
+                  <div className="table-wrap mt-3"><ul className="list">
                     {d.stalled.map((s) => (
                       <li key={s.id}><div className="grow"><Link href={`/deals/${encodeURIComponent(s.id)}`}><b>{s.organizationName}</b></Link>
                         <span className="sub-line muted">{stageLabel(s.stage)} · idle {s.idleDays} days</span></div></li>

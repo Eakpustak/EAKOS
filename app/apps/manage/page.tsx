@@ -43,7 +43,7 @@ export default async function ManageApplications({ searchParams }: { searchParam
         description="Everyone sees this list on the Applications page. Deleting an entry removes only the link; the application itself is not touched." />
       <Flash error={err} ok={param(searchParams.ok, 300)} />
       <datalist id="app-categories">{[...new Set([...SUGGESTED_CATEGORIES, ...rows.map((r) => r.category)])].map((c) => <option key={c} value={c} />)}</datalist>
-      <details className="card" open={!!err || rows.length === 0} style={{ marginBottom: "1rem" }}>
+      <details className="card mb-4" open={!!err || rows.length === 0}>
         <summary className="card-body"><b><Plus className="ic" aria-hidden="true" /> Add an application</b></summary>
         <form action={createApp} className="card-body form-narrow">
           <Fields v={keep} idp="new" />
@@ -72,7 +72,7 @@ export default async function ManageApplications({ searchParams }: { searchParam
           ))}
         </div>
       )}
-      <p className="muted" style={{ marginTop: "1rem" }}><Link href="/apps">Back to applications</Link></p>
+      <p className="muted mt-4"><Link href="/apps">Back to applications</Link></p>
     </Shell>
   );
 }

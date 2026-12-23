@@ -9,6 +9,7 @@ import { todayStr } from "@/lib/tasks";
 import { canViewProfile, tenureLabel } from "@/lib/employees";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Profile" };
 
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 

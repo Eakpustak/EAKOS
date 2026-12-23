@@ -14,6 +14,7 @@ import { fmtDateTime } from "@/lib/tasks";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Person" };
 
 export default async function ManagePerson({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
   const admin = await requireAdmin();
@@ -86,7 +87,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
                 <b>Open work they hold:</b> {totalWork(work) === 0 ? "none." : `${describeWork(work)}.`}
               </p>
               {records && records.rows.length > 0 && (
-                <details style={{ marginTop: ".5rem" }}>
+                <details className="mt-2">
                   <summary>Deals, handovers and projects that will move</summary>
                   <ul className="list" aria-label="Records that will move">
                     {records.rows.map((r) => <li key={`${r.kind}-${r.ref}`}><div className="grow"><b className="num">{r.ref}</b> <span className="muted">{r.kind} · {r.detail}</span></div></li>)}
@@ -95,7 +96,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
                   {records.more === 0 && <p className="muted">Each gets a history line and the new person is told. No client names are shown here: the Administrator role does not open deals.</p>}
                 </details>
               )}
-              <form action={offboardPerson} className="action-block" style={{ marginTop: "1rem" }}>
+              <form action={offboardPerson} className="action-block mt-4">
                 <input type="hidden" name="id" value={person.id} />
                 <div className="form-grid">
                   <Field id="reason" label="Why are they leaving?" required>
@@ -116,7 +117,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
           <section className="card" aria-labelledby="re-h">
             <div className="card-head"><h2 id="re-h">Access removed</h2></div>
             <div className="card-body">
-              <p style={{ marginTop: 0 }}>
+              <p className="mt-0">
                 {person.offboardedAt
                   ? <>Offboarded on {fmtDateTime(person.offboardedAt)} ({offboardReasonLabel(person.offboardReason)}).{person.offboardNote ? ` Note: “${person.offboardNote}”` : ""}</>
                   : "This account is deactivated."} They cannot sign in or open anything.
@@ -151,7 +152,7 @@ export default async function ManagePerson({ params, searchParams }: { params: {
                 <div><dt>Two-step sign-in</dt><dd>{person.totpEnabledAt ? <span className="badge ok">On</span> : <span className="muted">Off</span>}</dd></div>
               </dl>
               {person.totpEnabledAt && !isSelf && (
-                <form action={resetTwoStep} style={{ marginTop: ".75rem" }}>
+                <form className="mt-3" action={resetTwoStep}>
                   <input type="hidden" name="id" value={person.id} />
                   <p className="hint">Lost their phone and recovery codes? Check it really is them first (in person or by phone), then:</p>
                   <SubmitButton className="quiet danger-text">Turn off their two-step sign-in</SubmitButton>

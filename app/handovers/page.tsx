@@ -15,6 +15,7 @@ import { ReasonSubmit } from "@/lib/confirm";
 import { actOnHandover } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Handovers" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -71,7 +72,7 @@ export default async function Handovers({ searchParams }: { searchParams: SP }) 
         </Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton><Link className="btn quiet" href={listHref("/handovers", { scope })}>Clear</Link></div>
       </form>
-      <HandoverTable rows={rows} ackHours={ackHours} empty={status ? "No handovers match this status." : "No handovers here yet."} actions={(h) => {
+      <HandoverTable rows={rows} emptyAction={!status && <Link className="btn" href="/handovers/new"><Plus className="ic" aria-hidden="true" />New handover</Link>} ackHours={ackHours} empty={status ? "No handovers match this status." : "No handovers here yet."} actions={(h) => {
         // B2: the receiver answers from the list. Only the named receiver gets buttons (RULES 1.7); the server checks again.
         const can = availableActions(h, user.id);
         if (!can.includes("accept") && !can.includes("request_clarification")) return null;

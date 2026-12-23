@@ -19,6 +19,7 @@ import { actOnExpense } from "../expenses/actions";
 import { actOnPurchase } from "../purchases/actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Approvals" };
 
 /** Rows shown per queue here; the rest are one click away on the module's own list (the section link says how many). */
 const PER_QUEUE = 25;

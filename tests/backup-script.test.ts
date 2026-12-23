@@ -36,7 +36,13 @@ function setup(mode: "ok" | "fail" | "tiny" | "cut", opts: { docs?: boolean } = 
 
 function run(s: ReturnType<typeof setup>, env: Record<string, string> = {}) {
   return spawnSync("sh", [SCRIPT], {
-    env: { PATH: `${s.bin}:${process.env.PATH}`, BACKUP_DIR: s.backups, DOCS_DIR: s.docs, NODE_ENV: "test", ...env },
+    env: {
+      PATH: `${s.bin}:${process.env.PATH}`, BACKUP_DIR: s.backups, DOCS_DIR: s.docs, NODE_ENV: "test",
+      // Windows only (Git Bash): GNU tar reads "C:\..." as host "C" unless told the archive is local. The script itself runs on
+      // Linux in production and is unchanged; this only lets the same test run on a Windows checkout.
+      ...(process.platform === "win32" ? { TAR_OPTIONS: "--force-local" } : {}),
+      ...env,
+    },
     encoding: "utf8",
   });
 }

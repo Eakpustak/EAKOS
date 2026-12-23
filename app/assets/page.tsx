@@ -13,6 +13,7 @@ import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Technical assets" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -47,7 +48,7 @@ export default async function Assets({ searchParams }: { searchParams: SP }) {
       </form>
       <div className="table-wrap">
         {rows.length === 0 ? (
-          <EmptyState icon={Server} title="No assets found">{q || type || env ? "No asset matches these filters." : "Register the first technical asset."}</EmptyState>
+          <EmptyState icon={Server} title="No assets found" action={!(q || type || env) && can(user, "tech.assets.manage") && <Link className="btn" href="/assets/new"><Plus className="ic" aria-hidden="true" />Add asset</Link>}>{q || type || env ? "No asset matches these filters." : "Register the first technical asset."}</EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="responsive">

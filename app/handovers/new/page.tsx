@@ -13,6 +13,7 @@ import { createHandover } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "New handover" };
 
 type P = {
   error?: string; title?: string; context?: string; deliverable?: string; fromDepartmentId?: string;
@@ -89,7 +90,7 @@ export default async function NewHandover({ searchParams }: { searchParams: P })
         <input type="hidden" name="clientToken" value={clientToken} />
         {lead && <input type="hidden" name="leadId" value={lead.id} />}
         {lead && (
-          <p className="hint" style={{ marginBottom: "1rem" }}>
+          <p className="hint mb-4">
             Delivery handover for lead <Link href={`/deals/${lead.id}`}>{lead.organizationName}</Link>. The receiver may not be able to open the lead,
             so the context below is copied into the handover. Edit it before sending.
           </p>
@@ -133,7 +134,7 @@ export default async function NewHandover({ searchParams }: { searchParams: P })
           <SubmitButton >Send handover</SubmitButton>
           <Link className="btn ghost" href="/handovers">Cancel</Link>
         </div>
-        <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required</p>
+        <p className="hint mt-4"><span className="req" aria-hidden="true">*</span> Required</p>
       </form>
     </Shell>
   );

@@ -10,6 +10,7 @@ import { Flash } from "@/lib/task-ui";
 import { EmptyState, PageHeader } from "@/lib/ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Meetings" };
 
 export default async function Meetings({ searchParams }: { searchParams: { error?: string; ok?: string; all?: string } }) {
   const user = await requireUser();

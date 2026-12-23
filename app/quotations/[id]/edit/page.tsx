@@ -14,6 +14,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { saveQuotation } from "../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Edit quotation" };
 
 export default async function EditQuotation({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
@@ -36,7 +37,7 @@ export default async function EditQuotation({ params, searchParams }: { params: 
       <form action={saveQuotation} className="panel">
         <input type="hidden" name="quotationId" value={q.id} />
         <QuoteFields v={v} clients={clients} today={todayStr()} defaultValidUntil={addDaysISO(todayStr(), 30)} />
-        <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={`/quotations/${q.id}`}>Cancel</Link></div>
+        <div className="btn-row mt-4"><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={`/quotations/${q.id}`}>Cancel</Link></div>
       </form>
     </Shell>
   );

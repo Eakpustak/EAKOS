@@ -17,6 +17,7 @@ import { AutoRefresh } from "@/lib/presence-client";
 import { LastSeen, PresenceBadge, PresenceNotice, fmtClock } from "@/lib/presence-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Team activity" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function TeamActivity({ searchParams }: { searchParams: SP }) {

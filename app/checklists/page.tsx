@@ -13,6 +13,7 @@ import { fmtDate, todayStr } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Checklists" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -39,7 +40,7 @@ export default async function Checklists({ searchParams }: { searchParams: SP })
       <Segmented label="Checklist state" items={[{ label: "Open", href: listHref("/checklists", {}), active: view === "open" }, { label: "Closed", href: listHref("/checklists", { view: "closed" }), active: view === "closed" }]} />
       <div className="table-wrap" style={{ marginTop: ".9rem" }}>
         {rows.length === 0 ? (
-          <EmptyState icon={ClipboardCheck} title={view === "open" ? "No open checklists" : "No closed checklists"}>{manage ? "Start one when someone joins or leaves." : "A checklist appears here when you are given a step in it."}</EmptyState>
+          <EmptyState icon={ClipboardCheck} title={view === "open" ? "No open checklists" : "No closed checklists"} action={manage && view === "open" && <Link className="btn" href="/checklists/new"><Plus className="ic" aria-hidden="true" />New checklist</Link>}>{manage ? "Start one when someone joins or leaves." : "A checklist appears here when you are given a step in it."}</EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="responsive">

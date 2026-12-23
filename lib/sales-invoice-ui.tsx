@@ -15,8 +15,8 @@ export function SalesStatusBadge({ status, dueDate, today }: { status: string; d
 }
 
 type Row = { id: string; number: string; totalMinor: number; paidMinor: number; currency: string; issueDate: Date; dueDate: Date; status: string; client: { name: string } };
-export function SalesTable({ rows, today, empty }: { rows: Row[]; today: string; empty: string }) {
-  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={FileText} title="Nothing here">{empty}</EmptyState></div>;
+export function SalesTable({ rows, today, empty, emptyAction }: { rows: Row[]; today: string; empty: string; emptyAction?: React.ReactNode }) {
+  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={FileText} title="Nothing here" action={emptyAction}>{empty}</EmptyState></div>;
   return (
     <div className="table-wrap"><div className="table-scroll">
       <table className="responsive">
@@ -94,7 +94,7 @@ export function InvoiceFields({ v, clients, today }: { v: FormValues; clients: {
         </Field>
       </div>
       <LineFields v={v} />
-      <div className="full" style={{ marginTop: "1rem" }}>
+      <div className="full mt-4">
         <Field id="notes" label="Notes" hint="Shown on the invoice record. No bank or card details.">
           <textarea id="notes" name="notes" rows={3} maxLength={1000} defaultValue={v.notes ?? ""} />
         </Field>

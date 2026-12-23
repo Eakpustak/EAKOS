@@ -41,7 +41,7 @@ export default async function Applications({ searchParams }: { searchParams: SP 
           {all.length === 0 ? (manager ? "Add the internal tools people need to reach." : "An administrator has not added any applications yet.") : "No application matches this search."}
         </EmptyState>
       ) : groups.map((g) => (
-        <section key={g.category} aria-labelledby={`cat-${g.category}`} style={{ marginBottom: "1.5rem" }}>
+        <section className="mb-6" key={g.category} aria-labelledby={`cat-${g.category}`}>
           <h2 id={`cat-${g.category}`} style={{ fontSize: "1rem", margin: "0 0 .6rem" }}>{g.category}</h2>
           <div className="stats">
             {g.items.map((a) => (

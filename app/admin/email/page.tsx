@@ -11,6 +11,7 @@ import { retryFailedEmails, sendTestEmail } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Email notifications" };
 
 export default async function EmailSettings({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
   const admin = await requireAdmin();

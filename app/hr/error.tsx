@@ -3,7 +3,7 @@ import { AlertTriangle } from "lucide-react";
 
 export default function AppError({ reset }: { error: Error; reset: () => void }) {
   return (
-    <main style={{ maxWidth: "32rem" }}>
+    <main className="measure">
       <div className="empty-state">
         <span className="ico"><AlertTriangle className="ic" aria-hidden="true" /></span>
         <h3>Something went wrong</h3>

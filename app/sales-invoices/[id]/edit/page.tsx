@@ -12,6 +12,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { saveInvoice } from "../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Edit invoice" };
 
 export default async function EditSalesInvoice({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
@@ -34,7 +35,7 @@ export default async function EditSalesInvoice({ params, searchParams }: { param
       <form action={saveInvoice} className="panel">
         <input type="hidden" name="invoiceId" value={inv.id} />
         <InvoiceFields v={v} clients={clients} today={todayStr()} />
-        <div className="btn-row" style={{ marginTop: "1rem" }}><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={`/sales-invoices/${inv.id}`}>Cancel</Link></div>
+        <div className="btn-row mt-4"><SubmitButton>Save draft</SubmitButton><Link className="btn ghost" href={`/sales-invoices/${inv.id}`}>Cancel</Link></div>
       </form>
     </Shell>
   );

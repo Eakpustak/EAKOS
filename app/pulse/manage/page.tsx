@@ -17,6 +17,7 @@ import { fmtDate } from "@/lib/tasks";
 import { actOnPulse, addContributor, removeContributor } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Manage Company Pulse" };
 const TABS: { key: string; label: string; status: PulseStatus }[] = [
   { key: "review", label: "Needs review", status: "IN_REVIEW" }, { key: "draft", label: "Drafts", status: "DRAFT" },
   { key: "scheduled", label: "Scheduled", status: "SCHEDULED" }, { key: "published", label: "Published", status: "PUBLISHED" },
@@ -114,7 +115,7 @@ export default async function ManagePulse({ searchParams }: { searchParams: Reco
       </div>
 
       {can(user, "admin.pulse.manage") && (
-        <section className="card" aria-labelledby="contrib-h" style={{ marginTop: "1.5rem" }}>
+        <section className="card mt-6" aria-labelledby="contrib-h">
           <div className="card-head"><h2 id="contrib-h">Contributors</h2></div>
           <div className="card-body">
             <p className="muted">Contributors can draft and edit their own updates and send them for review. They can never publish, schedule or archive.</p>
@@ -131,7 +132,7 @@ export default async function ManagePulse({ searchParams }: { searchParams: Reco
               </ul>
             )}
             {candidates.length > 0 && (
-              <form action={addContributor} className="inline-form" style={{ marginTop: "1rem" }}>
+              <form action={addContributor} className="inline-form mt-4">
                 <Field id="contrib-user" label="Add a contributor">
                   <select id="contrib-user" name="userId" required defaultValue="">
                     <option value="" disabled>Choose a person</option>

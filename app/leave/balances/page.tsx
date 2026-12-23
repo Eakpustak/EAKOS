@@ -10,6 +10,7 @@ import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { balancesForUsers } from "@/lib/leave-balance-server";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Leave balances" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 

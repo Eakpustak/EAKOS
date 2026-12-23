@@ -141,7 +141,7 @@ export function PulseForm({
         )}
         <Link className="btn ghost" href="/pulse/manage">Cancel</Link>
       </div>
-      <p className="hint" style={{ marginTop: "1rem" }}><span className="req" aria-hidden="true">*</span> Required. {canPublish ? "Publishing makes it visible to everyone in the company." : "The Administrator reviews and publishes it."}</p>
+      <p className="hint mt-4"><span className="req" aria-hidden="true">*</span> Required. {canPublish ? "Publishing makes it visible to everyone in the company." : "The Administrator reviews and publishes it."}</p>
     </form>
   );
 }

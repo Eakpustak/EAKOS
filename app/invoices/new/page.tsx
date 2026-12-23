@@ -14,6 +14,7 @@ import { createRecord } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Add invoice or quotation" };
 
 type P = { error?: string; kind?: string; vendorId?: string; reference?: string; amount?: string; currency?: string; issueDate?: string; dueDate?: string; clientToken?: string };
 

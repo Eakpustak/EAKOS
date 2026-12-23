@@ -12,6 +12,7 @@ import {
 import { searchGroup } from "@/lib/search-data";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Search" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Search({ searchParams }: { searchParams: SP }) {
@@ -47,7 +48,7 @@ export default async function Search({ searchParams }: { searchParams: SP }) {
       {state === "ok" && totalHits === 0 && <EmptyState icon={SearchIcon} title="No results">Nothing you can open matches “{q}”. Try a different spelling or fewer words.</EmptyState>}
 
       {shown.map(({ group, total, hits }) => (
-        <section key={group} className="card" aria-labelledby={`g-${group}`} style={{ marginBottom: "1rem" }}>
+        <section key={group} className="card mb-4" aria-labelledby={`g-${group}`}>
           <div className="card-head">
             <h2 id={`g-${group}`}>{GROUP_LABEL[group]}</h2>
             <span className="muted">{countLabel(total)}</span>

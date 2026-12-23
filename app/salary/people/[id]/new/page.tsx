@@ -13,6 +13,7 @@ import { MAX_LINES, MAX_LINE_NAME, MAX_REASON, SALARY_CURRENCIES, mayManageSalar
 import { addSalaryRevision } from "../../../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Revise salary" };
 type SP = Record<string, string | string[] | undefined>;
 const ROWS = 5; // blank lines offered per kind; the limit is MAX_LINES
 

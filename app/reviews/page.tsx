@@ -11,6 +11,7 @@ import { reviewStage } from "@/lib/reviews";
 import { createCycle } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Performance reviews" };
 
 /** Your own reviews, the ones you write, and (head of HR) the cycles. */
 export default async function Reviews({ searchParams }: { searchParams: { error?: string; ok?: string } }) {

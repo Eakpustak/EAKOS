@@ -14,6 +14,7 @@ import { parseDueDate, todayStr } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Quotations" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -45,7 +46,7 @@ export default async function Quotations({ searchParams }: { searchParams: SP })
         actions={can(user, "finance.records.manage") && <span className="btn-row"><Link className="btn quiet" href="/clients">Clients</Link><Link className="btn" href="/quotations/new"><Plus className="ic" aria-hidden="true" />New quotation</Link></span>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Quotation view" items={views.map(([k, l]) => ({ label: l, href: listHref("/quotations", { view: k === "open" ? "" : k }), active: k === view }))} />
-      <QuoteTable rows={rows} today={today} empty="No quotations here." />
+      <QuoteTable rows={rows} emptyAction={can(user, "finance.records.manage") && <Link className="btn" href="/quotations/new"><Plus className="ic" aria-hidden="true" />New quotation</Link>} today={today} empty="No quotations here." />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/quotations", { view: view === "open" ? "" : view, page: p > 1 ? p : null })} />
     </Shell>
   );

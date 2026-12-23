@@ -12,6 +12,7 @@ import { Pager, listHref, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Documents" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Documents({ searchParams }: { searchParams: SP }) {
@@ -46,7 +47,7 @@ export default async function Documents({ searchParams }: { searchParams: SP }) 
       </form>
       <div className="table-wrap">
         {docs.length === 0 ? (
-          <EmptyState icon={FileText} title="No documents">{filtered ? "No document matches these filters." : hr ? "Add a document to start the register." : "Nothing has been shared with you yet."}</EmptyState>
+          <EmptyState icon={FileText} title="No documents" action={!filtered && hr && <Link className="btn" href="/documents/new"><Plus className="ic" aria-hidden="true" />Add document</Link>}>{filtered ? "No document matches these filters." : hr ? "Add a document to start the register." : "Nothing has been shared with you yet."}</EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="responsive">

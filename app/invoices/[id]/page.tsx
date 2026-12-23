@@ -13,6 +13,7 @@ import { actOnRecord } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Invoice or quotation" };
 
 const EVENT_LABEL: Record<string, string> = { create: "Recorded", pay: "Marked as paid", accept: "Accepted", decline: "Declined", void: "Voided" };
 

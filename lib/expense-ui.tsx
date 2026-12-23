@@ -10,8 +10,8 @@ export function ExpenseStatusBadge({ status }: { status: string }) {
 
 type Row = { id: string; amountMinor: number; currency: string; category: string; expenseDate: Date; status: string; submittedBy: { displayName: string } };
 
-export function ExpenseTable({ rows, empty, showPerson }: { rows: Row[]; empty: string; showPerson?: boolean }) {
-  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={Receipt} title="Nothing here">{empty}</EmptyState></div>;
+export function ExpenseTable({ rows, empty, emptyAction, showPerson }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode; showPerson?: boolean }) {
+  if (rows.length === 0) return <div className="table-wrap"><EmptyState icon={Receipt} title="Nothing here" action={emptyAction}>{empty}</EmptyState></div>;
   return (
     <div className="table-wrap"><div className="table-scroll">
       <table className="responsive">

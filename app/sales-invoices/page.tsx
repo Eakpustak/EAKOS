@@ -15,6 +15,7 @@ import { parseDueDate, todayStr } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Sales invoices" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -51,7 +52,7 @@ export default async function SalesInvoices({ searchParams }: { searchParams: SP
         <div className={`stat${overdueN > 0 ? " bad" : ""}`}><span className="stat-top">Overdue</span><span className="stat-num">{overdueN}</span></div>
       </div>
       <Segmented label="Invoice view" items={views.map(([k, l]) => ({ label: l, href: listHref("/sales-invoices", { view: k === "open" ? "" : k }), active: k === view }))} />
-      <SalesTable rows={rows} today={today} empty={view === "overdue" ? "Nothing is overdue." : "No invoices here."} />
+      <SalesTable rows={rows} emptyAction={view !== "overdue" && can(user, "finance.records.manage") && <Link className="btn" href="/sales-invoices/new"><Plus className="ic" aria-hidden="true" />New invoice</Link>} today={today} empty={view === "overdue" ? "Nothing is overdue." : "No invoices here."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/sales-invoices", { view: view === "open" ? "" : view, page: p > 1 ? p : null })} />
     </Shell>
   );

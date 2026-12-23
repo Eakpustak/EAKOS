@@ -37,7 +37,7 @@ export default async function DocumentTemplate({ searchParams }: { searchParams:
         description="The letterhead, footer and numbering used on every invoice and quotation. Numbers already issued never change."
         actions={<span className="btn-row"><Link className="btn ghost" href="/document-templates/preview">Preview invoice</Link><Link className="btn ghost" href="/document-templates/preview?kind=quotation">Preview quotation</Link></span>} />
       <Flash error={searchParams.error} ok={searchParams.ok} />
-      <section className="panel form-narrow" aria-labelledby="gst-h" style={{ marginBottom: "1.5rem" }}>
+      <section className="panel form-narrow mb-6" aria-labelledby="gst-h">
         <h2 id="gst-h">GST</h2>
         <p className="hint">For a GST-registered company in India. When on, the tax number above is your GSTIN; invoices become tax invoices showing CGST and SGST (client in your state) or IGST (other states), the place of supply and each line&apos;s HSN/SAC code.</p>
         <form action={saveGstSettings}>

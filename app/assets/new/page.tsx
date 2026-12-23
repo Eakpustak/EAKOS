@@ -14,6 +14,7 @@ import { AssetFields } from "../asset-form";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Add asset" };
 type P = { error?: string; name?: string; assetType?: string; environment?: string; ownerId?: string; clientToken?: string };
 
 export default async function NewAsset({ searchParams }: { searchParams: P }) {

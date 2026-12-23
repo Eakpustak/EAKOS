@@ -23,9 +23,9 @@ type Row = {
   owner: { displayName: string }; department: { name: string }; milestones: { status: string }[];
 };
 
-export function ProjectTable({ rows, empty }: { rows: Row[]; empty: string }) {
+export function ProjectTable({ rows, empty, emptyAction }: { rows: Row[]; empty: string; emptyAction?: React.ReactNode }) {
   if (rows.length === 0) {
-    return <div className="table-wrap"><EmptyState icon={FolderKanban} title="No projects here">{empty}</EmptyState></div>;
+    return <div className="table-wrap"><EmptyState icon={FolderKanban} title="No projects here" action={emptyAction}>{empty}</EmptyState></div>;
   }
   return (
     <div className="table-wrap">

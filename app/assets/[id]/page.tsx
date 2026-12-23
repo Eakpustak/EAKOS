@@ -16,6 +16,7 @@ import { AssetFields } from "../asset-form";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Technical asset" };
 
 export default async function AssetDetail({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
   const user = await requireUser();
@@ -38,7 +39,7 @@ export default async function AssetDetail({ params, searchParams }: { params: { 
             <AssetFields v={shown} owners={owners} />
             <div className="btn-row"><SubmitButton >Save changes</SubmitButton><Link className="btn ghost" href="/assets">Back</Link></div>
           </form>
-          <form action={setAssetStatus} className="panel form-narrow" style={{ marginTop: "1rem" }}>
+          <form action={setAssetStatus} className="panel form-narrow mt-4">
             <input type="hidden" name="id" value={a.id} /><input type="hidden" name="to" value={a.status === "ACTIVE" ? "RETIRED" : "ACTIVE"} />
             <h2>{a.status === "ACTIVE" ? "Retire" : "Reactivate"}</h2>
             <p className="muted">{a.status === "ACTIVE" ? "Moves it to the Retired list. Nothing is deleted." : "Puts it back on the active list."}</p>
@@ -54,7 +55,7 @@ export default async function AssetDetail({ params, searchParams }: { params: { 
           <div><dt>Notes</dt><dd>{a.notes ?? "—"}</dd></div>
         </dl></div></section>
       )}
-      <p className="hint" style={{ marginTop: "1rem" }}>Added by <Person name={a.createdBy.displayName} /> on <span className="num">{fmtDateTime(a.createdAt)}</span>. Last changed <span className="num">{fmtDateTime(a.updatedAt)}</span>.</p>
+      <p className="hint mt-4">Added by <Person name={a.createdBy.displayName} /> on <span className="num">{fmtDateTime(a.createdAt)}</span>. Last changed <span className="num">{fmtDateTime(a.updatedAt)}</span>.</p>
     </Shell>
   );
 }

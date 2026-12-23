@@ -27,11 +27,11 @@ export default async function IntakePage({ searchParams }: { searchParams: SP })
     <Shell>
       <PageHeader title="Enquiry assignment" description="Who receives new enquiries from the public website form. Each enquiry goes to the next active person in turn. A fixed owner, if you set one, receives every enquiry instead." />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
-      <section className="card" style={{ marginTop: "1.25rem" }} aria-labelledby="intake-h">
+      <section className="card mt-5" aria-labelledby="intake-h">
         <div className="card-head"><h2 id="intake-h">Website enquiries</h2></div>
         <div className="card-body">
-          {next ? <p className="muted" style={{ marginTop: 0 }}>Next enquiry goes to <strong>{nameOf(next.ownerId) ?? "a former member"}</strong>{next.reason === "head_fallback" ? " (the Sales head, because nobody else is available)" : next.reason === "fixed" ? " (the fixed owner)" : ""}.</p>
-            : <p className="muted" role="status" style={{ marginTop: 0 }}>There is nobody to receive enquiries. The public form tells visitors to try later until a Sales head is active.</p>}
+          {next ? <p className="muted mt-0">Next enquiry goes to <strong>{nameOf(next.ownerId) ?? "a former member"}</strong>{next.reason === "head_fallback" ? " (the Sales head, because nobody else is available)" : next.reason === "fixed" ? " (the fixed owner)" : ""}.</p>
+            : <p className="muted mt-0" role="status">There is nobody to receive enquiries. The public form tells visitors to try later until a Sales head is active.</p>}
           <form action={saveIntakeRules} className="form-narrow">
             <fieldset>
               <legend>Paused (skipped in the rotation, for example on leave)</legend>

@@ -10,6 +10,7 @@ import { PurchaseTable } from "@/lib/purchase-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Purchase requests" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -35,7 +36,7 @@ export default async function Purchases({ searchParams }: { searchParams: SP }) 
         actions={<Link className="btn" href="/purchases/new"><Plus className="ic" aria-hidden="true" />New request</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Purchase requests view" items={views.map(([k, l], i) => ({ label: l, href: listHref("/purchases", { view: k }), active: k === view, count: k === "mine" || k === "all" ? undefined : counts[i] ?? undefined }))} />
-      <PurchaseTable rows={rows} showPerson={!personal} empty={personal ? "You have not made any purchase requests." : "Nothing is waiting here."} />
+      <PurchaseTable rows={rows} emptyAction={personal && <Link className="btn" href="/purchases/new"><Plus className="ic" aria-hidden="true" />New request</Link>} showPerson={!personal} empty={personal ? "You have not made any purchase requests." : "Nothing is waiting here."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/purchases", { view, page: p > 1 ? p : null })} />
     </Shell>
   );

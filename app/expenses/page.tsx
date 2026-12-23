@@ -10,6 +10,7 @@ import { ExpenseTable } from "@/lib/expense-ui";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Expenses" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -35,7 +36,7 @@ export default async function Expenses({ searchParams }: { searchParams: SP }) {
         actions={<Link className="btn" href="/expenses/new"><Plus className="ic" aria-hidden="true" />New expense</Link>} />
       <Flash error={param(searchParams.error, 300)} ok={param(searchParams.ok, 300)} />
       <Segmented label="Expenses view" items={views.map(([k, l], i) => ({ label: l, href: listHref("/expenses", { view: k }), active: k === view, count: k === "mine" || k === "all" ? undefined : counts[i] ?? undefined }))} />
-      <ExpenseTable rows={rows} showPerson={!personal} empty={personal ? "You have not submitted any expenses." : "Nothing is waiting here."} />
+      <ExpenseTable rows={rows} emptyAction={personal && <Link className="btn" href="/expenses/new"><Plus className="ic" aria-hidden="true" />New expense</Link>} showPerson={!personal} empty={personal ? "You have not submitted any expenses." : "Nothing is waiting here."} />
       <Pager page={page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/expenses", { view, page: p > 1 ? p : null })} />
     </Shell>
   );

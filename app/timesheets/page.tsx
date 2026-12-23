@@ -6,11 +6,13 @@ import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { ConfirmSubmit } from "@/lib/confirm";
 import { todayStr } from "@/lib/tasks";
 import { MAX_NOTE, fmtMinutes, isLocked, shiftWeek, weekOf, weekTotals } from "@/lib/timesheets";
 import { addTimeEntry, removeTimeEntry } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Timesheet" };
 
 const dayLabel = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 
@@ -37,7 +39,7 @@ export default async function Timesheets({ searchParams }: { searchParams: { w?:
     <Shell>
       <PageHeader title="Timesheet" description="Log the time you spend, optionally against a task or project." />
       <Flash error={searchParams.error} ok={searchParams.ok} />
-      <div className="btn-row" style={{ marginBottom: "1rem", alignItems: "center" }}>
+      <div className="btn-row mb-4 items-center">
         <Link className="btn quiet sm" href={`/timesheets?w=${shiftWeek(week[0], -1)}`} aria-label="Previous week"><ChevronLeft className="ic" aria-hidden="true" /></Link>
         <b>{dayLabel(week[0])} – {dayLabel(week[6])}</b>
         <Link className="btn quiet sm" href={`/timesheets?w=${shiftWeek(week[0], 1)}`} aria-label="Next week"><ChevronRight className="ic" aria-hidden="true" /></Link>
@@ -51,7 +53,7 @@ export default async function Timesheets({ searchParams }: { searchParams: { w?:
               <thead><tr>{week.map((d) => <th key={d} className="num">{dayLabel(d)}</th>)}</tr></thead>
               <tbody><tr>{myDays.map((m, i) => <td key={i} className="num">{m ? fmtMinutes(m) : "—"}</td>)}</tr></tbody>
             </table></div>
-            <ul className="list" style={{ marginTop: "1rem" }}>
+            <ul className="list mt-4">
               {mine.map((e) => {
                 const iso = e.workDate.toISOString().slice(0, 10);
                 return (
@@ -60,7 +62,7 @@ export default async function Timesheets({ searchParams }: { searchParams: { w?:
                       {e.task ? <> · <Link href={`/tasks/${e.task.id}`}>{e.task.title}</Link></> : e.project ? <> · <Link href={`/projects/${e.project.id}`}>{e.project.name}</Link></> : null}
                       {e.note && <span className="sub-line muted">{e.note}</span>}
                     </div>
-                    {!isLocked(iso, today) && <form action={removeTimeEntry}><input type="hidden" name="id" value={e.id} /><SubmitButton className="quiet sm">Remove</SubmitButton></form>}
+                    {!isLocked(iso, today) && <form action={removeTimeEntry}><input type="hidden" name="id" value={e.id} /><ConfirmSubmit danger label="Remove" title="Remove this time entry?" message="The hours are taken off your timesheet." confirmLabel="Remove" /></form>}
                   </li>
                 );
               })}

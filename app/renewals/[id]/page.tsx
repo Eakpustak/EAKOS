@@ -12,6 +12,7 @@ import { cancelRenewal, markRenewed } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Renewal" };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 export default async function RenewalDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
@@ -42,13 +43,13 @@ export default async function RenewalDetail({ params, searchParams }: { params: 
       </dl></div></section>
       {manage && (
         <>
-          <form action={markRenewed} className="panel form-narrow" style={{ marginTop: "1rem" }}>
+          <form action={markRenewed} className="panel form-narrow mt-4">
             <input type="hidden" name="id" value={r.id} /><input type="hidden" name="current" value={cur} />
             <h2>Mark as renewed</h2>
             <p className="muted">Records that it was renewed elsewhere. The next date moves to {fmtDate(new Date(`${addCycle(cur, r.cycle)}T00:00:00.000Z`))}.</p>
             <div className="btn-row"><SubmitButton >Mark as renewed</SubmitButton></div>
           </form>
-          <form action={cancelRenewal} className="panel form-narrow" style={{ marginTop: "1rem" }}>
+          <form action={cancelRenewal} className="panel form-narrow mt-4">
             <input type="hidden" name="id" value={r.id} />
             <h2>Cancel</h2>
             <p className="muted">Stops reminders. The record stays in the register.</p>

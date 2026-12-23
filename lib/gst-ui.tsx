@@ -8,7 +8,7 @@ export function GstSummaryTable({ mode, lines, computed, currency }: { mode: Gst
   const rows = rateSummary(lines.map((l, i) => ({ taxBps: l.taxBps, ...computed[i] })), mode);
   const m = (n: number) => formatMoney(n, currency);
   return (
-    <table className="invoice-table gst-summary" style={{ marginTop: "1rem" }}>
+    <table className="invoice-table gst-summary mt-4">
       <caption style={{ textAlign: "left", fontWeight: 600 }}>GST summary</caption>
       <thead>
         <tr><th>Rate</th><th>Taxable value</th>{mode === "INTRA" ? <><th>CGST</th><th>SGST</th></> : <th>IGST</th>}</tr>

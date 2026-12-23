@@ -12,6 +12,7 @@ import { PulseFeed } from "@/lib/pulse-ui";
 import { todayStr } from "@/lib/tasks";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Company Pulse" };
 const PAGE_SIZE = 30;
 type SP = Record<string, string | string[] | undefined>;
 

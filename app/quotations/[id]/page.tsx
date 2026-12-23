@@ -17,6 +17,7 @@ import { bpsToPercent, computeTotals, formatMoney, milliToQty } from "@/lib/sale
 import { actOnQuotation, convertQuotation } from "../actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Quotation" };
 const EVENT_LABEL: Record<string, string> = { create: "Created", send: "Sent to client", accept: "Accepted by client", reject: "Rejected by client", convert: "Converted to invoice" };
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -60,8 +61,8 @@ export default async function QuotationDetail({ params, searchParams }: { params
               <div><dt>Created by</dt><dd>{x.createdBy.displayName}</dd></div>
               {x.invoice && financeRead && <div><dt>Invoice</dt><dd><Link href={`/sales-invoices/${x.invoice.id}`}>{x.invoice.number}</Link></dd></div>}
             </dl>
-            {x.terms && <p style={{ whiteSpace: "pre-line" }}><b>Terms</b><br />{x.terms}</p>}
-            {x.notes && <p style={{ whiteSpace: "pre-line" }}><b>Notes</b><br />{x.notes}</p>}
+            {x.terms && <p className="pre-line"><b>Terms</b><br />{x.terms}</p>}
+            {x.notes && <p className="pre-line"><b>Notes</b><br />{x.notes}</p>}
           </div></section>
           <section className="table-wrap"><div className="table-scroll">
             <table className="responsive">

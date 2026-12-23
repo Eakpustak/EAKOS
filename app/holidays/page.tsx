@@ -13,6 +13,7 @@ import { param } from "@/lib/list-ui";
 import { addHoliday } from "./actions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Holidays" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Holidays({ searchParams }: { searchParams: SP }) {
@@ -52,7 +53,7 @@ export default async function Holidays({ searchParams }: { searchParams: SP }) {
             <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton></div>
           </form>
           {months.map((m) => (
-            <div key={m} className="table-wrap" style={{ marginBottom: "1rem" }}>
+            <div key={m} className="table-wrap mb-4">
               {p.view === "year" && <h3 style={{ padding: ".6rem .9rem 0" }}>{monthName(m)}</h3>}
               <div className="table-scroll">
                 <table aria-label={`${monthName(m)} ${p.year}`}>
@@ -85,7 +86,7 @@ export default async function Holidays({ searchParams }: { searchParams: SP }) {
             )}
           </div>
           {manage && (
-            <form action={addHoliday} className="panel" style={{ marginTop: "1rem" }}>
+            <form action={addHoliday} className="panel mt-4">
               <h3>Add a holiday</h3>
               <Field id="a-date" label="Date" required><input id="a-date" name="date" type="date" required min={`${MIN_YEAR}-01-01`} max={`${MAX_YEAR}-12-31`} /></Field>
               <Field id="a-name" label="Holiday" required><input id="a-name" name="name" maxLength={MAX_HOLIDAY_NAME} required /></Field>

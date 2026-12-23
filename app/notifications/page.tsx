@@ -16,6 +16,7 @@ import { setNotificationRead } from "./actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Notifications" };
 type SP = Record<string, string | string[] | undefined>;
 
 export default async function Notifications({ searchParams }: { searchParams: SP }) {
@@ -59,7 +60,7 @@ export default async function Notifications({ searchParams }: { searchParams: SP
       />
 
       {f.page === 1 && upcoming.length > 0 && (
-        <section className="card" aria-labelledby="coming" style={{ marginBottom: "1rem" }}>
+        <section className="card mb-4" aria-labelledby="coming">
           <div className="card-head"><h2 id="coming">Coming up</h2><span className="muted">Not stored; disappears when the date passes</span></div>
           <ul className="list">
             {upcoming.map((r) => (

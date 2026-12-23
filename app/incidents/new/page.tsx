@@ -12,6 +12,7 @@ import { reportIncident } from "../actions";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Report incident" };
 type P = { error?: string; title?: string; severity?: string; assetId?: string; clientToken?: string };
 
 export default async function NewIncident({ searchParams }: { searchParams: P }) {

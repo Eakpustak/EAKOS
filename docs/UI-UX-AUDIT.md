@@ -479,6 +479,25 @@ Decisions (2026-11-30): an extension goes to the **same approving department** a
 **Not in this phase:** moving the *start* date of approved leave (cancel and ask again instead). There is no "withdraw my extension request" button yet.
 
 
+### Phase 7 — branch `ui-ux-phase-7`, from `main` (2026-12-23)
+
+| Item | Done | Where |
+|---|---|---|
+| A7 | Every page has its own tab title. The layout's template adds " · EAK PUSTAK". Detail pages use a fixed type title ("Task", "Deal", "Payslip"), not the record's name. That costs no extra query, and nothing about a record reaches the tab or history before the page has checked access. The sign-in page is a client component, so its title comes from a small `app/login/layout.tsx`. | 113 `page.tsx`, `app/login/layout.tsx` |
+| F3 / D2 | Spacing tokens `--space-1…8` and utilities (`mt-*`, `mb-*`, `m-0`, `measure`, `pre-line`, `pre-wrap`, `text-right`, `items-*`) replace 216 inline styles. The utilities are `!important`, so they win exactly where the inline styles did. The 20 loading skeletons use `sk-title` / `sk-tile` / `sk-panel`. About 80 one-off inline styles remain (layout-specific sizes, the holiday grid's per-cell colour). | `app/globals.css`, many pages |
+| D3 | Motion tokens `--dur-fast` 120 ms, `--dur-med` 180 ms, `--dur-exit` 100 ms, `--ease-out`, `--ease-in`. The drawer closes faster than it opens. The disclosure chevron's transition now sits behind `prefers-reduced-motion` too (it did not before). | `app/globals.css` |
+| F4 | The sign-in panel and sidebar hovers use the `--sb-*` tokens. The logo plate stays white on purpose; print colours are unchanged. | `app/globals.css` |
+| F5 | Twelve one-click actions now confirm in a dialog: cancel on purchases, leave, service requests, handovers and expenses; remove milestone and remove project member; discard a draft payslip; delete a recurring task; remove a time entry; deactivate a client; close a poll. Reject, decline and void already needed a typed reason, which acts as the confirmation. `ConfirmSubmit` gained `name`/`value` (for forms whose buttons choose the action), `buttonClass` and `ariaLabel`. | `lib/confirm.tsx`, those pages |
+| D4 | Empty lists offer the create action when the viewer may create and no filter is applied, using the same permission check as the page's header button. The 12 shared tables take an `emptyAction`. | `lib/*-ui.tsx`, list pages |
+| D5 | The pager is a `<nav aria-label="Pages">` with First and Last when there are more than two pages, `rel="prev"`/`"next"`, `aria-current` on "Page x of y", and it wraps on narrow screens. | `lib/list-ui.tsx` |
+| T3 | The four tables were already inside `.table-scroll`. Tables on a card now show a soft edge shadow on the side with more to scroll to (pure CSS). The payslip table now sits on a card. | `app/globals.css`, `app/salary/payslips/[id]/page.tsx` |
+| Tests | `tests/consistency.test.ts`: every page has a title, detail titles are literal, the banned inline styles are gone and no heading tag was split, the motion tokens are used and every transition is behind reduced-motion, no hex in the sign-in panel, each destructive action confirms, the pager, and the empty-state actions with their permission checks. | – |
+
+**Not in this phase (next: Phase 7b):**
+- **D1:** `ActionMenu` (⋯ row menu) and an accessible `Combobox` for long people and client lists.
+- **P3:** `<Suspense>` streaming for the secondary panels on Home, the deal page, Pipeline, HR and Department.
+- Not yet checked in a browser. Before merging, open a few pages in light and dark mode at phone width: a list page with no rows, the pager on a long list, a cancel dialog, and the payslip page.
+
 ### Phase 8 — branch `deploy-hardening-phase-8`, from `main` (2026-12-23)
 
 | Item | Done | Where |

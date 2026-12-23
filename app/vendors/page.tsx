@@ -13,6 +13,7 @@ import { Pager, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Vendors" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
@@ -45,7 +46,7 @@ export default async function Vendors({ searchParams }: { searchParams: SP }) {
       </form>
       <div className="table-wrap">
         {rows.length === 0 ? (
-          <EmptyState icon={Building2} title="No vendors found">{q || category ? "No vendor matches these filters." : "Add the first vendor to start raising purchase requests."}</EmptyState>
+          <EmptyState icon={Building2} title="No vendors found" action={!(q || category) && can(user, "operations.vendors.manage") && <Link className="btn" href="/vendors/new"><Plus className="ic" aria-hidden="true" />Add vendor</Link>}>{q || category ? "No vendor matches these filters." : "Add the first vendor to start raising purchase requests."}</EmptyState>
         ) : (
           <div className="table-scroll">
             <table className="responsive">

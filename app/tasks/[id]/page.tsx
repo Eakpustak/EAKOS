@@ -19,6 +19,7 @@ import { AttachmentsCard } from "@/lib/attachments-ui";
 import { splitMentions } from "@/lib/mentions";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Task" };
 
 export default async function TaskDetail({
   params, searchParams,
@@ -95,7 +96,7 @@ export default async function TaskDetail({
             <div className="card-head"><h2 id="comments-h">Comments <span className="muted num">({task.comments.length})</span></h2></div>
             <div className="card-body">
               {task.comments.length === 0 ? <p className="muted" style={{ margin: "0 0 1rem" }}>No comments yet.</p> : (
-                <ul className="comments" style={{ marginBottom: "1.25rem" }}>
+                <ul className="comments mb-5">
                   {task.comments.map((c) => (
                     <li key={c.id}>
                       <Avatar name={c.author.displayName} />
@@ -112,7 +113,7 @@ export default async function TaskDetail({
                 <Field id="body" label="Add a comment" required hint="To tell a colleague, type @ and the part of their email before the @ (for example @asha). Only people who can open this task are told.">
                   <textarea id="body" name="body" rows={3} maxLength={4000} required placeholder="Share an update or ask a question" />
                 </Field>
-                <div className="btn-row" style={{ marginTop: ".75rem" }}><SubmitButton ><Send className="ic" aria-hidden="true" />Post comment</SubmitButton></div>
+                <div className="btn-row mt-3"><SubmitButton ><Send className="ic" aria-hidden="true" />Post comment</SubmitButton></div>
               </form>
             </div>
           </section>

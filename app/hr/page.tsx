@@ -14,6 +14,7 @@ import { untilLabel } from "@/lib/holidays";
 import { relevantHolidayWhere, upcomingOccurrences } from "@/lib/holiday-calendar";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "HR overview" };
 
 const SOON_DAYS = 14;
 
@@ -38,7 +39,7 @@ export default async function HrDashboard() {
   return (
     <Shell>
       <PageHeader title="HR overview" description="Read-only view of leave across the company. Decisions stay with each department head." />
-      <div className="stats" style={{ marginBottom: "1.5rem" }}>
+      <div className="stats mb-6">
         <Link className="stat" href="/leave?view=all">
           <span className="stat-top">Awaiting a decision<Hourglass className="ic" aria-hidden="true" /></span>
           <span className="stat-num">{pending}</span><span className="stat-note">Pending leave requests</span>
