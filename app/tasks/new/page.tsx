@@ -18,7 +18,7 @@ export const metadata = { title: "New task" };
 
 type NewTaskParams = {
   title?: string; description?: string; assigneeId?: string;
-  departmentId?: string; priority?: string; dueAt?: string; clientToken?: string; parentId?: string;
+  departmentId?: string; priority?: string; startAt?: string; dueAt?: string; clientToken?: string; parentId?: string;
 };
 
 export default async function NewTask({ searchParams }: { searchParams: NewTaskParams }) {
@@ -64,6 +64,7 @@ export default async function NewTask({ searchParams }: { searchParams: NewTaskP
               {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
             </select>
           </Field>
+          <Field id="startAt" label="Start date"><input id="startAt" name="startAt" type="date" defaultValue={v.startAt ?? ""} /></Field>
           <Field id="dueAt" label="Due date"><input id="dueAt" name="dueAt" type="date" defaultValue={v.dueAt ?? ""} /></Field>
         </div>
         <div className="btn-row">

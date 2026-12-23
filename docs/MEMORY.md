@@ -2145,3 +2145,7 @@ User decision: GST is a switch that can be turned on or off.
 ## 117. Decisions on the project page and in search (2026-12-24, WRITTEN; NOT OPENED IN A BROWSER)
 
 - `lib/project-decisions-ui.tsx` and the `decisions` search group both AND `visibleDecisionWhere` first. The project page shows only decisions that have not been replaced; search shows both and labels the replaced ones.
+
+## 118. Task start date (2026-12-24, WRITTEN; NOT OPENED IN A BROWSER)
+
+- `Task.startAt`: optional, never after `dueAt`, checked in `planned()` in `lib/services/tasks.ts`. `editTask` without `startAt` keeps it; an empty string clears it. Nothing is blocked or hidden before that day.

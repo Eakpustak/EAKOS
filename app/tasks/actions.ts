@@ -45,6 +45,7 @@ async function createTaskBody(formData: FormData) {
       assigneeId: text(formData, "assigneeId"),
       departmentId: text(formData, "departmentId") || undefined,
       priority: String(formData.get("priority") ?? "NORMAL"),
+      startAt: text(formData, "startAt") || undefined,
       dueAt: text(formData, "dueAt") || undefined,
       parentId: text(formData, "parentId") || undefined,
       clientToken: text(formData, "clientToken"),
@@ -134,7 +135,7 @@ export async function editTask(formData: FormData) {
   const id = text(formData, "taskId");
   const path = `/tasks/${id}`;
   const { changed } = await attempt(path, () => tasks.editTask(user, id, {
-    title: text(formData, "title"), description: text(formData, "description"), dueAt: text(formData, "dueAt") || undefined,
+    title: text(formData, "title"), description: text(formData, "description"), startAt: formData.has("startAt") ? text(formData, "startAt") : undefined, dueAt: text(formData, "dueAt") || undefined,
   }));
   if (!changed) back(path, "ok", "Nothing changed.");
   revalidatePath("/");
