@@ -1,6 +1,6 @@
 "use client";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
-import { useFormState } from "react-dom";
+import { createContext, startTransition, useActionState, useContext, useEffect, useRef, useState } from "react";
+import { FormPendingContext } from "./submit-button";
 import { AlertCircle } from "lucide-react";
 import { INITIAL_FORM_STATE, type FormState } from "./form-state";
 
@@ -16,7 +16,7 @@ export const useFormError = () => useContext(Ctx);
 export function ActionForm({ action, className, children }: {
   action: (prev: FormState, data: FormData) => Promise<FormState>; className?: string; children: React.ReactNode;
 }) {
-  const [state, formAction] = useFormState(action, INITIAL_FORM_STATE);
+  const [state, formAction, pending] = useActionState(action, INITIAL_FORM_STATE);
   const form = useRef<HTMLFormElement>(null);
   const summary = useRef<HTMLDivElement>(null);
   // true when the error names a field but no <Field> rendered a message for it: show it at the top instead.
@@ -34,13 +34,20 @@ export function ActionForm({ action, className, children }: {
 
   const atTop = !!state.error && (!state.field || orphan);
   return (
-    <form ref={form} action={formAction} className={className}>
+    <form ref={form} action={formAction} className={className} onSubmit={(e) => {
+      // Dispatch by hand so React 19 does not reset the form: after a validation error the typed values must stay.
+      // The browser has already run its own validation by now. A second submit while pending is ignored.
+      e.preventDefault();
+      if (pending) return;
+      const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+      startTransition(() => formAction(data));
+    }}>
       {atTop && (
         <div ref={summary} tabIndex={-1} className="alert err" role="alert">
           <AlertCircle className="ic" aria-hidden="true" /><span>{state.error}</span>
         </div>
       )}
-      <Ctx.Provider value={state}>{children}</Ctx.Provider>
+      <FormPendingContext.Provider value={pending}><Ctx.Provider value={state}>{children}</Ctx.Provider></FormPendingContext.Provider>
     </form>
   );
 }

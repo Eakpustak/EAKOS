@@ -16,7 +16,11 @@ const ERRORS: Record<string, string> = {
   weak: `Choose a stronger password: at least ${MIN_PASSWORD} characters, not a common one, and not containing your email name.`,
 };
 
-export default async function ChooseNewPassword({ params, searchParams }: { params: { token: string }; searchParams: { e?: string } }) {
+export default async function ChooseNewPassword(
+  props: { params: Promise<{ token: string }>; searchParams: Promise<{ e?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const shapeOk = isResetTokenShape(params.token);
   const row = shapeOk ? await db.passwordResetToken.findUnique({ where: { tokenHash: hashResetToken(params.token) }, select: { expiresAt: true, usedAt: true, user: { select: { status: true } } } }) : null;
   const usable = !!row && resetTokenUsable({ expiresAt: row.expiresAt, usedAt: row.usedAt, userActive: row.user.status === "ACTIVE" }, Date.now());

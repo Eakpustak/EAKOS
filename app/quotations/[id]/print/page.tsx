@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Quotation" };
 
 /** Print view: a clean A4 page for the browser's print dialog. The downloadable PDF is built on the server (`/api/quotations/[id]/pdf`) and mirrors this page. */
-export default async function PrintQuotation({ params }: { params: { id: string } }) {
+export default async function PrintQuotation(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const x = await db.quotation.findUnique({
     where: { id: params.id },

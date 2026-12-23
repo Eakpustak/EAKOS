@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Purchases({ searchParams }: { searchParams: SP }) {
+export default async function Purchases(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const views = purchaseViews(user);
   const view = views.some(([k]) => k === param(searchParams.view)) ? param(searchParams.view) : "mine";

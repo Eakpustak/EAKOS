@@ -13,7 +13,8 @@ import { savePulse } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function NewPulse({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function NewPulse(props: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!canWritePulse(user, await isPulseContributor(user.id))) redirect("/pulse");
   const opts = await loadPulseFormOptions(user);

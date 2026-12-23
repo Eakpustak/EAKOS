@@ -16,7 +16,11 @@ export const dynamic = "force-dynamic";
 
 const EVENT_LABEL: Record<string, string> = { create: "Recorded", pay: "Marked as paid", accept: "Accepted", decline: "Declined", void: "Voided" };
 
-export default async function RecordDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function RecordDetail(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.financeRecord.findUnique({

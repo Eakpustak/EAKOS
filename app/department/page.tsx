@@ -19,7 +19,10 @@ export const dynamic = "force-dynamic";
  * Only for people who head a department; authorization is the head membership itself, the same rule that lets a head open any
  * task of their department (RULES 2.5).
  */
-export default async function Department({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function Department(
+  props: { searchParams: Promise<Record<string, string | string[] | undefined>> }
+) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const headIds = headDepartmentIdsOf(user);
   if (headIds.length === 0) redirect("/");

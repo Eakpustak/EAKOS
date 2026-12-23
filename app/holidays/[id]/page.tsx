@@ -14,7 +14,11 @@ import { SubmitButton } from "@/lib/submit-button";
 
 export const dynamic = "force-dynamic";
 
-export default async function EditHoliday({ params, searchParams }: { params: { id: string }; searchParams: { error?: string } }) {
+export default async function EditHoliday(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   // Only the HR head edits the calendar; everyone else is sent back to read it.
   if (!can(user, "hr.holidays.manage")) redirect("/holidays");

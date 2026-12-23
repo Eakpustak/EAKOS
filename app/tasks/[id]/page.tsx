@@ -20,9 +20,11 @@ import { splitMentions } from "@/lib/mentions";
 
 export const dynamic = "force-dynamic";
 
-export default async function TaskDetail({
-  params, searchParams,
-}: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function TaskDetail(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const task = await db.task.findUnique({
     where: { id: params.id },

@@ -15,7 +15,8 @@ const audit = (userId: string, id: string, outcome: string, metadata?: Record<st
   db.auditEvent.create({ data: { actorUserId: userId, action: "quotation.pdf", resourceType: "quotation", resourceId: id, outcome, ...(metadata ? { metadata } : {}) } });
 
 /** PDF download of a quotation. Same readers as the quotation page (Finance and Operations heads, or the owner of the deal it was made for). What goes into the file is decided in lib/pdf-model.ts. */
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const x = await db.quotation.findUnique({
     where: { id: params.id },

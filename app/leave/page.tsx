@@ -18,7 +18,8 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Leave({ searchParams }: { searchParams: SP }) {
+export default async function Leave(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
   const hr = can(user, "hr.leave.read_all");

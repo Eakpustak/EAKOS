@@ -14,7 +14,8 @@ import { searchGroup } from "@/lib/search-data";
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Search({ searchParams }: { searchParams: SP }) {
+export default async function Search(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const { q, state } = parseSearchQuery(searchParams.q);
   const allowed = allowedGroups(user);

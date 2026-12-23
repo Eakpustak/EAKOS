@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 
 type P = { amount?: string; currency?: string; category?: string; date?: string; description?: string; evidenceRef?: string; clientToken?: string };
 
-export default async function NewExpense({ searchParams }: { searchParams: P }) {
+export default async function NewExpense(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   await requireUser();
   const v = searchParams;
   const today = todayStr();

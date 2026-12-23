@@ -16,7 +16,8 @@ const PAGE_SIZE = 30;
 type SP = Record<string, string | string[] | undefined>;
 
 /** Company Pulse: what is happening in the company, in plain business terms. Everyone signed in sees published updates only. */
-export default async function Pulse({ searchParams }: { searchParams: SP }) {
+export default async function Pulse(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const now = new Date();
   const today = todayStr();

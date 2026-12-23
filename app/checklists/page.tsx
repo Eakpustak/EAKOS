@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Checklists({ searchParams }: { searchParams: SP }) {
+export default async function Checklists(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const manage = can(user, "hr.checklists.manage");
   const view = param(searchParams.view) === "closed" ? "closed" : "open";

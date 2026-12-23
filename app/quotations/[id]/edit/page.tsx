@@ -15,7 +15,11 @@ import { saveQuotation } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function EditQuotation({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | undefined> }) {
+export default async function EditQuotation(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | undefined>> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const q = await db.quotation.findUnique({ where: { id: params.id }, include: { lines: { orderBy: { position: "asc" } }, lead: { select: { ownerId: true, createdById: true, stage: true } } } });
   if (!q || !(canEditQuotation(user, q) || canEditDealQuotation(user, q, q.lead))) redirect(q ? `/quotations/${q.id}` : "/");

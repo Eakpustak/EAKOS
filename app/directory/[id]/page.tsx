@@ -13,7 +13,8 @@ export const dynamic = "force-dynamic";
 const dateFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** A person's public profile: only what the directory already lists. Private records stay in their own modules. */
-export default async function Profile({ params }: { params: { id: string } }) {
+export default async function Profile(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const viewer = await requireUser();
   const person = await db.user.findUnique({
     where: { id: params.id },

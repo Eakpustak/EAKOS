@@ -16,12 +16,13 @@ const KIND_LABEL: Record<CalItem["kind"], string> = { holiday: "Holiday", leave:
  * Month view of YOUR work: tasks you own that are due, meetings you are in, your leave and company holidays.
  * Department heads also see their members' approved leave. Nothing else is shown.
  */
-export default async function CalendarPage({ searchParams }: { searchParams: { m?: string } }) {
+export default async function CalendarPage(props: { searchParams: Promise<{ m?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const today = todayStr();
   const month = parseMonth(searchParams.m, today);
-  const from = new Date(`${month}-01T00:00:00Z`); from.setUTCDate(from.getUTCDate() - 7);
-  const to = new Date(`${shiftMonth(month, 1)}-01T00:00:00Z`); to.setUTCDate(to.getUTCDate() + 7);
+  const from = new Date(`${month}-01T00:00:00Z`);from.setUTCDate(from.getUTCDate() - 7);
+  const to = new Date(`${shiftMonth(month, 1)}-01T00:00:00Z`);to.setUTCDate(to.getUTCDate() + 7);
   const heads = user.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
   const [tasks, meetings, myLeave, holidays, teamLeave] = await Promise.all([
     db.task.findMany({ where: { assigneeId: user.id, dueAt: { gte: from, lt: to }, status: { not: "CANCELLED" } }, select: { id: true, title: true, dueAt: true, status: true }, take: 500 }),

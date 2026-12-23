@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
-export default async function Renewals({ searchParams }: { searchParams: SP }) {
+export default async function Renewals(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "operations.renewals.read")) redirect("/");
   const view = param(searchParams.view) === "cancelled" ? "cancelled" : "active";

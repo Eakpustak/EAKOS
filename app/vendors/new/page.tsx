@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 
 type P = { error?: string; name?: string; category?: string; contactName?: string; email?: string; phone?: string; notes?: string; clientToken?: string };
 
-export default async function NewVendor({ searchParams }: { searchParams: P }) {
+export default async function NewVendor(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "operations.vendors.manage")) redirect("/");
   return (

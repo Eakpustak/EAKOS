@@ -16,12 +16,13 @@ export const metadata = { title: "Service status" };
 type SP = Record<string, string | string[] | undefined>;
 
 /** The company's Uptime Kuma status page, for everyone. The Administrator sets the address. */
-export default async function ServiceStatus({ searchParams }: { searchParams: SP }) {
+export default async function ServiceStatus(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const saved = await db.appSetting.findUnique({ where: { key: STATUS_URL_KEY }, select: { value: true } });
   const url = resolveStatusUrl(saved?.value, process.env.KUMA_STATUS_PAGE_URL);
   const admin = can(user, "admin.status.manage");
-  const mixed = url ? isMixedContent(headers().get("x-forwarded-proto"), url) : false;
+  const mixed = url ? isMixedContent((await headers()).get("x-forwarded-proto"), url) : false;
   return (
     <Shell>
       <PageHeader title="Service status" description="Live status of the company's services, from Uptime Kuma. When something goes down, an incident is opened for Technology automatically."

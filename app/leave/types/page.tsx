@@ -13,7 +13,8 @@ import { createLeaveType, setDayCount, updateLeaveType } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function LeaveTypes({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function LeaveTypes(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "hr.leave_types.manage")) redirect("/leave");
   const [policies, dayCount] = await Promise.all([loadPolicies(), loadDayCount()]);

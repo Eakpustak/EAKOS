@@ -15,7 +15,8 @@ import { addHoliday } from "./actions";
 export const dynamic = "force-dynamic";
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Holidays({ searchParams }: { searchParams: SP }) {
+export default async function Holidays(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const manage = can(user, "hr.holidays.manage");
   const today = todayStr();
