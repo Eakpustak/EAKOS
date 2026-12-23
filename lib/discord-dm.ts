@@ -18,7 +18,15 @@ export function escapeDiscord(s: string): string {
   return s.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/([\\*_~`|<>[\]()#@:-])/g, "\\$1").slice(0, 1000);
 }
 
-export function dmPayload(m: OutgoingMessage, base: string | null): Record<string, unknown> {
+/** Under "A task was assigned to you". Handled by lib/discord-commands.ts, which checks again who may do what. */
+const taskButtons = (id: string) => [
+  { type: 2, style: 3, label: "I have seen it", custom_id: `task:ack:${id}` },
+  { type: 2, style: 2, label: "Something is stopping me", custom_id: `task:block:${id}` },
+];
+
+/** `buttons`: only when Discord can call us back (DISCORD_PUBLIC_KEY is set). */
+export function dmPayload(m: OutgoingMessage, base: string | null, buttons = false): Record<string, unknown> {
+  const extra = buttons && m.newTaskId ? taskButtons(m.newTaskId) : [];
   const url = absoluteUrl(base ?? "", m.path);
   return {
     content: escapeDiscord(m.text),
@@ -26,7 +34,7 @@ export function dmPayload(m: OutgoingMessage, base: string | null): Record<strin
     flags: SUPPRESS_EMBEDS,
     // Discord drops a second message with the same nonce for a few minutes: covers a crash between sending and recording it.
     nonce: m.id.slice(0, 25), enforce_nonce: true,
-    ...(url && url.length <= 512 ? { components: [{ type: 1, components: [{ type: 2, style: 5, label: "Open in EAK OS", url }] }] } : {}),
+    ...(url && url.length <= 512 ? { components: [{ type: 1, components: [...extra, { type: 2, style: 5, label: "Open in EAK OS", url }] }] } : {}),
   };
 }
 
@@ -43,7 +51,7 @@ export function readRefusal(status: number, body: { code?: unknown; retry_after?
   return { kind: "refused", message: `Discord refused the message (${status}${code ? `, ${code}` : ""})` };
 }
 
-export function discordDmSender(cfg: DiscordConfig, f: typeof fetch = fetch): Sender {
+export function discordDmSender(cfg: DiscordConfig, f: typeof fetch = fetch, buttons = false): Sender {
   const post = async (path: string, payload: unknown): Promise<Reply> => {
     let res: Response;
     try {
@@ -70,7 +78,7 @@ export function discordDmSender(cfg: DiscordConfig, f: typeof fetch = fetch): Se
       channel = opened.body.id;
       await db.discordUserLink.updateMany({ where: { id: link.id }, data: { dmChannelId: channel } });
     }
-    const sent = await post(`/channels/${encodeURIComponent(channel)}/messages`, dmPayload(m, cfg.base));
+    const sent = await post(`/channels/${encodeURIComponent(channel)}/messages`, dmPayload(m, cfg.base, buttons));
     if (sent.ok) return { kind: "sent", externalId: typeof sent.body.id === "string" ? sent.body.id : undefined };
     if (sent.status === 404) {
       // The remembered conversation is gone: forget it and open a new one next time.

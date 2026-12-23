@@ -1,5 +1,6 @@
 import { deliverPending } from "./delivery-server";
 import { loadDiscordConfig } from "./discord-api";
+import { loadInteractionConfig } from "./discord-interactions";
 import { discordDmSender, queueDiscordDms } from "./discord-dm";
 
 /**
@@ -15,7 +16,7 @@ export function discordJobOn(env: Record<string, string | undefined> = process.e
 
 export function startDiscordWorker() {
   if (g.__eakosDiscordWorker || !discordJobOn()) return;
-  const send = discordDmSender(loadDiscordConfig()!);
+  const send = discordDmSender(loadDiscordConfig()!, fetch, loadInteractionConfig() !== null);
   console.log("[discord] Direct messages on");
   let running = false;
   const tick = async () => {

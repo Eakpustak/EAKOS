@@ -79,6 +79,14 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** never run against the real Discord; screens not opened in a browser. Failed messages are visible only in the database: the administrator page comes later.
 - **Rollback:** `DISCORD_JOB=off` and restart, or the previous image.
 
+### Discord commands and buttons
+- **Status:** written, not merged. Off until `DISCORD_PUBLIC_KEY` is set. Commands are registered from the administrator page.
+- **Files:** `lib/discord-interactions.ts` (protocol, repeats, time limit), `lib/discord-commands.ts`, `app/api/discord/interactions/route.ts`, buttons in `lib/discord-dm.ts`.
+- **Database changes:** `20270110000000_discord_interactions`: one new table, rows kept for a day.
+- **Tests:** `tests/discord-interactions.test.ts` (real signatures), `tests/db/discord-commands.test.ts` (repeats, crash halfway, permissions).
+- **Limits:** never run against the real Discord. `/report` is not built: it needs a place to store reports. Approving stays in EAK OS.
+- **Rollback:** empty `DISCORD_PUBLIC_KEY` and restart, or the previous image.
+
 ## Phase 3 — Operational accountability: IN PROGRESS
 
 ### Task acknowledgement (PR #41)
