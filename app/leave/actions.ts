@@ -8,7 +8,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { returnPath } from "@/lib/return-to";
 import { db } from "@/lib/db";
-import { CHANGE_NOTIFY, decideExtension, decideLeaveChange, decideWithdrawExtension } from "@/lib/leave-change";
+import { CHANGE_NOTIFY, decideExtension, decideLeaveChange, decideWithdrawExtension, WITHDRAWN_NOTE } from "@/lib/leave-change";
 import { changeWatchers, recordPayAdjustments } from "@/lib/leave-change-server";
 import { todayStr } from "@/lib/tasks";
 import {
@@ -265,7 +265,7 @@ export async function withdrawLeaveExtension(formData: FormData) {
 
   try {
     await db.$transaction(async (tx) => {
-      const res = await tx.leaveChange.updateMany({ where: { id: c.id, status: "PENDING" }, data: { status: "REJECTED", decidedById: user.id, decidedAt: new Date(), decisionNote: null } });
+      const res = await tx.leaveChange.updateMany({ where: { id: c.id, status: "PENDING" }, data: { status: "REJECTED", decidedById: user.id, decidedAt: new Date(), decisionNote: WITHDRAWN_NOTE } });
       if (res.count !== 1) throw new Error("STALE");
       const { approvers } = await changeWatchers(tx, l);
       for (const uid of approvers) await tx.notification.create({ data: { userId: uid, type: "leave.extension_withdrawn", title: CHANGE_NOTIFY.extensionWithdrawn, leaveId: l.id } });
