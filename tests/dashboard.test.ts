@@ -51,7 +51,7 @@ test("approvals appear only for department heads", () => {
 });
 
 test("a head sees leave and expense and purchase approvals; Finance also pays, Operations also orders", () => {
-  assert.deepEqual(approvalQueues(salesHead).map((q) => q.key), ["leave", "leave-extension", "expense-approve", "purchase-approve"]);
+  assert.deepEqual(approvalQueues(salesHead).map((q) => q.key), ["leave", "leave-extension", "expense-approve", "purchase-approve", "request"]);
   assert.ok(approvalQueues(financeHead).map((q) => q.key).includes("expense-pay"));
   assert.ok(!approvalQueues(financeHead).map((q) => q.key).includes("purchase-order"));
   assert.ok(approvalQueues(opsHead).map((q) => q.key).includes("purchase-order"));
@@ -61,7 +61,7 @@ test("a head sees leave and expense and purchase approvals; Finance also pays, O
 test("every queue links to a view that exists on its page", () => {
   for (const q of approvalQueues(user("x", m("finance-and-administration", "HEAD"), m("operations", "HEAD")))) {
     // Leave extensions have no list of their own: they are decided on /approvals (UI/UX Phase 6b).
-    assert.match(q.href, /^\/(leave|expenses|purchases)\?view=(review|pay|order)$|^\/approvals#leave-extension$/);
+    assert.match(q.href, /^\/(leave|expenses|purchases|requests)\?view=(review|pay|order|decide)$|^\/approvals#leave-extension$/);
   }
 });
 

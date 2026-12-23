@@ -165,6 +165,8 @@ model User {
   risksRaised       ProjectRisk[]          @relation("RiskRaisedBy")
   feasibilityAsked  FeasibilityCheck[]     @relation("FeasibilityAsked")
   feasibilityDecided FeasibilityCheck[]    @relation("FeasibilityDecided")
+  approvalRequests  ApprovalRequest[]      @relation("ApprovalRequester")
+  approvalSteps     ApprovalStep[]         @relation("ApprovalApprover")
 }
 
 model Department {
@@ -727,6 +729,7 @@ model Project {
   healthAt      DateTime?
   risks         ProjectRisk[]
   deliverables  Deliverable[]
+  changeRequests ApprovalRequest[]
 
   @@index([departmentId, status])
   @@index([ownerId, status])
@@ -2475,4 +2478,47 @@ model FeasibilityCheck {
 
   @@index([leadId, createdAt])
   @@index([kind, status])
+}
+
+/// A general request for approval (lib/approval-requests.ts). Leave, expenses and purchases have their own tables. Never deleted.
+model ApprovalRequest {
+  id          String         @id @default(cuid())
+  /// HIRING, ACCESS, SCOPE_CHANGE, DISCOUNT, DEPLOYMENT, VENDOR or OTHER
+  type        String
+  title       String
+  details     String
+  /// PENDING, APPROVED, REJECTED or CANCELLED
+  status      String         @default("PENDING")
+  requesterId String
+  /// SCOPE_CHANGE only (CHECK)
+  projectId   String?
+  createdAt   DateTime       @default(now())
+  closedAt    DateTime?
+  clientToken String         @unique
+  requester   User           @relation("ApprovalRequester", fields: [requesterId], references: [id], onDelete: Restrict)
+  project     Project?       @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  steps       ApprovalStep[]
+
+  @@unique([id, requesterId])
+  @@index([requesterId, createdAt])
+  @@index([projectId])
+}
+
+/// One named approver. `requesterId` repeats the request's, so a CHECK can refuse self-approval. One OPEN step per request (partial unique index).
+model ApprovalStep {
+  id          String          @id @default(cuid())
+  requestId   String
+  requesterId String
+  position    Int
+  approverId  String
+  /// WAITING, OPEN, APPROVED, REJECTED or SKIPPED
+  state       String
+  note        String?
+  decidedAt   DateTime?
+  request     ApprovalRequest @relation(fields: [requestId, requesterId], references: [id, requesterId], onDelete: Restrict)
+  approver    User            @relation("ApprovalApprover", fields: [approverId], references: [id], onDelete: Restrict)
+
+  @@unique([requestId, position])
+  @@unique([requestId, approverId])
+  @@index([approverId, state])
 }

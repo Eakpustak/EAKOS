@@ -172,6 +172,19 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
   `UPDATE "Lead" SET "stage" = CASE "stage" WHEN 'RESEARCHING' THEN 'NEW' WHEN 'MEETING' THEN 'QUALIFIED' ELSE 'PROPOSAL' END::"LeadStage" WHERE "stage" IN ('RESEARCHING', 'MEETING', 'NEGOTIATION');`
   and the same for `"heldFromStage"`.
 
+### Requests for approval
+- **Status:** written, not merged.
+- **What changes:** anyone can ask for approval on `/requests` (hiring, access, a change to a project, discount, deployment, new vendor, or something else). They name one to three department heads, who decide in order. One rejection ends the request and needs a reason. The person who asked can withdraw it. Waiting requests also appear on `/approvals`, My Work and in the `/approval` Discord count.
+- **Unchanged:** leave, expenses and purchases keep their own tables, rules and pages.
+- **Self-approval:** refused by the service and by the database, whatever the person's role.
+- **Privacy:** only the person who asked and the named approvers can read a request. For a change to a project, its members see the title and the result.
+- **Files:** `lib/approval-requests.ts`, `lib/services/approvals.ts`, `app/requests/*`, `app/approvals/page.tsx`, `lib/dashboard.ts`, `lib/approvals-server.ts`.
+- **Database changes:** `20270118000000_approval_requests`: two new tables.
+- **Tests:** `tests/approval-requests.test.ts`, `tests/db/approval-requests.test.ts`.
+- **Limits:** not opened in a browser. An approval is a recorded decision; nothing is carried out automatically. If an approver leaves, the request has to be withdrawn and sent again.
+- **Rollback:** previous image; the tables are ignored.
+- **Decision needed:** who must approve which kind of request? Until that is decided, the person who asks chooses the approvers.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.

@@ -2123,3 +2123,10 @@ User decision: GST is a switch that can be turned on or off.
 - Researching, Meeting and Negotiation can each be passed over. A revised quotation during Negotiation does not move the deal back.
 - `lib/deal-forecast.ts`: an estimate in minor units, up to 20,000,000.00. Currencies are never added together. Do not show it on `/pipeline` (counts only) without a decision.
 - Older images cannot read the new stage values. The rollback statement is in `docs/IMPLEMENTATION_PROGRESS.md`.
+
+## 114. Requests for approval (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `lib/approval-requests.ts` is for NEW kinds of request only. Do not move leave, expenses or purchases into it without a separate migration plan.
+- `ApprovalStep.requesterId` repeats the request's requester. A composite foreign key keeps the copy right, and a CHECK then refuses self-approval in the database.
+- `requestsToDecideWhere` is the one filter for the count, the list and `/approvals`.
+- Deciding and withdrawing both update the request row first, so they cannot both succeed.

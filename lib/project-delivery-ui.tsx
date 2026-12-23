@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import Link from "next/link";
 import { addDeliverable, closeRisk, moveDeliverable, raiseRisk, setHealth } from "@/app/projects/delivery-actions";
 import { db } from "./db";
 import { canCloseRisk, deliverableSteps, DELIVERABLE_LABEL, DELIVERY_NOTE_MAX, HEALTH_LABEL, HEALTHS, RISK_LEVEL_LABEL, RISK_LEVELS, UNFINISHED_DELIVERABLE } from "./project-delivery";
@@ -55,6 +56,7 @@ export async function ProjectDelivery({ viewer, project, people }: Props) {
               </li>
             ))}</ul>
           )}
+          {open && <p className="hint">Need more time, money or scope? <Link href={`/requests/new?projectId=${project.id}`}>Ask for a change to this project</Link>.</p>}
           {manage && (
             <details className="add-more"><summary>Add a deliverable</summary><div className="disclosure-body">
               <form action={addDeliverable} className="action-block">
