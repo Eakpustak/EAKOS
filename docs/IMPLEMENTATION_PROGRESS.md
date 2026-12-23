@@ -29,16 +29,16 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 ## Phase 1 — Security and service foundation: IN PROGRESS
 
 ### Production releases started by a person (PR #44)
-- **Status:** merged. The merge ran the tests and started no deploy. Steps: `DEPLOY.md`, "Releasing to production". The manual release itself has not been used yet.
+- **Status:** merged. The merge ran the tests and started no deploy. Steps: `DEPLOY.md`, "Releasing to production". First used 2026-12-23 for `cb91dd5`.
 - **Rollback:** revert the PR.
 
 ### Security headers (PR #45)
-- **Status:** merged, not released. Content policy is report-only.
+- **Status:** done. Released 2026-12-23 as `cb91dd5`. Content policy is report-only.
 - **Tests:** full suite; sign-in, enquiry, privacy and password-reset opened in Chromium. Signed-in pages not checked.
 - **Rollback:** revert the PR.
 
 ### Sign out everywhere
-- **Status:** merged (PR #46), not released.
+- **Status:** done. Released 2026-12-23 as `cb91dd5`; not clicked in production.
 - **Files:** `lib/account.ts`, `lib/auth.ts`, `lib/sessions-server.ts`, `app/settings/*`, `app/admin/users/*`, `app/api/google/*`, `app/api/presence/route.ts`.
 - **Database changes:** `20270106000000_session_revocation`: one additive, empty column.
 - **Tests:** typecheck; full suite 1103 of 1103; `tests/db/sessions.test.ts` passes in CI.
@@ -46,7 +46,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** the previous image runs on the new schema.
 
 ### Task service
-- **Status:** written, not merged. No change for users is intended: same rules, same messages.
+- **Status:** merged (PR #47), not released. No change for users is intended: same rules, same messages.
 - **Files:** `lib/services/errors.ts`, `notifications.ts`, `tasks.ts`; `app/tasks/actions.ts` now only reads the form, calls the service and redirects.
 - **Database changes:** none.
 - **Tests:** `tests/db/task-service.test.ts` (permissions, history, notifications, races) in CI; `tests/services.test.ts` keeps web and Discord code out of services.
@@ -56,12 +56,20 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 ## Phase 5 — Discord and notifications: groundwork
 
 ### Delivery queue
-- **Status:** written, not merged. Nothing fills or runs it yet: the Discord sender and account linking come next.
+- **Status:** merged (PR #48), not released. Nothing fills or runs it yet: the Discord sender comes next.
 - **Files:** `lib/delivery-policy.ts` (privacy classes, retry rules), `lib/delivery-server.ts` (queue, claim, recover, retry).
 - **Database changes:** `20270107000000_notification_delivery`: one new table, no change to existing ones. Email keeps its own outbox.
 - **Tests:** `tests/delivery-policy.test.ts`; `tests/db/delivery.test.ts` (two workers, crash recovery, rate limit, people who left) in CI.
 - **Limits:** sending is at least once: a crash between sending and recording can repeat a message. Channel messages need a later migration.
 - **Rollback:** the previous image ignores the table.
+
+### Discord account linking
+- **Status:** written, not merged. Off until four settings are filled in (`DEPLOY.md`).
+- **Files:** `lib/discord-api.ts`, `lib/services/discord-link.ts`, `app/api/discord/link/*`, Account settings, `app/admin/users/actions.ts`, `.env.example`, `docker-compose.yml`.
+- **Database changes:** `20270108000000_discord_link`: two new tables.
+- **Tests:** `tests/discord-link.test.ts` and `tests/db/discord-link.test.ts`, both with a fake Discord.
+- **Limits:** never run against the real Discord; screens not opened in a browser. Administrators cannot yet see or remove links except by removing access.
+- **Rollback:** empty the settings, or the previous image, which ignores the tables.
 
 ## Phase 3 — Operational accountability: NOT STARTED, one part written early
 

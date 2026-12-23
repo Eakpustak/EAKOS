@@ -104,3 +104,23 @@ Merging to `main` runs the tests and deploys nothing. To release:
 3. Look for `Deployed <commit>` at the end of the log.
 
 Anyone with write access to the repository can start it. To limit that, a repository admin can add an environment with required reviewers and set `environment:` on the deploy job.
+
+## Discord account linking (optional)
+
+People can link their Discord account in Account settings. It is off until all four settings below are filled in. Try it with a separate test server first.
+
+1. At discord.com/developers/applications, create an application. Note its **Application ID**.
+2. **OAuth2**: add the redirect `https://<your address>/api/discord/link/callback`, exactly. Create a **client secret**.
+3. **Bot**: create a **token**. Leave all three privileged intents off.
+4. Invite the bot with the scopes `bot` and `applications.commands`. Linking needs no bot permissions; never give it Administrator.
+5. In Discord, turn on Developer Mode, right-click the server and copy its **server ID**.
+6. Put them in the server's `.env` (never in chat, email or git), then restart the app:
+
+   ```
+   DISCORD_APPLICATION_ID=
+   DISCORD_CLIENT_SECRET=
+   DISCORD_BOT_TOKEN=
+   DISCORD_GUILD_ID=
+   ```
+
+To switch it off, empty any of them and restart. Existing links stay and can still be removed. If a secret leaks, reset it on the Discord page and update `.env`.
