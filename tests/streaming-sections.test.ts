@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { decideWithdrawExtension, isWithdrawn } from "../lib/leave-change";
+import { decideWithdrawExtension, isWithdrawn, WITHDRAWN_NOTE } from "../lib/leave-change";
 
 // UI/UX Phase 9 (docs/UI-UX-AUDIT.md): the streaming left over from Phase 7b, and withdrawing a leave extension.
 
@@ -56,6 +56,9 @@ test("withdraw action: guarded on PENDING, audited, tells the approvers, never t
   const a = between(read("app/leave/actions.ts"), "export async function withdrawLeaveExtension", "\n}\n");
   assert.match(a, /updateMany\(\{ where: \{ id: c\.id, status: "PENDING" \}/);
   assert.match(a, /res\.count !== 1/);
+  // LeaveChange_reject_chk: a REJECTED change needs a note. Every write that closes one must set it.
+  assert.match(a, /decisionNote: WITHDRAWN_NOTE/);
+  assert.ok(WITHDRAWN_NOTE.length > 0);
   assert.match(a, /leave\.extension\.withdraw/);
   assert.match(a, /CHANGE_NOTIFY\.extensionWithdrawn/);
   assert.doesNotMatch(a, /leaveRequest\.update/);
