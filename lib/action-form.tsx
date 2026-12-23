@@ -27,7 +27,7 @@ export function ActionForm({ action, className, children }: {
     const f = form.current;
     const shown = state.field ? f?.querySelector(`[data-error-for="${CSS.escape(state.field)}"]`) : null;
     setOrphan(!!state.field && !shown);
-    const input = shown && state.field ? f?.querySelector<HTMLElement>(`[name="${CSS.escape(state.field)}"]:not([type="hidden"])`) : null;
+    const input = shown && state.field ? f?.querySelector<HTMLElement>(`[name="${CSS.escape(state.field)}"]:not([type="hidden"]), [data-field="${CSS.escape(state.field)}"]`) : null;
     if (input) input.focus();
     else requestAnimationFrame(() => summary.current?.focus());
   }, [state]);
