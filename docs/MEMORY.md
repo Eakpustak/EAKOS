@@ -3,9 +3,10 @@
 
 > This file is the compact handoff note for future development sessions. Keep it factual, current and concise.
 
-- Last updated: 2026-11-11 (latest: section 81, V3 slice 4.4 reassignment; before that section 80, V3 slice 4.3 blockers; before that section 79, slice 4.2 escalation job; before that section 77, V3 slice 3.3 sidebar and deal search; before that section 76, slice 3.2 role-aware home; before that section 68, V3 slice 1.3 central workflow service; before that slices 1.1 and 1.2 in section 67; before that section 66, offboarding, Applications, Service status; before that 64, V2 4.1/4.2 server-side PDF for sales invoices and quotations)
-- Status: Phase 3 (handovers) written and partially verified (see section 14); Phase 1 scaffolded, Phase 2 (tasks) written, UI redesigned per DESIGN.md, Phase 2 known gaps closed (admin silent failures, form-input preservation, creator-only edit); NOTHING build-verified against a real toolchain/database yet (see sections 10, 12, 13).
-- Current milestone: Phase 9 start (restore of documents, rollout doc, section 35) on top of Phase 8 slice 4 (technical SOPs via the hub, section 34, completes Phase 8 as written) on top of slice 3 (releases, section 33) on top of slice 2 (incidents, section 32) on top of slice 1 (technical assets, section 31) on top of Phase 7 slice 6 (renewals, section 30; completes Phase 7 as written) on top of slice 5 (invoice/quotation register, section 29) on top of slice 4 (service requests, section 28) on top of slice 3 (purchase requests, section 27) on top of slice 2 (vendor register, section 26) on top of slice 1 (expenses, section 25) on top of Phase 6 (complete as written; slice 5 restricted document register, section 24) on top of slice 4 (HR checklist widget, section 23) on top of slice 3 (onboarding/offboarding checklists, section 22) written on top of Phase 5 (complete as written, section 21), account settings (section 21) and Phase 6 slices 1-2 (sections 19-20). NOTHING has run against a live Prisma engine or database; build, apply migrations and click through before adding more.
+- Last updated: 2026-12-24. Sections are in the order they were written; the newest are at the end. A section heading says what was true on its date, not today.
+- Status: running in production up to PR #50. PRs #41 and #51 onwards are written but not merged; `docs/IMPLEMENTATION_PROGRESS.md` has the state of each.
+- Checks: every pull request runs the typecheck, the full test suite, a build, all migrations from empty and the tests in `tests/db` on PostgreSQL 16. Not covered: browser tests, migrations on a restored production copy, the real Discord.
+- Releases: merging to `main` does not deploy. A person starts the release (`DEPLOY.md`).
 
 ## 1. Product identity
 
