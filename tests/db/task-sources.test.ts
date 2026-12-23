@@ -26,7 +26,7 @@ test("a recurring task: made once however often the job runs, its owner told and
 
 test("a project task for yourself: linked, no message, nothing to confirm", async () => {
   const d = await makeDepartment(), me = await makePerson({ departmentId: d.id });
-  const p = await db.project.create({ data: { name: "Atlas", departmentId: d.id, ownerId: me.id, createdById: me.id, status: "MAINTENANCE" } });
+  const p = await db.project.create({ data: { name: "Atlas", departmentId: d.id, ownerId: me.id, createdById: me.id, status: "MAINTENANCE", completedAt: new Date() } });
   const t = await db.$transaction((tx) => insertTask(tx, me.id, { title: "Fix a page", priority: "NORMAL", dueAt: null, assigneeId: me.id, departmentId: d.id, projectId: p.id, maintenance: true }));
   assert.deepEqual([t.projectId, t.maintenance, t.ackRequired], [p.id, true, false]);
   assert.equal(await db.notification.count({ where: { taskId: t.id } }), 0);
