@@ -55,3 +55,11 @@ test("W6: the runtime stage copies only what production runs, owned by node at c
   assert.match(read("lib/pdf-document.ts"), /path\.join\(process\.cwd\(\), "assets", "fonts"\)/);
   assert.ok(!existsSync("public") || run.includes("/app/public"), "a public/ folder, if one is added, must be copied too");
 });
+
+test("production deploys only when a person starts it, and only from main", () => {
+  const on = deploy.slice(deploy.indexOf("\non:"), deploy.indexOf("\npermissions:"));
+  assert.match(on, /^\non:\n  workflow_dispatch:\n$/, "no other trigger");
+  assert.match(deploy, /verify:\n(\s+#[^\n]*\n)*\s+if: github\.ref == 'refs\/heads\/main'/);
+  assert.match(deploy, /deploy:\n\s+needs: verify/, "skipped when verify is skipped, stopped when it fails");
+  assert.match(read(".github/workflows/test.yml"), /push:\n\s+branches:\n\s+- main/, "main is still tested after a merge");
+});

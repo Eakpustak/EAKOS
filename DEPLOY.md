@@ -94,3 +94,13 @@ Free-account limits still apply: Google Meet's own limits for free accounts (for
 - **Google Workspace**: a service account with domain-wide delegation (scope `https://www.googleapis.com/auth/calendar.events`), with `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` (one line, `\n` for newlines) and `GOOGLE_CALENDAR_USER`. Not possible with a personal Gmail.
 
 If Google refuses a meeting for another reason, it stays in the portal, the organizer is notified and can press "Send to Google Calendar again".
+
+## Releasing to production
+
+Merging to `main` runs the tests and deploys nothing. To release:
+
+1. GitHub, **Actions**, **Build and Deploy EAKOS**, **Run workflow**, branch `main`. From a terminal: `gh workflow run deploy.yml --ref main`.
+2. It releases everything merged so far. It runs the checks, builds the image, deploys it and waits for the health check; an unhealthy image is rolled back.
+3. Look for `Deployed <commit>` at the end of the log.
+
+Anyone with write access to the repository can start it. To limit that, a repository admin can add an environment with required reviewers and set `environment:` on the deploy job.

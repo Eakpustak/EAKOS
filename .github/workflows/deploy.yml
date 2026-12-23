@@ -1,9 +1,9 @@
 name: Build and Deploy EAKOS
 
+# Production deploys only when a person starts this: Actions -> Build and Deploy EAKOS -> Run workflow (branch: main).
+# Merging to main deploys nothing. Do not add a push, schedule or workflow_run trigger here.
 on:
-  push:
-    branches:
-      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,6 +16,8 @@ concurrency:
 jobs:
   # Same checks as pull requests: typecheck, tests and build must pass before anything is published.
   verify:
+    # The button can be pressed on any branch; only main may reach production (deploy needs verify, so it is skipped too).
+    if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/test.yml
 
   deploy:
