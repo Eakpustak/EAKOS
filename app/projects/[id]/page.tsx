@@ -17,6 +17,7 @@ import {
 import { addMember, addMilestone, changeMemberRole, changeProjectStatus, clearProjectBlocker, createProjectTask, reassignProjectOwner, removeMember, setMilestone, setProjectBlocker } from "../actions";
 import { LIVE_PROJECT_STATUSES } from "@/lib/projects";
 import { BLOCKER_REASON_MAX, blockedFor, currentProjectBlocker } from "@/lib/blockers";
+import { HealthBadge, ProjectDelivery } from "@/lib/project-delivery-ui";
 import { SubmitButton } from "@/lib/submit-button";
 import { ConfirmSubmit } from "@/lib/confirm";
 
@@ -111,7 +112,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
   return (
     <Shell>
       <PageHeader title={p.name} crumbs={[{ label: "Projects", href: "/projects" }, { label: p.name }]} description={`${p.department.name} · project owner ${p.owner.displayName}`}>
-        <div className="meta-row"><ProjectStatusBadge status={p.status} /><Progress {...prog} /></div>
+        <div className="meta-row"><ProjectStatusBadge status={p.status} />{open && <HealthBadge health={p.health} />}<Progress {...prog} /></div>
         {p.status !== "CANCELLED" && (
           <ol className="lifecycle" aria-label="Project lifecycle">
             {LIFECYCLE_STEPS.map((st, i) => (
@@ -191,6 +192,8 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
               )}
             </div>
           </section>
+
+          <ProjectDelivery viewer={user} project={p} people={[{ id: p.ownerId, name: p.owner.displayName }, ...p.members.filter((m) => m.userId !== p.ownerId && m.user.status === "ACTIVE").map((m) => ({ id: m.userId, name: m.user.displayName }))]} />
 
           <section className="card" aria-labelledby="tk-h">
             <div className="card-head">
@@ -291,7 +294,7 @@ export default async function ProjectDetail({ params, searchParams }: { params: 
                   <div className="disclosure-body">
                     <form action={changeProjectStatus} className="action-block">
                       <input type="hidden" name="projectId" value={p.id} />
-                      <Field id="p-status" label="Move to" hint={p.status === "COMPLETED" ? "Maintenance keeps the project, its history and its completion date." : p.status === "MAINTENANCE" ? "Back to Completed when support work is finished. History is kept." : "Completing needs every milestone done. Only cancelling is final."}>
+                      <Field id="p-status" label="Move to" hint={p.status === "COMPLETED" ? "Maintenance keeps the project, its history and its completion date." : p.status === "MAINTENANCE" ? "Back to Completed when support work is finished. History is kept." : "Completing needs every milestone done and every deliverable accepted or dropped. Only cancelling is final."}>
                         <select id="p-status" name="status" defaultValue={nextStatuses[0]} autoComplete="off">
                           {nextStatuses.map((s) => <option key={s} value={s}>{projectStatusLabel(s)}</option>)}
                         </select>

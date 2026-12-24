@@ -2103,3 +2103,9 @@ User decision: GST is a switch that can be turned on or off.
 - `/decisions` (`lib/decisions.ts`). Scope is COMPANY, DEPARTMENT or PROJECT (a CHECK constraint keeps it consistent). Recording needs the authority that already exists there: publish company-wide, head the department, or manage the project.
 - No edit and no delete, on purpose; a test enforces it. `replacesId` is unique, so a decision is replaced once and always in the same place.
 - A linked meeting is shown only to people who can open that meeting.
+
+## 111. Project delivery (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `lib/project-delivery.ts`: health is stated by the manager, never calculated. Allowed deliverable steps are one table (`deliverableSteps`), used by the page and the service.
+- Every step is a `ProjectEvent` with its note. Notifications never say what the risk or problem is.
+- The service touches the project row before adding anything, so nothing slips in while the project is being completed.
