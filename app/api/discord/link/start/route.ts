@@ -1,3 +1,4 @@
+import { mustSetUpTwoStep } from "@/lib/two-step";
 import { NextResponse } from "next/server";
 import { activeSessionUser } from "@/lib/auth";
 import { appBase } from "@/lib/app-url";
@@ -13,6 +14,7 @@ export async function GET(req: Request) {
   const user = await activeSessionUser();
   if (!user) return to("/login");
   if (user.mustChangePassword) return to("/settings", { required: "1" });
+  if (mustSetUpTwoStep(user)) return to("/settings", { twostep: "1" });
   const cfg = loadDiscordConfig();
   if (!cfg) return to("/settings", { error: "Discord is not set up on this server." });
   try {

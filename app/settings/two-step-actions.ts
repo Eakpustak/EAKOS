@@ -5,10 +5,10 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { open, seal, secretKey } from "@/lib/secret-box";
 import { newRecoveryCodes, newTotpSecret, redeemRecoveryCode, verifyTotp } from "@/lib/totp";
-import { parsePending, type Pending } from "@/lib/two-step";
+import { parsePending, twoStepRequired, type Pending } from "@/lib/two-step";
 
 /**
- * Two-step sign-in in Account settings (optional for everyone). Setup: a secret is made and kept sealed as "pending" until the person
+ * Two-step sign-in in Account settings (optional, unless lib/two-step.ts requires it for the role). Setup: a secret is made and kept sealed as "pending" until the person
  * proves their app works by typing a code; then recovery codes are made, shown once (sealed as pending until they press Done), and only
  * their hashes are kept. Turning it off needs the password and a code. Wrong codes here are throttled like wrong current passwords.
  */
@@ -32,20 +32,20 @@ function key() {
 const sealPending = (p: Pending) => seal(JSON.stringify(p), key()!);
 
 export async function startTwoStep() {
-  const user = await requireUser();
+  const user = await requireUser({ allowTwoStepSetup: true });
   if (user.totpEnabledAt) back("ok", "Two-step sign-in is already on.");
   await db.user.update({ where: { id: user.id }, data: { totpPendingEnc: sealPending({ secret: newTotpSecret() }) } });
   redirect(`${PATH}#two-step`);
 }
 
 export async function cancelTwoStepSetup() {
-  const user = await requireUser();
+  const user = await requireUser({ allowTwoStepSetup: true });
   await db.user.update({ where: { id: user.id }, data: { totpPendingEnc: null } });
   back("ok", "Setup cancelled. Nothing was changed.");
 }
 
 export async function confirmTwoStep(formData: FormData) {
-  const user = await requireUser();
+  const user = await requireUser({ allowTwoStepSetup: true });
   if (await throttled(user.id)) back("error", "Too many wrong codes. Wait 15 minutes and try again.");
   const pending = user.totpPendingEnc ? parsePending(open(user.totpPendingEnc, key()!)) : null;
   if (!pending?.secret) back("error", "Start the setup again.");
@@ -110,6 +110,7 @@ export async function regenerateRecoveryCodes(formData: FormData) {
 export async function disableTwoStep(formData: FormData) {
   const user = await requireUser();
   if (!user.totpEnabledAt) back("ok", "Two-step sign-in is already off.");
+  if (twoStepRequired(user)) back("error", "Two-step sign-in is required for your role, so it cannot be turned off.");
   if (await throttled(user.id)) back("error", "Too many wrong attempts. Wait 15 minutes and try again.");
   const passwordOk = user.passwordHash ? await bcrypt.compare(String(formData.get("password") ?? ""), user.passwordHash) : false;
   if (!passwordOk || !(await checkCode(user, String(formData.get("code") ?? "")))) {

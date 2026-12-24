@@ -4,15 +4,16 @@ import { Field } from "./ui";
 import { SubmitButton } from "./submit-button";
 import { open, secretKey } from "./secret-box";
 import { groupSecret, otpauthUri } from "./totp";
-import { parsePending } from "./two-step";
+import { parsePending, twoStepRequired } from "./two-step";
 import {
   cancelTwoStepSetup, confirmTwoStep, disableTwoStep, dismissRecoveryCodes, regenerateRecoveryCodes, startTwoStep,
 } from "@/app/settings/two-step-actions";
 
-type U = { email: string; totpEnabledAt: Date | null; totpPendingEnc: string | null; totpRecoveryHashes: string[]; passwordHash: string | null };
+type U = { email: string; totpEnabledAt: Date | null; totpPendingEnc: string | null; totpRecoveryHashes: string[]; passwordHash: string | null; systemRole: string; memberships: { type: string }[] };
 
 /** The "Two-step sign-in" card in Account settings. Server component: the secret and QR code are made here, never sent anywhere else. */
 export async function TwoStepCard({ user }: { user: U }) {
+  const required = twoStepRequired(user);
   let pending = null;
   try { pending = user.totpPendingEnc ? parsePending(open(user.totpPendingEnc, secretKey())) : null; } catch { pending = null; }
   const qr = pending?.secret ? await QRCode.toString(otpauthUri(pending.secret, user.email), { type: "svg", margin: 1, width: 180, errorCorrectionLevel: "M" }) : null;
@@ -58,7 +59,7 @@ export async function TwoStepCard({ user }: { user: U }) {
               </Field>
               <SubmitButton className="btn ghost">Make new recovery codes</SubmitButton>
             </form>
-            {user.passwordHash ? (
+            {required ? <p className="hint">Your role requires two-step sign-in, so it cannot be turned off.</p> : user.passwordHash ? (
               <form action={disableTwoStep} className="action-block">
                 <h3>Turn off</h3>
                 <Field id="off-pw" label="Your password" required><input id="off-pw" name="password" type="password" autoComplete="current-password" required /></Field>
@@ -69,7 +70,7 @@ export async function TwoStepCard({ user }: { user: U }) {
           </>
         ) : (
           <>
-            <p className="hint">Add a second step to signing in: a 6-digit code from an app on your phone. Someone who learns your password still can&apos;t sign in as you. Optional.</p>
+            <p className="hint">Add a second step to signing in: a 6-digit code from an app on your phone. Someone who learns your password still can&apos;t sign in as you. {required ? "Your role requires it." : "Optional."}</p>
             <form action={startTwoStep}><div className="btn-row"><SubmitButton>Set up two-step sign-in</SubmitButton></div></form>
           </>
         )}

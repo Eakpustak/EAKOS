@@ -64,7 +64,7 @@ Notes
 ## Sign-in security
 
 - **Forgot password** sends a one-time link by email, so it needs the SMTP settings above and `APP_URL`. Without them the page tells people to ask an administrator for a temporary password.
-- **Two-step sign-in** is optional; anyone can turn it on in Account settings. The authenticator secret is encrypted with `GOOGLE_TOKEN_KEY` (or `NEXTAUTH_SECRET`). Do not change that key casually: everyone's codes stop working (recovery codes still work, and an administrator can turn two-step off for a person in Manage people).
+- **Two-step sign-in** is optional; anyone can turn it on in Account settings. To require it, set `TWO_STEP_REQUIRED` in `.env` to `admins`, later to `heads` (administrators and department heads), then `docker compose up -d`. Whoever it covers can open only Account settings until they have set it up. Before switching it on, set it up for at least two administrators and check that each has saved their recovery codes, so one can help the other. Set it back to `off` to stop requiring it. The authenticator secret is encrypted with `GOOGLE_TOKEN_KEY` (or `NEXTAUTH_SECRET`). Do not change that key casually: everyone's codes stop working (recovery codes still work, and an administrator can turn two-step off for a person in Manage people).
 - **Lockout:** 5 wrong passwords for one account in 15 minutes lock it for 15 minutes. The app reads the visitor's address from `X-Forwarded-For`, which Caddy sets.
 
 ## Meetings and Google Meet

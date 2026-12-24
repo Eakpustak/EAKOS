@@ -67,6 +67,8 @@ services:
       DISCORD_GUILD_ID: ${DISCORD_GUILD_ID:-}
       DISCORD_PUBLIC_KEY: ${DISCORD_PUBLIC_KEY:-}
       DISCORD_JOB: ${DISCORD_JOB:-off}
+      # Who has to use two-step sign-in: off, admins, or heads (administrators and department heads). See DEPLOY.md.
+      TWO_STEP_REQUIRED: ${TWO_STEP_REQUIRED:-off}
       MEETING_JOB: ${MEETING_JOB:-on}
       MEETING_REMINDER_MINUTES: ${MEETING_REMINDER_MINUTES:-30}
       DOCUMENTS_DIR: /data/documents

@@ -11,6 +11,7 @@ import { SubmitButton } from "@/lib/submit-button";
 import { db } from "@/lib/db";
 import { loadDiscordConfig } from "@/lib/discord-api";
 import { discordJobOn } from "@/lib/discord-worker";
+import { mustSetUpTwoStep } from "@/lib/two-step";
 import { TwoStepCard } from "@/lib/two-step-ui";
 import { ConfirmSubmit } from "@/lib/confirm";
 
@@ -33,6 +34,11 @@ export default async function AccountSettings({ searchParams }: { searchParams: 
       {mustChange && (
         <div className="mb-4">
           <Alert kind="info">You are using a temporary password. Choose your own below to continue; nothing else in the workspace opens until you do.</Alert>
+        </div>
+      )}
+      {!mustChange && mustSetUpTwoStep(user) && (
+        <div className="mb-4">
+          <Alert kind="info">Your role requires two-step sign-in. <a href="#two-step">Set it up below</a> to continue: you need an authenticator app on your phone. Nothing else in the workspace opens until you do.</Alert>
         </div>
       )}
       <Flash error={searchParams.error} ok={searchParams.ok} />
