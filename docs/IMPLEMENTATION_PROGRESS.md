@@ -84,7 +84,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Files:** `lib/discord-interactions.ts` (protocol, repeats, time limit), `lib/discord-commands.ts`, `app/api/discord/interactions/route.ts`, buttons in `lib/discord-dm.ts`.
 - **Database changes:** `20270110000000_discord_interactions`: one new table, rows kept for a day.
 - **Tests:** `tests/discord-interactions.test.ts` (real signatures), `tests/db/discord-commands.test.ts` (repeats, crash halfway, permissions).
-- **Limits:** never run against the real Discord. `/report` is not built: it needs a place to store reports. Approving stays in EAK OS.
+- **Limits:** never run against the real Discord. Approving stays in EAK OS.
 - **Rollback:** empty `DISCORD_PUBLIC_KEY` and restart, or the previous image.
 
 ### Discord administrator page
@@ -121,7 +121,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Files:** `lib/task-review.ts`, `lib/services/tasks.ts`, `app/tasks/*`, My Work, offboarding. Every list of open task statuses now comes from `lib/tasks.ts`.
 - **Database changes:** `20270111000000_task_status_in_review` (one new status), `20270112000000_task_review` (`Task.reviewerId` and two checks: never the owner, and never in review without a reviewer).
 - **Tests:** `tests/task-review.test.ts`, `tests/db/task-review.test.ts`.
-- **Limits:** the page has not been opened in a browser. Not built: Backlog (every task has an owner today, so it needs a meaning first), collaborators, dependencies, subtasks.
+- **Limits:** the page has not been opened in a browser. Not built: Backlog (every task has an owner today, so it needs a meaning first) and collaborators.
 - **Rollback:** older images do not know the new status. First run `UPDATE "Task" SET "status" = 'IN_PROGRESS' WHERE "status" = 'IN_REVIEW';`, then start the previous image.
 
 ### One way to make a task, and a schema check
@@ -156,7 +156,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Files:** `lib/project-delivery.ts`, `lib/services/project-delivery.ts`, `lib/project-delivery-ui.tsx`, `app/projects/*`.
 - **Database changes:** `20270115000000_project_delivery`: three columns on `Project`, two new tables.
 - **Tests:** `tests/project-delivery.test.ts`, `tests/db/project-delivery.test.ts`.
-- **Limits:** the page has not been opened in a browser. Change requests wait for the approval engine. Risks owned by someone who leaves stay with them until a manager closes them.
+- **Limits:** the page has not been opened in a browser. Risks owned by someone who leaves stay with them until a manager closes them.
 - **Rollback:** previous image; it does not use the new columns or tables.
 
 ### Feasibility checks on deals
@@ -215,6 +215,15 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Tests:** `tests/search.test.ts`, `tests/db/decisions.test.ts`.
 - **Limits:** not opened in a browser.
 - **Rollback:** previous image.
+
+### Task start date
+- **Status:** written, not merged.
+- **What changes:** a task can have a start date, set when it is made or edited by its creator. It cannot be after the due date. Changes appear in the task's history. It is a plan, not a lock: work may begin earlier.
+- **Files:** `lib/services/tasks.ts`, `app/tasks/new/page.tsx`, `app/tasks/[id]/page.tsx`, `app/tasks/actions.ts`.
+- **Database changes:** `20270121000000_task_start_date`: one optional column. Existing tasks have none.
+- **Tests:** `tests/db/task-links.test.ts`.
+- **Limits:** not opened in a browser. Not on `/task` in Discord, recurring tasks or the task list.
+- **Rollback:** previous image; the column is ignored.
 
 ## Parked
 

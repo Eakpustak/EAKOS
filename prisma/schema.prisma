@@ -287,6 +287,8 @@ model Task {
   description   String?
   status        TaskStatus     @default(TODO)
   priority      TaskPriority   @default(NORMAL)
+  /// When work is meant to begin: a plan, not a lock. Never after dueAt.
+  startAt       DateTime?
   dueAt         DateTime?
   creatorId     String
   assigneeId    String

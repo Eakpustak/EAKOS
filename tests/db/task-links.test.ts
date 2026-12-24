@@ -88,3 +88,20 @@ test("moving the due date is kept with both dates", async () => {
   const e = await db.taskEvent.findMany({ where: { taskId: id, type: { in: ["due", "edited"] } }, orderBy: { createdAt: "asc" } });
   assert.deepEqual(e.map((x) => [x.type, x.detail]), [["due", { fromDue: "", toDue: "2099-01-05" }], ["due", { fromDue: "2099-01-05", toDue: "2099-02-05" }]]);
 });
+
+test("start date: never after the due date, kept unless changed, and its changes are in the history", async () => {
+  const s = await scene();
+  const make = (startAt: string, dueAt?: string) => createTask(s.head, { title: "Plan", assigneeId: s.head.id, departmentId: s.d.id, priority: "NORMAL", startAt, dueAt, clientToken: randomUUID() });
+  const bad = (m: RegExp) => (e: unknown) => e instanceof ServiceError && e.code === "INVALID" && e.field === "startAt" && m.test(e.message);
+  await assert.rejects(make("2099-02-02", "2099-02-01"), bad(/after the due date/));
+  await assert.rejects(make("soon"), bad(/not valid/));
+  const { taskId } = await make("2099-02-01", "2099-02-01");
+  const start = async () => (await db.task.findUniqueOrThrow({ where: { id: taskId } })).startAt?.toISOString().slice(0, 10) ?? null;
+  await editTask(s.head, taskId, { title: "Plan B", dueAt: "2099-02-05" });
+  assert.equal(await start(), "2099-02-01", "a form without the field keeps it");
+  await assert.rejects(editTask(s.head, taskId, { title: "Plan B", dueAt: "2099-01-01" }), bad(/after the due date/));
+  await editTask(s.head, taskId, { title: "Plan B", dueAt: "2099-02-05", startAt: "" });
+  assert.equal(await start(), null);
+  const e = await db.taskEvent.findMany({ where: { taskId, type: "start" } });
+  assert.deepEqual(e.map((x) => x.detail), [{ fromStart: "2099-02-01", toStart: "" }]);
+});

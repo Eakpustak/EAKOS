@@ -77,6 +77,7 @@ export default async function TaskDetail({
       case "review_changes": return `asked for changes: ${typeof d.note === "string" ? d.note : ""}`;
       case "comment": return "added a comment";
       case "edited": return "edited the title, description or due date";
+      case "start": return `changed the start date from ${fmtDate(parseDueDate(String(d.fromStart ?? "")))} to ${fmtDate(parseDueDate(String(d.toStart ?? "")))}`;
       case "due": return `changed the due date from ${fmtDate(parseDueDate(String(d.fromDue ?? "")))} to ${fmtDate(parseDueDate(String(d.toDue ?? "")))}`;
       case "waits_added": return "marked this task as waiting for another one";
       case "waits_removed": return "removed a task this one waited for";
@@ -213,6 +214,7 @@ export default async function TaskDetail({
                 {task.ackRequired && (ackPending(task) || task.acknowledgedAt) && <div><dt>Seen by owner</dt><dd className="num">{task.acknowledgedAt ? fmtDateTime(task.acknowledgedAt) : "Not confirmed yet"}</dd></div>}
                 {task.reviewer && <div><dt>Reviewer</dt><dd><Person name={task.reviewer.displayName} /></dd></div>}
                 <div><dt>Created by</dt><dd><Person name={task.creator.displayName} /></dd></div>
+                {task.startAt && <div><dt>Starts</dt><dd className="num">{fmtDate(task.startAt)}</dd></div>}
                 <div><dt>Due</dt><dd className={`num${overdue ? " overdue" : ""}`}>{fmtDate(task.dueAt)}{overdue ? " · overdue" : ""}</dd></div>
                 <div><dt>Department</dt><dd>{task.department?.name ?? "—"}</dd></div>
                 <div><dt>Created</dt><dd className="num">{fmtDateTime(task.createdAt)}</dd></div>
@@ -294,6 +296,7 @@ export default async function TaskDetail({
                     <Field id="edit-description" label="Description">
                       <textarea id="edit-description" name="description" defaultValue={task.description ?? ""} rows={4} maxLength={5000} />
                     </Field>
+                    <Field id="edit-startAt" label="Start date"><input id="edit-startAt" name="startAt" type="date" defaultValue={dueStr(task.startAt)} /></Field>
                     <Field id="edit-dueAt" label="Due date"><input id="edit-dueAt" name="dueAt" type="date" defaultValue={dueStr(task.dueAt)} /></Field>
                     <div><SubmitButton className="quiet sm">Save changes</SubmitButton></div>
                   </form>

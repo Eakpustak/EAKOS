@@ -47,7 +47,7 @@ export async function getTaskFor(actor: SessionUser, taskId: string): Promise<Ta
 }
 
 export type NewTask = {
-  title: string; description?: string | null; priority: Task["priority"]; dueAt: Date | null; assigneeId: string; departmentId: string | null;
+  title: string; description?: string | null; priority: Task["priority"]; startAt?: Date | null; dueAt: Date | null; assigneeId: string; departmentId: string | null;
   clientToken?: string; leadId?: string; projectId?: string; maintenance?: boolean; scheduleId?: string; parentId?: string;
 };
 
@@ -88,11 +88,21 @@ const createSchema = z.object({
   assigneeId: z.string().min(1, "Choose an owner"),
   departmentId: z.string().optional(),
   priority: z.enum(PRIORITIES),
+  startAt: z.string().optional(),
   dueAt: z.string().optional(),
   parentId: z.string().max(60).optional(),
   clientToken: z.string().min(8).max(80),
 });
-export type CreateTaskInput = { parentId?: string; title: string; description?: string; assigneeId: string; departmentId?: string; priority: string; dueAt?: string; clientToken: string };
+export type CreateTaskInput = { parentId?: string; title: string; description?: string; assigneeId: string; departmentId?: string; priority: string; startAt?: string; dueAt?: string; clientToken: string };
+
+/** Both optional; when both are given, work cannot begin after it is due. */
+function planned(startAt: string | undefined, dueAt: string | undefined): { start: Date | null; due: Date | null } {
+  const start = startAt ? parseDueDate(startAt) : null, due = dueAt ? parseDueDate(dueAt) : null;
+  if (startAt && !start) throw new ServiceError("INVALID", "Start date is not valid.", "startAt");
+  if (dueAt && !due) throw new ServiceError("INVALID", "Due date is not valid.", "dueAt");
+  if (start && due && start > due) throw new ServiceError("INVALID", "The start date is after the due date.", "startAt");
+  return { start, due };
+}
 
 /** `clientToken` identifies one submission: sending it again returns the first task (`created: false`) and never makes a second. */
 export async function createTask(actor: SessionUser, input: CreateTaskInput): Promise<{ taskId: string; created: boolean }> {
@@ -104,8 +114,7 @@ export async function createTask(actor: SessionUser, input: CreateTaskInput): Pr
     return { taskId: existing.id, created: false };
   }
 
-  const due = d.dueAt ? parseDueDate(d.dueAt) : null;
-  if (d.dueAt && !due) throw new ServiceError("INVALID", "Due date is not valid.", "dueAt");
+  const { start, due } = planned(d.startAt, d.dueAt);
 
   // The department decides who may own the task (Department -> head -> that department's employees). Checked here, not only in the form.
   const check = await verifyAssignment(actor, d.departmentId ?? null, d.assigneeId);
@@ -121,7 +130,7 @@ export async function createTask(actor: SessionUser, input: CreateTaskInput): Pr
         if ((await tx.task.count({ where: { parentId: parent.id } })) >= MAX_SUBTASKS) throw new ServiceError("INVALID", `A task can have at most ${MAX_SUBTASKS} smaller tasks.`);
       }
       const t = await insertTask(tx, actor.id, {
-        title: d.title, description: d.description || null, priority: d.priority, dueAt: due,
+        title: d.title, description: d.description || null, priority: d.priority, startAt: start, dueAt: due,
         assigneeId: assignee.id, departmentId: d.departmentId ?? null, clientToken: d.clientToken, ...(parent ? { parentId: parent.id } : {}),
       });
       await tx.auditEvent.create({ data: { actorUserId: actor.id, action: "task.create", resourceType: "task", resourceId: t.id, outcome: "success" } });
@@ -216,18 +225,19 @@ export async function reassignTask(actor: SessionUser, taskId: string, assigneeI
   return { changed: true };
 }
 
-const editSchema = z.object({ title: TITLE, description: DESCRIPTION, dueAt: z.string().optional() });
+const editSchema = z.object({ title: TITLE, description: DESCRIPTION, startAt: z.string().optional(), dueAt: z.string().optional() });
 
-/** Only the creator may edit title, description or due date (RULES: owner/head/assignee don't author the task). */
-export async function editTask(actor: SessionUser, taskId: string, input: { title: string; description?: string; dueAt?: string }): Promise<{ changed: boolean }> {
+/** Only the creator may edit title, description or dates (RULES: owner/head/assignee don't author the task). Leaving `startAt` out keeps it; "" clears it. */
+export async function editTask(actor: SessionUser, taskId: string, input: { title: string; description?: string; startAt?: string; dueAt?: string }): Promise<{ changed: boolean }> {
   const task = await getTaskFor(actor, taskId);
   if (task.creatorId !== actor.id) throw new ServiceError("FORBIDDEN", "Only the person who filed this task can edit it.");
   const d = parse(editSchema, input);
-  const due = d.dueAt ? parseDueDate(d.dueAt) : null;
-  if (d.dueAt && !due) throw new ServiceError("INVALID", "Due date is not valid.", "dueAt");
-  if (d.title === task.title && (d.description || null) === task.description && dueStr(due) === dueStr(task.dueAt)) return { changed: false };
+  const { start, due } = planned(d.startAt ?? dueStr(task.startAt), d.dueAt);
+  const startMoved = dueStr(start) !== dueStr(task.startAt);
+  if (!startMoved && d.title === task.title && (d.description || null) === task.description && dueStr(due) === dueStr(task.dueAt)) return { changed: false };
   await write("editTask", "The task could not be saved. Nothing was changed.", async (tx) => {
-    await tx.task.update({ where: { id: task.id }, data: { title: d.title, description: d.description || null, dueAt: due } });
+    await tx.task.update({ where: { id: task.id }, data: { title: d.title, description: d.description || null, startAt: start, dueAt: due } });
+    if (startMoved) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "start", detail: { fromStart: dueStr(task.startAt), toStart: dueStr(start) } } });
     const moved = dueStr(due) !== dueStr(task.dueAt);
     if (moved) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "due", detail: { fromDue: dueStr(task.dueAt), toDue: dueStr(due) } } });
     if (d.title !== task.title || (d.description || null) !== task.description) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "edited" } });
