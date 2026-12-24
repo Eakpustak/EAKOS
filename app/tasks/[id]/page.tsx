@@ -8,7 +8,7 @@ import { Flash } from "@/lib/task-ui";
 import { Alert, Avatar, Field, PageHeader, Person, PriorityBadge, StatusBadge } from "@/lib/ui";
 import { BLOCKER_REASON_MAX, taskBlockedReason } from "@/lib/blockers";
 import {
-  STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue,
+  STATUSES, STATUS_LABEL, canAccessTask, dueStr, fmtDate, fmtDateTime, isOverdue, parseDueDate,
 } from "@/lib/tasks";
 import { canReassignTask, sortPeople } from "@/lib/assignment";
 import { ackPending, canAcknowledge } from "@/lib/task-ack";
@@ -18,6 +18,7 @@ import { SubmitButton } from "@/lib/submit-button";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
+import { TaskLinks } from "@/lib/task-links-ui";
 import { splitMentions } from "@/lib/mentions";
 
 export const dynamic = "force-dynamic";
@@ -76,6 +77,9 @@ export default async function TaskDetail({
       case "review_changes": return `asked for changes: ${typeof d.note === "string" ? d.note : ""}`;
       case "comment": return "added a comment";
       case "edited": return "edited the title, description or due date";
+      case "due": return `changed the due date from ${fmtDate(parseDueDate(String(d.fromDue ?? "")))} to ${fmtDate(parseDueDate(String(d.toDue ?? "")))}`;
+      case "waits_added": return "marked this task as waiting for another one";
+      case "waits_removed": return "removed a task this one waited for";
       default: return e.type;
     }
   }
@@ -155,6 +159,8 @@ export default async function TaskDetail({
               {task.description ? <p className="desc">{task.description}</p> : <p className="muted">No description was added.</p>}
             </div>
           </section>
+
+          <TaskLinks user={user} task={task} />
 
           <section className="card" aria-labelledby="comments-h">
             <div className="card-head"><h2 id="comments-h">Comments <span className="muted num">({task.comments.length})</span></h2></div>

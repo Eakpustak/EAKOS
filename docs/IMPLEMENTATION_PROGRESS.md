@@ -185,6 +185,17 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Rollback:** previous image; the tables are ignored.
 - **Decision needed:** who must approve which kind of request? Until that is decided, the person who asks chooses the approvers.
 
+### Smaller tasks, waiting tasks and due-date history
+- **Status:** written, not merged.
+- **What changes:** an open task can be split into smaller tasks, one level deep. It is finished, cancelled or approved only after they are. A task can be marked as waiting for others; its owner is told when the last one ends. Each change of due date is kept with both dates.
+- **Access:** unchanged. A link gives nobody access to the other task, and its title is hidden from people who cannot open it.
+- **Files:** `lib/task-links.ts`, `lib/services/task-links.ts`, `lib/services/tasks.ts`, `lib/task-links-ui.tsx`, `app/tasks/*`.
+- **Database changes:** `20270119000000_task_structure`: one column on `Task`, one new table.
+- **Tests:** `tests/task-links.test.ts`, `tests/db/task-links.test.ts`.
+- **Limits:** not opened in a browser. A smaller task does not copy the project or deal of the larger one. Waiting is information, not a lock.
+- **Rollback:** previous image; it ignores the links.
+- **Decision needed:** helpers on a task. They would let more people open it, so it has to be agreed what a helper may do (suggested: read, comment, attach files and log time, but not change the status, owner or dates).
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.

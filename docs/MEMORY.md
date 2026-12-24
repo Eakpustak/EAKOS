@@ -2130,3 +2130,9 @@ User decision: GST is a switch that can be turned on or off.
 - `ApprovalStep.requesterId` repeats the request's requester. A composite foreign key keeps the copy right, and a CHECK then refuses self-approval in the database.
 - `requestsToDecideWhere` is the one filter for the count, the list and `/approvals`.
 - Deciding and withdrawing both update the request row first, so they cannot both succeed.
+
+## 115. Smaller and waiting tasks (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `lib/task-links.ts`: `parentId` and `TaskDependency` never affect access. Do not add them to `visibleTaskWhere` or `canAccessTask`.
+- A task's own row is locked before its open parts are counted, and adding or reopening a part locks the larger task first, so neither slips past the other.
+- Adding a "waits for" link takes one advisory lock, because two opposite links at the same moment would make a circle.
