@@ -46,6 +46,10 @@ export function notificationPath(n: NotificationRefs): string | null {
   // allowed to open the LEAD page. The deal page is the one place every person who can see the deal may open (docs/V3.md section 6).
   if (n.type?.startsWith(DEAL_TYPE_PREFIX) && n.leadId) return `/deals/${encodeURIComponent(String(n.leadId))}`;
   const t = hit(n);
+  // These point at a list: the notification row has no column for them.
+  if (!t && n.type === "approval.requested") return "/requests?view=decide";
+  if (!t && n.type?.startsWith("approval.")) return "/requests";
+  if (!t && n.type?.startsWith("feasibility.")) return "/feasibility";
   return t ? `${t.base}/${encodeURIComponent(String(n[t.key]))}` : null;
 }
 

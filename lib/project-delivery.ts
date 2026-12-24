@@ -39,6 +39,7 @@ export const canCloseRisk = (u: ProjectViewer, p: ProjectLike, r: { ownerId: str
 const EVENT_TEXT: Record<string, string> = {
   health: "Health updated", risk_raised: "Risk raised", risk_closed: "Risk closed", deliverable_added: "Deliverable added", deliverable_delivered: "Delivered",
   deliverable_accepted: "Accepted", deliverable_changes: "Changes needed on a deliverable", deliverable_dropped: "Deliverable dropped", deliverable_restored: "Deliverable brought back",
+  change_approved: "Change approved", change_rejected: "Change rejected",
 };
 /** A line for the project history. */
 export const deliveryEventText = (type: string): string | null => (Object.prototype.hasOwnProperty.call(EVENT_TEXT, type) ? EVENT_TEXT[type] : null);

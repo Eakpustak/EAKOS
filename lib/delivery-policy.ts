@@ -17,7 +17,7 @@ const BY_AREA: Record<string, DeliveryClass> = {
   task: "PERSONAL", handover: "PERSONAL", lead: "PERSONAL", deal: "PERSONAL", project: "PERSONAL", meeting: "PERSONAL", feasibility: "PERSONAL",
   service: "PERSONAL", equipment: "PERSONAL",
   leave: "CONFIDENTIAL", payslip: "CONFIDENTIAL", document: "CONFIDENTIAL", review: "CONFIDENTIAL", case: "CONFIDENTIAL",
-  expense: "CONFIDENTIAL", purchase: "CONFIDENTIAL", "sales-invoice": "CONFIDENTIAL",
+  approval: "CONFIDENTIAL", expense: "CONFIDENTIAL", purchase: "CONFIDENTIAL", "sales-invoice": "CONFIDENTIAL",
 };
 
 /** `escalation.<what>.l1` is as private as the thing that is waiting. */

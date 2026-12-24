@@ -8,6 +8,7 @@ import { EmptyState, PageHeader, Person } from "@/lib/ui";
 import { param } from "@/lib/list-ui";
 import { fmtDate } from "@/lib/tasks";
 import { leaveExtensionReviewWhere, leaveReviewWhere, type QueueKey } from "@/lib/dashboard";
+import { REQUEST_TYPE_LABEL, requestsToDecideWhere } from "@/lib/approval-requests";
 import { loadQueueCounts } from "@/lib/approvals-server";
 import { MAX_REASON, leaveDays } from "@/lib/leave";
 import { MAX_NOTE, expenseWhere, formatMoney } from "@/lib/expenses";
@@ -38,7 +39,7 @@ export default async function Approvals({ searchParams }: { searchParams: SP }) 
   const { queues, counts } = await loadQueueCounts(user);
   const has = (k: QueueKey) => queues.some((q) => q.key === k);
 
-  const [leave, extensions, expenses, toPay, purchases, toOrder] = await Promise.all([
+  const [leave, extensions, expenses, toPay, purchases, toOrder, requests] = await Promise.all([
     has("leave") ? db.leaveRequest.findMany({
       where: leaveReviewWhere(user), orderBy: { startDate: "asc" }, take: PER_QUEUE,
       select: { id: true, leaveType: true, startDate: true, endDate: true, reason: true, requester: { select: { displayName: true } } },
@@ -62,6 +63,10 @@ export default async function Approvals({ searchParams }: { searchParams: SP }) 
     has("purchase-order") ? db.purchaseRequest.findMany({
       where: purchaseWhere(user, "order"), orderBy: { decidedAt: "asc" }, take: PER_QUEUE,
       select: { id: true, title: true, quantity: true, estimatedMinor: true, currency: true, neededBy: true, requester: { select: { displayName: true } } },
+    }) : Promise.resolve([]),
+    has("request") ? db.approvalRequest.findMany({
+      where: requestsToDecideWhere(user), orderBy: { createdAt: "asc" }, take: PER_QUEUE,
+      select: { id: true, type: true, title: true, createdAt: true, requester: { select: { displayName: true } } },
     }) : Promise.resolve([]),
   ]);
   const total = counts.reduce((a, b) => a + b, 0);
@@ -216,6 +221,21 @@ export default async function Approvals({ searchParams }: { searchParams: SP }) 
                 <td className="primary"><Link className="row-link" href={`/purchases/${p.id}`}>{p.title}</Link><span className="sub-line muted">{p.requester.displayName} · qty {p.quantity}</span></td>
                 <td data-label="Estimate" className="num">{formatMoney(p.estimatedMinor, p.currency)}</td>
                 <td data-label="Order"><Link className="btn sm quiet" href={`/purchases/${p.id}`}>Place order</Link></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </Section>
+      )}
+
+      {has("request") && (
+        <Section k="request">
+          <table className="responsive">
+            <thead><tr><th>Request</th><th>Asked on</th><th><span className="sr-only">Decide</span></th></tr></thead>
+            <tbody>{requests.map((r) => (
+              <tr key={r.id}>
+                <td className="primary"><Link className="row-link" href={`/requests/${r.id}`}>{r.title}</Link><span className="sub-line muted">{r.requester.displayName} · {REQUEST_TYPE_LABEL[r.type]}</span></td>
+                <td data-label="Asked on">{fmtDate(r.createdAt)}</td>
+                <td data-label="Decide"><Link className="btn sm quiet" href={`/requests/${r.id}`}>Read and decide</Link></td>
               </tr>
             ))}</tbody>
           </table>

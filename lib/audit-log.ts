@@ -24,7 +24,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
   purchase: "Purchases", service: "Service requests", vendor: "Vendors", record: "Vendor invoices and quotes", renewal: "Renewals",
   "sales-invoice": "Sales invoices", quotation: "Quotations", client: "Clients", sales: "Sales records", "doc-template": "Document templates",
   asset: "Technical assets", incident: "Incidents", monitor: "Monitors", monitoring: "Monitoring events", release: "Releases",
-  attachment: "File attachments", review: "Performance reviews", equipment: "Equipment", poll: "Polls", decision: "Decisions", export: "CSV exports", import: "Bulk imports", account: "Own account", email: "Email", app: "Applications", status: "Service status page", sla: "Time limits", enquiry: "Website enquiries",
+  attachment: "File attachments", review: "Performance reviews", equipment: "Equipment", poll: "Polls", decision: "Decisions", approval: "Requests for approval", export: "CSV exports", import: "Bulk imports", account: "Own account", email: "Email", app: "Applications", status: "Service status page", sla: "Time limits", enquiry: "Website enquiries",
 };
 
 export type AuditFilters = { category: string; outcome: string; actor: string; from: string; to: string; page: number };

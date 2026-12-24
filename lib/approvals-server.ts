@@ -1,3 +1,4 @@
+import { requestsToDecideWhere } from "./approval-requests";
 import { db } from "./db";
 import { requestCache } from "./request-cache";
 import { approvalQueues, leaveExtensionReviewWhere, leaveReviewWhere, type DashboardViewer, type Queue } from "./dashboard";
@@ -18,6 +19,7 @@ export const loadQueueCounts = requestCache(async (viewer: DashboardViewer): Pro
       case "expense-approve": return db.expense.count({ where: expenseWhere(viewer, "review") });
       case "expense-pay": return db.expense.count({ where: expenseWhere(viewer, "pay") });
       case "purchase-approve": return db.purchaseRequest.count({ where: purchaseWhere(viewer, "review") });
+      case "request": return db.approvalRequest.count({ where: requestsToDecideWhere(viewer) });
       default: return db.purchaseRequest.count({ where: purchaseWhere(viewer, "order") });
     }
   }));

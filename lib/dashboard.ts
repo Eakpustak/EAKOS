@@ -34,7 +34,7 @@ export function visibleWidgets(u: DashboardViewer): Widget[] {
   return out;
 }
 
-export type QueueKey = "leave" | "leave-extension" | "expense-approve" | "expense-pay" | "purchase-approve" | "purchase-order";
+export type QueueKey = "leave" | "leave-extension" | "expense-approve" | "expense-pay" | "purchase-approve" | "purchase-order" | "request";
 export type Queue = { key: QueueKey; label: string; href: string };
 
 const heads = (u: DashboardViewer) => u.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
@@ -64,6 +64,7 @@ export function approvalQueues(u: DashboardViewer): Queue[] {
   const pv = purchaseViews(u).map(([v]) => v);
   if (pv.includes("review")) out.push({ key: "purchase-approve", label: "Purchases to approve", href: "/purchases?view=review" });
   if (pv.includes("order")) out.push({ key: "purchase-order", label: "Purchases to order", href: "/purchases?view=order" });
+  if (heads(u).length > 0) out.push({ key: "request", label: "Requests to decide", href: "/requests?view=decide" });
   return out;
 }
 
