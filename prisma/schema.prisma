@@ -168,6 +168,7 @@ model User {
   approvalRequests  ApprovalRequest[]      @relation("ApprovalRequester")
   approvalSteps     ApprovalStep[]         @relation("ApprovalApprover")
   taskWaitsAdded    TaskDependency[]
+  workUpdates       WorkUpdate[]
 }
 
 model Department {
@@ -2543,4 +2544,21 @@ model TaskDependency {
 
   @@id([taskId, dependsOnId])
   @@index([dependsOnId])
+}
+
+/// A short daily note (lib/work-updates.ts). One per person and day.
+model WorkUpdate {
+  id        String   @id @default(cuid())
+  userId    String
+  /// Date-only (midnight UTC), in company time.
+  day       DateTime
+  done      String
+  next      String?
+  blockers  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, day])
+  @@index([day])
 }

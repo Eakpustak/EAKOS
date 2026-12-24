@@ -95,6 +95,16 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** no channel messages yet. Page not opened in a browser.
 - **Rollback:** revert the PR.
 
+### Work updates and `/report`
+- **Status:** written, not merged.
+- **What changes:** anyone can write one short update a day on `/updates` or with `/report` in Discord: what got done, what is next, what is in the way. It can be changed until the day ends. It is voluntary: nobody is reminded, and nothing lists who did not write one.
+- **Access:** the author and the heads of their departments, like timesheets.
+- **Files:** `lib/work-updates.ts`, `lib/services/updates.ts`, `app/updates/*`, `lib/discord-commands.ts`.
+- **Database changes:** `20270120000000_work_updates`: one new table.
+- **Tests:** `tests/work-updates.test.ts`, `tests/db/work-updates.test.ts`.
+- **Limits:** not opened in a browser and not tried with the real Discord. The commands must be registered again on the Discord administrator page for `/report` to appear.
+- **Rollback:** previous image; the table is ignored.
+
 ## Phase 3 — Operational accountability: IN PROGRESS
 
 ### Task acknowledgement (PR #41)

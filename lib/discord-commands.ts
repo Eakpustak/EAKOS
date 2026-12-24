@@ -6,7 +6,9 @@ import { say, type Answer, type CommandContext } from "./discord-interactions";
 import { milestoneProgress, OPEN_PROJECT_STATUSES, projectStatusLabel, visibleProjectWhere } from "./projects";
 import { ServiceError } from "./services/errors";
 import * as tasks from "./services/tasks";
+import { saveUpdate, todaysUpdate } from "./services/updates";
 import { ackPending } from "./task-ack";
+import { MAX_UPDATE_TEXT } from "./work-updates";
 import { fmtDate, isOverdue, OPEN_STATUSES, PRIORITIES, STATUS_LABEL, todayStr, type SessionUser } from "./tasks";
 
 /**
@@ -34,11 +36,13 @@ export const COMMANDS = [
   { name: "deadline", description: "What you have due in the next two weeks" },
   { name: "project", description: "Where a project stands", options: [text("name", "Which project", true, { autocomplete: true })] },
   { name: "approval", description: "How many decisions are waiting for you" },
+  { name: "report", description: "Write or change today's work update" },
 ].map((c) => ({ ...c, type: 1, contexts: [0, 1] }));
 
 const HELP = [
   "**From Discord you can use:**", "`/mytasks` your open tasks", "`/task` create a task", "`/blocker` say what is stopping a task",
   "`/deadline` what is due soon", "`/project` where a project stands", "`/approval` decisions waiting for you (you decide in EAK OS)",
+  "`/report` write today's work update",
   "Only you can see the answers.",
 ].join("\n");
 
@@ -138,6 +142,17 @@ const blockForm = (taskId: string): Answer => ({
   data: { custom_id: `task:block:${taskId}`, title: "What is stopping you?", components: [{ type: 18, label: "Reason", description: "The people on this task will see it in EAK OS.", component: { type: 4, custom_id: "reason", style: 2, min_length: 3, max_length: 500, required: true } }] },
 });
 
+/** Filled in with what was already written today, so that saving again does not lose it. */
+async function reportForm(c: CommandContext): Promise<Answer> {
+  const now = await todaysUpdate(c.user.id);
+  const box = (custom_id: string, label: string, value: string | null | undefined, required: boolean, description?: string) => ({
+    type: 18, label, ...(description ? { description } : {}), component: { type: 4, custom_id, style: 2, max_length: MAX_UPDATE_TEXT, required, ...(required ? { min_length: 3 } : {}), ...(value ? { value } : {}) },
+  });
+  return { type: 9, data: { custom_id: "report:save", title: "Today's work update", components: [
+    box("done", "What did you get done today?", now?.done, true, "You and your department head can read this in EAK OS."), box("next", "What is next?", now?.next, false), box("blockers", "Is anything in the way?", now?.blockers, false),
+  ] } };
+}
+
 /** The value of one field of a submitted form, wherever Discord nests it. */
 export function formValue(components: unknown, id: string): string {
   const all = (x: unknown): Record<string, unknown>[] => (Array.isArray(x) ? x.flatMap(all) : x && typeof x === "object" ? [x as Record<string, unknown>, ...all((x as Record<string, unknown>).component), ...all((x as Record<string, unknown>).components)] : []);
@@ -156,6 +171,7 @@ async function dispatch(c: CommandContext): Promise<Answer> {
       case "deadline": return deadlines(c);
       case "project": return project(c);
       case "approval": return approvals(c);
+      case "report": return reportForm(c);
     }
   }
   const [area, action, id, extra] = String(data?.custom_id ?? "").split(":");
@@ -166,6 +182,11 @@ async function dispatch(c: CommandContext): Promise<Answer> {
     }
     if (type === 3 && action === "block") { await tasks.getTaskFor(c.user, id); return blockForm(id); }
     if (type === 5 && action === "block") return block(c, id, formValue(data?.components, "reason"));
+  }
+  if (type === 5 && data?.custom_id === "report:save") {
+    const v = (id: string) => formValue(data.components, id);
+    await saveUpdate(c.user, { done: v("done"), next: v("next"), blockers: v("blockers") });
+    return say("Saved. You can change it until the day ends.", [row(openButton(c.base, "/updates"))]);
   }
   return say("EAK OS does not know that command. Try /help.");
 }
