@@ -2109,3 +2109,10 @@ User decision: GST is a switch that can be turned on or off.
 - `lib/project-delivery.ts`: health is stated by the manager, never calculated. Allowed deliverable steps are one table (`deliverableSteps`), used by the page and the service.
 - Every step is a `ProjectEvent` with its note. Notifications never say what the risk or problem is.
 - The service touches the project row before adding anything, so nothing slips in while the project is being completed.
+
+## 112. Feasibility checks (2026-12-23, WRITTEN; NOT CLICKED IN A BROWSER)
+
+- `lib/feasibility.ts`: `handoverStop` is the only gate, used by the deal page and `createHandover`. Winning a deal does not mean it is feasible.
+- The newest check per team that was not withdrawn counts, so withdrawing a second question does not erase an earlier "no".
+- A CHECK constraint refuses an answer from the person who asked. A partial unique index allows one open question per deal and team.
+- `/feasibility` never loads the deal. Keep it that way: those heads cannot open leads.

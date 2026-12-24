@@ -59,6 +59,11 @@ export function taskItems(rows: { id: string; title: string; status: string; due
   });
 }
 
+/** Feasibility questions from Sales. The text stays on the page. */
+export function feasibilityItems(rows: { id: string; createdAt: Date }[]): WorkItem[] {
+  return rows.map((c) => ({ key: `fc-${c.id}`, kind: "approval" as const, title: "Feasibility check", detail: "Sales asks if your team can deliver this", href: "/feasibility", dueAt: null, overdue: false, at: c.createdAt }));
+}
+
 /** Hub items this person was asked to read and confirm. */
 export function readItems(rows: { id: string; title: string; publishedAt: Date | null; updatedAt: Date }[]): WorkItem[] {
   return rows.map((c) => ({ key: `rd-${c.id}`, kind: "read" as const, title: c.title, detail: "Read it and confirm", href: `/hub/${enc(c.id)}`, dueAt: null, overdue: false, at: c.publishedAt ?? c.updatedAt }));

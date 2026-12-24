@@ -11,6 +11,7 @@ import {
   SALES_SLUG, HANDOVER_TIMELINE_EVENTS, canAccessLead, canHandOverLead, handoverSentNote, handoverTimelineNote,
 } from "@/lib/leads";
 import { canAccessHandover, decide, MAX_TEXT, parseReceiverChoice, type HandoverAction } from "@/lib/handovers";
+import { handoverStop } from "@/lib/feasibility";
 import { decideHandoverAcceptance } from "@/lib/workflow";
 import { applyEffects, createProjectFromHandover } from "@/lib/workflow-server";
 import { resolveProjectOwner } from "@/lib/projects";
@@ -109,6 +110,9 @@ export async function createHandover(formData: FormData) {
     // Same reply for missing and forbidden so lead IDs cannot be probed.
     if (!l || !canAccessLead(user, l)) fail("The linked lead could not be found.");
     if (!canHandOverLead(user, l!)) fail("Only the lead's owner or the Sales head can hand it over, and only once the deal is won.");
+    // A feasibility check that was asked for has to be positive first (lib/feasibility.ts).
+    const stop = handoverStop(await db.feasibilityCheck.findMany({ where: { leadId: l!.id }, select: { kind: true, status: true, createdAt: true } }));
+    if (stop) fail(stop);
     const fromDept = await db.department.findUnique({ where: { id: d.fromDepartmentId }, select: { slug: true } });
     if (fromDept?.slug !== SALES_SLUG) fail("A handover linked to a lead must be sent on behalf of Sales.");
     const toDept = await db.department.findUnique({ where: { id: toDepartmentId }, select: { name: true } });

@@ -19,6 +19,8 @@ import {
 } from "@/lib/leads";
 import { canQuoteLead } from "@/lib/deal-links";
 import { quoteStatusLabel } from "@/lib/quotations";
+import { askFeasibility, withdrawFeasibility } from "@/app/feasibility/actions";
+import { canAskFeasibility, FEASIBILITY_KINDS, FEASIBILITY_LABEL, FEASIBILITY_TEXT_MAX, handoverStop, KIND_LABEL } from "@/lib/feasibility";
 import { HandoverStatusBadge } from "@/lib/handover-ui";
 import { ProjectStatusBadge } from "@/lib/project-ui";
 import { SalesStatusBadge } from "@/lib/sales-invoice-ui";
@@ -357,6 +359,9 @@ function ScopeTab({ user, deal }: { user: User; deal: Deal }) {
 
 async function DeliveryTab({ user, deal }: { user: User; deal: Deal }) {
   const { lead, handovers, projects, blockers } = deal;
+  const checks = deal.access.lead ? await db.feasibilityCheck.findMany({ where: { leadId: lead.id }, orderBy: { createdAt: "desc" }, take: 20, include: { decidedBy: { select: { displayName: true } } } }) : [];
+  const mayAsk = deal.access.lead && canAskFeasibility(user, lead), stop = handoverStop(checks);
+  const toAsk = FEASIBILITY_KINDS.filter((k) => !checks.some((c) => c.kind === k && c.status === "PENDING"));
   const handable = deal.access.lead && canHandOverLead(user, lead);
   // V3 slice 4.3: blocked tasks of this deal or its projects, only those the viewer may already open (task rules still apply).
   const blockedTasks = await db.task.findMany({
@@ -398,6 +403,32 @@ async function DeliveryTab({ user, deal }: { user: User; deal: Deal }) {
           </div>
         </section>
       )}
+      {deal.access.lead && (checks.length > 0 || mayAsk) && (
+        <section className="card" aria-labelledby="fc-h">
+          <div className="card-head"><h2 id="fc-h">Can we deliver this?</h2></div>
+          <div className="card-body">
+            {checks.length === 0 ? <p className="muted">Nobody has been asked yet. Winning a deal does not mean it can be delivered: ask Operations or Engineering before promising dates.</p> : (
+              <ul className="list">{checks.map((c) => (
+                <li key={c.id}>
+                  <div className="grow"><b>{KIND_LABEL[c.kind]}</b> <span className={c.status === "FEASIBLE" ? "badge ok" : c.status === "NOT_FEASIBLE" ? "badge pr-urgent" : "badge off"}>{FEASIBILITY_LABEL[c.status]}</span>
+                    <span className="sub-line muted">{c.note ? `${c.decidedBy?.displayName}: ${c.note}` : c.brief}</span></div>
+                  {c.status === "PENDING" && canManageLead(user, lead) && <form action={withdrawFeasibility}><input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="checkId" value={c.id} /><SubmitButton className="quiet sm">Withdraw</SubmitButton></form>}
+                </li>
+              ))}</ul>
+            )}
+            {mayAsk && toAsk.length > 0 && (
+              <details className="add-more"><summary>Ask a team</summary><div className="disclosure-body">
+                <form action={askFeasibility} className="action-block">
+                  <input type="hidden" name="leadId" value={lead.id} />
+                  <Field id="fc-kind" label="Team"><select id="fc-kind" name="kind">{toAsk.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></Field>
+                  <Field id="fc-brief" label="What has to be delivered, how much and by when" required hint="They cannot open the deal. They see only this text, so leave out prices and the client's name unless they need them."><textarea id="fc-brief" name="brief" rows={4} minLength={10} maxLength={FEASIBILITY_TEXT_MAX} required /></Field>
+                  <div><SubmitButton>Ask</SubmitButton></div>
+                </form>
+              </div></details>
+            )}
+          </div>
+        </section>
+      )}
       <section className="card" aria-labelledby="ho-h">
         <div className="card-head"><h2 id="ho-h">Delivery handover</h2></div>
         <div className="card-body">
@@ -415,7 +446,8 @@ async function DeliveryTab({ user, deal }: { user: User; deal: Deal }) {
               ))}
             </ul>
           )}
-          {handable && <p style={{ marginTop: handovers.length ? "1rem" : 0 }}><Link className="btn" href={`/handovers/new?leadId=${lead.id}`}>Hand over for delivery</Link></p>}
+          {handable && stop && <p className="hint">{stop}</p>}
+          {handable && !stop && <p style={{ marginTop: handovers.length ? "1rem" : 0 }}><Link className="btn" href={`/handovers/new?leadId=${lead.id}`}>Hand over for delivery</Link></p>}
         </div>
       </section>
 
