@@ -12,6 +12,7 @@ import { LOGIN_ERROR, clientIp } from "./login-guard";
 import { loginRefusal, recordAttempt } from "./login-guard-server";
 import { open as openSealed, secretKey } from "./secret-box";
 import { redeemRecoveryCode, verifyTotp } from "./totp";
+import { mustSetUpTwoStep } from "./two-step";
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },
@@ -150,12 +151,14 @@ export async function activeSessionUser() {
  * Always re-reads the user from the DB so deactivation takes effect immediately.
  * Also refuses a sign-in that was ended (activeSessionUser), and sends someone who is still
  * on a temporary password to /settings. Only the settings page and its actions pass
- * `allowPasswordChange`, so a temporary password cannot be used for anything else.
+ * `allowPasswordChange`, so a temporary password cannot be used for anything else. Someone who has to use two-step sign-in and has
+ * not set it up is sent there too; the setup actions pass `allowTwoStepSetup`.
  */
-export async function requireUser(opts: { allowPasswordChange?: boolean } = {}) {
+export async function requireUser(opts: { allowPasswordChange?: boolean; allowTwoStepSetup?: boolean } = {}) {
   const user = await activeSessionUser();
   if (!user) redirect("/login");
   if (user.mustChangePassword && !opts.allowPasswordChange) redirect("/settings?required=1");
+  if (!opts.allowPasswordChange && !opts.allowTwoStepSetup && mustSetUpTwoStep(user)) redirect("/settings?twostep=1#two-step");
   return user;
 }
 

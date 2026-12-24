@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { db } from "./db";
 import { loadDiscordConfig, type DiscordConfig } from "./discord-api";
 import type { SessionUser } from "./tasks";
+import { mustSetUpTwoStep } from "./two-step";
 
 /**
  * Commands, buttons and forms used in Discord, received over HTTP. This file knows the protocol: signatures, who is asking, repeats and
@@ -55,10 +56,10 @@ const NOT_LINKED = "Your Discord account is not linked to EAK OS. Open Account s
 const WORKING = "Still working on that. Check EAK OS in a moment.";
 const BROKE = "That did not work. Nothing may have been saved; please check in EAK OS.";
 
-/** The person behind a Discord account, read fresh every time: active, linked, and not on a temporary password. */
+/** The person behind a Discord account, read fresh every time: active, linked, not on a temporary password, and set up as their role requires. */
 export async function personBehind(discordUserId: string): Promise<SessionUser | null> {
   const link = await db.discordUserLink.findUnique({ where: { discordUserId }, select: { user: { include: { memberships: { include: { department: true } } } } } });
-  return link && link.user.status === "ACTIVE" && !link.user.mustChangePassword ? link.user : null;
+  return link && link.user.status === "ACTIVE" && !link.user.mustChangePassword && !mustSetUpTwoStep(link.user) ? link.user : null;
 }
 
 const kindOf = (i: Interaction): string => {

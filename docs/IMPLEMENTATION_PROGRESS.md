@@ -53,6 +53,15 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** tasks are also created from leads, projects and recurring schedules; those still write directly and move later. Pages not opened in a browser.
 - **Rollback:** revert the PR.
 
+### Required two-step sign-in
+- **Status:** written, not merged. Switched off until someone sets `TWO_STEP_REQUIRED` on the server.
+- **What changes:** the server can require two-step sign-in from administrators (`admins`), or from administrators and department heads (`heads`). Someone it covers can open only Account settings until they have set it up, and cannot turn it off.
+- **Files:** `lib/two-step.ts`, `lib/auth.ts`, `app/settings/*`, `docker-compose.yml`, `DEPLOY.md`.
+- **Database changes:** none.
+- **Tests:** `tests/two-step-required.test.ts`.
+- **Limits:** not opened in a browser. Read the steps in `DEPLOY.md` before switching it on.
+- **Rollback:** set it to `off`, or the previous image.
+
 ## Phase 5 — Discord and notifications: groundwork
 
 ### Delivery queue

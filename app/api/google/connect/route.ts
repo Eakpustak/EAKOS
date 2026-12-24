@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { activeSessionUser } from "@/lib/auth";
+import { mustSetUpTwoStep } from "@/lib/two-step";
 import { db } from "@/lib/db";
 import { buildAuthUrl, loadOAuthClient, newPkce, newState, OAUTH_COOKIE, OAUTH_COOKIE_TTL_SEC, signPending } from "@/lib/google-oauth";
 import { appBase } from "@/lib/app-url";
@@ -12,6 +13,7 @@ const back = (req: Request, msg: string) => NextResponse.redirect(new URL(`/admi
 export async function GET(req: Request) {
   const user = await activeSessionUser();
   if (!user || user.systemRole !== "ADMIN") return NextResponse.redirect(new URL("/", appBase(req.url)));
+  if (mustSetUpTwoStep(user)) return NextResponse.redirect(new URL("/settings?twostep=1", appBase(req.url)));
 
   const client = loadOAuthClient();
   const secret = process.env.NEXTAUTH_SECRET ?? "";
