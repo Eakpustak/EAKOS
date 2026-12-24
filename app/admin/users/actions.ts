@@ -357,6 +357,7 @@ export async function offboardPerson(formData: FormData) {
       // 2. Remove every kind of access.
       await tx.departmentMembership.deleteMany({ where: { userId: id } });
       await tx.pulseContributor.deleteMany({ where: { userId: id } });
+      await tx.companyAccess.updateMany({ where: { userId: id, revokedAt: null }, data: { revokedAt: now, revokedById: admin.id } });
       // No more email to a former employee: switch it off and skip anything still queued for them.
       await tx.notification.updateMany({ where: { userId: id, emailStatus: { in: ["PENDING", "SENDING"] } }, data: { emailStatus: "SKIPPED", emailError: "Person left the company" } });
       await tx.user.update({

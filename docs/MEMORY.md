@@ -2158,3 +2158,8 @@ User decision: GST is a switch that can be turned on or off.
 ## 120. Required two-step sign-in (2026-12-24, WRITTEN; OFF BY DEFAULT; NOT OPENED IN A BROWSER)
 
 - `TWO_STEP_REQUIRED` (`off`, `admins`, `heads`) is read by `lib/two-step.ts`; `requireUser` sends whoever it covers to Account settings. Any other value means `off`, so a typing mistake locks nobody out.
+
+## 121. Company overview (2026-12-24, WRITTEN; NOT OPENED IN A BROWSER)
+
+- `lib/company-access.ts`: founder and advisor access opens `/company` and nothing else. Do not read it from `lib/tasks.ts`, `lib/projects.ts`, the lead rules or search; a test fails if they mention it.
+- `lib/company-view-server.ts` selects no task titles, notes, HR or finance data. Tasks have no "confidential" mark, so work is shown as numbers.
