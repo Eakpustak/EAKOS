@@ -244,6 +244,18 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** not opened in a browser. A task without a department cannot have helpers. Helpers are not told about every comment, only when mentioned.
 - **Rollback:** previous image; the table is ignored and helpers lose access.
 
+### Company overview for founders and advisors
+- **Status:** written, not merged. Nobody has access until an administrator gives it.
+- **What changes:** a read-only page, `/company`, with open work per department (numbers only), projects in progress and open deals. Administrators give access on `/admin/company-access`, never to themselves.
+- **Founders** see all three areas, including client names and expected values. **Advisors** see only the areas chosen for them, always have an end date, never see client names or deal values, and each visit is recorded.
+- **Not shown to either:** salaries, HR files, expenses, invoices, task titles.
+- **Access:** no existing rule changed. A founder still cannot open a task, project or deal they are not part of. Access is read on every request and ends when someone is offboarded.
+- **Files:** `lib/company-access.ts`, `lib/services/company-access.ts`, `lib/company-view-server.ts`, `app/company`, `app/admin/company-access`.
+- **Database changes:** `20270123000000_company_access`: one new table.
+- **Tests:** `tests/company-access.test.ts`, `tests/db/company-access.test.ts`.
+- **Limits:** not opened in a browser. An advisor needs an account, and an account without a department still opens what every employee can, such as the directory and the hub.
+- **Rollback:** previous image; the table is ignored and the page is gone.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.

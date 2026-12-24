@@ -171,6 +171,9 @@ model User {
   workUpdates       WorkUpdate[]
   taskHelps         TaskHelper[] @relation("TaskHelperUser")
   taskHelpersAdded  TaskHelper[] @relation("TaskHelperAdder")
+  companyAccess     CompanyAccess[] @relation("CompanyAccessUser")
+  companyAccessGiven CompanyAccess[] @relation("CompanyAccessGiver")
+  companyAccessEnded CompanyAccess[] @relation("CompanyAccessEnder")
 }
 
 model Department {
@@ -2579,5 +2582,27 @@ model TaskHelper {
   addedBy   User     @relation("TaskHelperAdder", fields: [addedById], references: [id], onDelete: Restrict)
 
   @@id([taskId, userId])
+  @@index([userId])
+}
+
+/// Read access to the company overview (lib/company-access.ts). Ended, never deleted. One open row per person (partial unique index).
+model CompanyAccess {
+  id          String    @id @default(cuid())
+  userId      String
+  /// FOUNDER or ADVISOR
+  kind        String
+  /// WORK, PROJECTS, DEALS
+  areas       String[]
+  reason      String
+  /// Last day, in company time. Always set for an advisor.
+  endsOn      DateTime? @db.Date
+  grantedById String
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+  revokedById String?
+  user        User      @relation("CompanyAccessUser", fields: [userId], references: [id], onDelete: Cascade)
+  grantedBy   User      @relation("CompanyAccessGiver", fields: [grantedById], references: [id], onDelete: Restrict)
+  revokedBy   User?     @relation("CompanyAccessEnder", fields: [revokedById], references: [id], onDelete: Restrict)
+
   @@index([userId])
 }

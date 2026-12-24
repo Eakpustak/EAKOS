@@ -20,6 +20,8 @@ export type NavCounts = {
   renewalsAttention: number; openIncidents: number; pulseReview: number; ownDocs: number; ownSalary: number; meetingsNeedOutcome: number;
   /** Items waiting in the viewer's decision queues (UI/UX Phase 6, B3). Undefined for someone who decides nothing: then there is no Approvals link. */
   decisions?: number;
+  /** Holds live access to the company overview (lib/company-access.ts). */
+  companyOverview?: boolean;
 };
 type Viewer = Parameters<typeof can>[0] & { systemRole: string };
 
@@ -111,6 +113,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
     {
       label: "Company",
       items: [
+        ...when(!!n.companyOverview, e("overview", "/company", "Company overview", "overview")),
         e("pulse", "/pulse", "Company Pulse", "pulse", { count: n.pulseReview, countLabel: "waiting for review" }),
         e("hub", "/hub", "Company hub", "hub"),
         e("decisions", "/decisions", "Decisions", "decisions"),
@@ -134,6 +137,7 @@ export function navGroups(u: Viewer, isHead: boolean, n: NavCounts): NavGroup[] 
         e("google", "/admin/google", "Google Calendar", "calendarsetup"),
         e("discord", "/admin/integrations/discord", "Discord", "discord"),
         e("access", "/admin/access", "Access", "access"),
+        e("companyaccess", "/admin/company-access", "Founders and advisors", "companyaccess"),
         e("audit", "/admin/audit", "Audit log", "audit"),
         e("backups", "/admin/backups", "Backups", "backups"),
       ] : [],
