@@ -70,3 +70,11 @@ test("zod 4: the advisory is closed, issue paths with symbols are accepted, and 
   assert.match(read("app/leads/actions.ts"), /max\(25, "Phone number is too long \(max 25\)"\)/);
   assert.match(read("app/admin/users/actions.ts"), /max\(200, "Temporary password is too long \(max 200\)"\)/);
 });
+
+test("postcss: one copy, at a version without the published advisories (next pins an old one, so package.json overrides it)", () => {
+  const lock = JSON.parse(read("package-lock.json")).packages as Record<string, { version: string }>;
+  const copies = Object.entries(lock).filter(([k]) => /(^|\/)node_modules\/postcss$/.test(k)).map(([, v]) => v.version);
+  assert.equal(copies.length, 1);
+  const [maj, min, patch] = copies[0].split(".").map(Number);
+  assert.ok(maj === 8 && (min > 5 || (min === 5 && patch >= 23)), copies[0]);
+});
