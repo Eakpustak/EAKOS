@@ -19,7 +19,7 @@ export const metadata = { title: "Record a decision" };
 
 export default async function NewDecision({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
   const user = await requireUser();
-  const replacesId = param(searchParams.replaces, 60), meetingId = param(searchParams.meetingId, 60);
+  const replacesId = param(searchParams.replaces, 60), meetingId = param(searchParams.meetingId, 60), wanted = param(searchParams.place, 80);
   const [places, old, meeting] = await Promise.all([
     decisionPlaces(user),
     replacesId ? db.decision.findFirst({ where: { AND: [{ id: replacesId }, visibleDecisionWhere(user)] }, include: { department: { select: { name: true } }, project: { select: { name: true } } } }) : null,
@@ -39,7 +39,7 @@ export default async function NewDecision({ searchParams }: { searchParams: Reco
           <div className="full"><Field id="title" label="Title" required><input id="title" name="title" maxLength={MAX_DECISION_TITLE} required defaultValue={old?.title ?? ""} /></Field></div>
           <div className="full"><Field id="decision" label="What was decided" required><textarea id="decision" name="decision" rows={4} maxLength={MAX_DECISION_TEXT} required /></Field></div>
           <div className="full"><Field id="context" label="Why" hint="The reasons, and what else was considered."><textarea id="context" name="context" rows={4} maxLength={MAX_DECISION_TEXT} /></Field></div>
-          {!old && <Field id="place" label="For" required hint="Everyone there can read it."><select id="place" name="place" required defaultValue={places.length === 1 ? places[0].value : ""}>{places.length > 1 && <option value="">Choose</option>}{places.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>}
+          {!old && <Field id="place" label="For" required hint="Everyone there can read it."><select id="place" name="place" required defaultValue={places.length === 1 ? places[0].value : places.find((p) => p.value === wanted)?.value ?? ""}>{places.length > 1 && <option value="">Choose</option>}{places.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></Field>}
           <Field id="decidedOn" label="Decided on" required><input id="decidedOn" name="decidedOn" type="date" max={todayStr()} defaultValue={todayStr()} required /></Field>
         </div>
         {meeting && <p className="hint">From the meeting: {meeting.title}. Only people who were invited see the meeting.</p>}

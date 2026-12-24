@@ -147,7 +147,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Files:** `lib/decisions.ts`, `lib/services/decisions.ts`, `app/decisions/*`, `lib/nav.ts`.
 - **Database changes:** `20270114000000_decision_register`: one new table.
 - **Tests:** `tests/decisions.test.ts`, `tests/db/decisions.test.ts`.
-- **Limits:** pages have not been opened in a browser. Not shown on the project page or in search. Nobody is notified.
+- **Limits:** pages have not been opened in a browser. Nobody is notified. (Shown on the project page and in search since the entry "Decisions on the project page and in search".)
 - **Rollback:** previous image; the table is unused by it.
 
 ### Project health, risks and deliverables
@@ -205,6 +205,16 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** not opened in a browser. A smaller task does not copy the project or deal of the larger one. Waiting is information, not a lock.
 - **Rollback:** previous image; it ignores the links.
 - **Decision needed:** helpers on a task. They would let more people open it, so it has to be agreed what a helper may do (suggested: read, comment, attach files and log time, but not change the status, owner or dates).
+
+### Decisions on the project page and in search
+- **Status:** written, not merged.
+- **What changes:** a project page lists the latest decisions that still hold for that project, with a link to record one for people who manage it. Search has a Decisions group (title and decision text).
+- **Access:** both use `visibleDecisionWhere`, the register's own filter.
+- **Files:** `lib/project-decisions-ui.tsx`, `lib/search.ts`, `lib/search-data.ts`, `app/projects/[id]/page.tsx`, `app/decisions/new/page.tsx`.
+- **Database changes:** none.
+- **Tests:** `tests/search.test.ts`, `tests/db/decisions.test.ts`.
+- **Limits:** not opened in a browser.
+- **Rollback:** previous image.
 
 ## Parked
 

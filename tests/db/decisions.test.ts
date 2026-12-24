@@ -7,6 +7,7 @@ import { db } from "../../lib/db";
 import { mayReadDecision, visibleDecisionWhere, type DecisionPlace } from "../../lib/decisions";
 import { decisionPlaces, recordDecision } from "../../lib/services/decisions";
 import { ServiceError } from "../../lib/services/errors";
+import { searchGroup } from "../../lib/search-data";
 import { todayStr } from "../../lib/tasks";
 
 // The decision register on a real PostgreSQL.
@@ -67,4 +68,14 @@ test("a meeting can be named only by someone who was part of it", async () => {
   await assert.rejects(recordDecision(s.head, input(`DEPARTMENT:${s.d.id}`, { meetingId: m.id })), refused("INVALID", /not part of it/));
   const { id } = await recordDecision(s.member, input(`PROJECT:${s.project.id}`, { meetingId: m.id }));
   assert.equal((await db.decision.findUniqueOrThrow({ where: { id } })).meetingId, m.id);
+});
+
+test("search: finds a decision only for people who may read it, and says when it was replaced", async () => {
+  const s = await scene(), word = `zebra${randomUUID().slice(0, 8)}`;
+  const { id } = await recordDecision(s.member, input(`PROJECT:${s.project.id}`, { title: `Paper ${word}` }));
+  const find = async (u: typeof s.member) => (await searchGroup("decisions", u, word.toUpperCase(), 0, 5)).hits.map((h) => [h.id, h.detail]);
+  assert.deepEqual(await find(s.member), [[id, "Atlas"]]);
+  assert.deepEqual(await find(s.outsider), []);
+  await recordDecision(s.member, input("COMPANY", { title: "Other paper", replacesId: id }));
+  assert.deepEqual(await find(s.member), [[id, "Atlas · Replaced"]]);
 });

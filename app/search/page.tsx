@@ -37,7 +37,7 @@ export default async function Search({ searchParams }: { searchParams: SP }) {
 
   return (
     <Shell>
-      <PageHeader title="Search" description="Finds deals (by client, deal number, project or invoice number), people, projects, documents, invoices, quotations and incidents. You only see results you are allowed to open." />
+      <PageHeader title="Search" description="Finds deals (by client, deal number, project or invoice number), people, projects, decisions, documents, invoices, quotations and incidents. You only see results you are allowed to open." />
       <form className="filters card" method="get" action="/search" role="search">
         <Field id="q" label="Search for"><input id="q" name="q" type="search" defaultValue={q} maxLength={MAX_QUERY} minLength={MIN_QUERY} placeholder="Name, number, title or company" autoFocus={state === "empty"} /></Field>
         <div className="btn-row"><SubmitButton className="btn">Search</SubmitButton>{q && <Link className="btn quiet" href="/search">Clear</Link>}</div>
