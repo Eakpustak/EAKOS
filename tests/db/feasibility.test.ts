@@ -59,5 +59,5 @@ test("someone who leads both teams cannot answer their own question; the databas
   await assert.rejects(feasibility.withdrawFeasibility(s.other, c.id), refused("NOT_FOUND"));
   await feasibility.withdrawFeasibility(both, c.id);
   await assert.rejects(feasibility.withdrawFeasibility(both, c.id), refused("STALE"));
-  assert.equal(handoverStop(await s.rows()), null);
+  assert.match(handoverStop(await s.rows())!, /Nobody has confirmed/);
 });

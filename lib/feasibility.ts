@@ -5,8 +5,8 @@ import { canManageLead, QUOTING_STAGES, type LeadLike, type LeadViewer } from ".
  * "Can we deliver this?" before a deal goes to delivery. Pure: no database, no session.
  *
  *  - Sales (whoever may change the deal) asks Operations, Engineering or both. The head of that department answers.
- *  - Winning a deal says nothing about feasibility. A check that was asked for and is unanswered or negative stops the handover.
- *  - A deal nobody asked about can still be handed over, with a warning: making a check compulsory is a company decision.
+ *  - Every deal needs at least one yes before it is handed over (company decision, 2026-12-24). Winning a deal says nothing about feasibility.
+ *  - Any other check that is unanswered or negative also stops the handover.
  *  - Whoever asks never answers, even if they head that department. The database refuses it too.
  *  - Operations and Engineering cannot open deals. They see the text Sales wrote for them, and nothing else of the deal.
  */
@@ -37,5 +37,6 @@ export function handoverStop(rows: Row[]): string | null {
   const no = now.find((c) => c.status === "NOT_FEASIBLE"), open = now.find((c) => c.status === "PENDING");
   if (no) return `${KIND_LABEL[no.kind]} said this is not feasible. Change the plan and ask again before handing it over.`;
   if (open) return `${KIND_LABEL[open.kind]} has not answered the feasibility check yet.`;
-  return null;
+  // Every current check is a yes here, so no checks at all is the only case left.
+  return now.length ? null : "Nobody has confirmed that this can be delivered. Ask Operations or Engineering first.";
 }
