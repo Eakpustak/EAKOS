@@ -9,6 +9,7 @@ import { Field, PageHeader } from "@/lib/ui";
 import { OPEN_STATUSES, PRIORITIES, PRIORITY_LABEL, STATUSES, STATUS_LABEL, parseDueDate, todayStr, visibleTaskWhere } from "@/lib/tasks";
 import { Pager, Segmented, listHref, pageParam, param } from "@/lib/list-ui";
 import { SubmitButton } from "@/lib/submit-button";
+import { helpedTaskWhere } from "@/lib/task-helpers";
 import { ackPendingWhere } from "@/lib/task-ack";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +20,7 @@ type SP = Record<string, string | string[] | undefined>;
 export default async function Tasks({ searchParams }: { searchParams: SP }) {
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
-  const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ["unconfirmed", "Not confirmed"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];
+  const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ["helping", "Helping"], ["unconfirmed", "Not confirmed"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];
   const scope = scopes.some(([k]) => k === param(searchParams.scope)) ? param(searchParams.scope) : "mine";
   const status = (STATUSES as readonly string[]).includes(param(searchParams.status)) ? param(searchParams.status) : "";
   const priority = (PRIORITIES as readonly string[]).includes(param(searchParams.priority)) ? param(searchParams.priority) : "";
@@ -30,7 +31,7 @@ export default async function Tasks({ searchParams }: { searchParams: SP }) {
   const today = parseDueDate(todayStr())!;
   const weekEnd = new Date(today.getTime() + 7 * 86_400_000);
   const heads = user.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
-  const and: Prisma.TaskWhereInput[] = [visibleTaskWhere(user)];
+  const and: Prisma.TaskWhereInput[] = [scope === "helping" ? helpedTaskWhere(user) : visibleTaskWhere(user)];
   if (scope === "mine") and.push({ assigneeId: user.id });
   if (scope === "created") and.push({ creatorId: user.id });
   // Work given to others (by me, or in a department I head) that its owner has not confirmed seeing.

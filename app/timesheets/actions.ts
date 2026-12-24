@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { canAccessTask, todayStr } from "@/lib/tasks";
+import { isTaskHelper } from "@/lib/task-helpers";
 import { canAccessProject } from "@/lib/projects";
 import { checkEntry, isLocked, weekOf } from "@/lib/timesheets";
 
@@ -27,8 +28,8 @@ export async function addTimeEntry(formData: FormData) {
   const [kind, refId] = g(formData, "on").split(":");
   let taskId: string | null = null, projectId: string | null = null;
   if (kind === "task" && refId) {
-    const t = await db.task.findUnique({ where: { id: refId } });
-    if (!t || !canAccessTask(user, t)) back(week, "error", "Choose a task you can open.");
+    const t = await db.task.findUnique({ where: { id: refId }, include: { helpers: { select: { userId: true } } } });
+    if (!t || !(canAccessTask(user, t) || isTaskHelper(user, t))) back(week, "error", "Choose a task you can open.");
     taskId = t!.id; projectId = t!.projectId;
   } else if (kind === "project" && refId) {
     const p = await db.project.findUnique({ where: { id: refId }, include: { members: { select: { userId: true } } } });

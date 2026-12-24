@@ -1,6 +1,7 @@
 import { db } from "./db";
 import type { SessionUser } from "./tasks";
 import { canAccessTask } from "./tasks";
+import { isTaskHelper } from "./task-helpers";
 import { canAccessProject } from "./projects";
 import { canViewService } from "./service-requests";
 import { canViewExpense } from "./expenses";
@@ -14,8 +15,8 @@ import type { ParentType } from "./attachments";
 export async function parentAccess(user: SessionUser, type: ParentType, id: string): Promise<{ status: string | null } | null> {
   switch (type) {
     case "task": {
-      const t = await db.task.findUnique({ where: { id } });
-      return t && canAccessTask(user, t) ? { status: t.status } : null;
+      const t = await db.task.findUnique({ where: { id }, include: { helpers: { select: { userId: true } } } });
+      return t && (canAccessTask(user, t) || isTaskHelper(user, t)) ? { status: t.status } : null;
     }
     case "project": {
       const p = await db.project.findUnique({ where: { id }, include: { members: { select: { userId: true } } } });

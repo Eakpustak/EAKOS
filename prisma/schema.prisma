@@ -169,6 +169,8 @@ model User {
   approvalSteps     ApprovalStep[]         @relation("ApprovalApprover")
   taskWaitsAdded    TaskDependency[]
   workUpdates       WorkUpdate[]
+  taskHelps         TaskHelper[] @relation("TaskHelperUser")
+  taskHelpersAdded  TaskHelper[] @relation("TaskHelperAdder")
 }
 
 model Department {
@@ -322,6 +324,7 @@ model Task {
   children       Task[]        @relation("TaskParts")
   waitsFor       TaskDependency[] @relation("TaskWaits")
   dependents     TaskDependency[] @relation("TaskAwaited")
+  helpers        TaskHelper[]
 
   @@index([parentId, status])
   @@index([reviewerId, status])
@@ -2563,4 +2566,18 @@ model WorkUpdate {
 
   @@unique([userId, day])
   @@index([day])
+}
+
+/// Someone who helps on a task without owning it (lib/task-helpers.ts).
+model TaskHelper {
+  taskId    String
+  userId    String
+  addedById String
+  createdAt DateTime @default(now())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user      User     @relation("TaskHelperUser", fields: [userId], references: [id], onDelete: Cascade)
+  addedBy   User     @relation("TaskHelperAdder", fields: [addedById], references: [id], onDelete: Restrict)
+
+  @@id([taskId, userId])
+  @@index([userId])
 }

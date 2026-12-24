@@ -225,6 +225,16 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Limits:** not opened in a browser. Not on `/task` in Discord, recurring tasks or the task list.
 - **Rollback:** previous image; the column is ignored.
 
+### Task helpers
+- **Status:** written, not merged.
+- **What changes:** the creator of a task or the head of its department can add up to 10 helpers from that department. A helper can open the task, comment, attach files and log time. They cannot change its status, owner, reviewer or dates. Helpers find these tasks under Tasks, Helping, and can take themselves off.
+- **Access:** `canAccessTask` is unchanged, so anything not opened to helpers on purpose refuses them. Leaving the department ends the access.
+- **Files:** `lib/task-helpers.ts`, `lib/services/task-helpers.ts`, `lib/task-helpers-ui.tsx`, `app/tasks/helper-actions.ts`.
+- **Database changes:** `20270122000000_task_helpers`: one new table.
+- **Tests:** `tests/db/task-helpers.test.ts`.
+- **Limits:** not opened in a browser. A task without a department cannot have helpers. Helpers are not told about every comment, only when mentioned.
+- **Rollback:** previous image; the table is ignored and helpers lose access.
+
 ## Parked
 
 - **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.
@@ -236,6 +246,4 @@ See `IMPLEMENTATION_BASELINE.md` A8 for the first list. Added since:
 | Question | How it works until then |
 |---|---|
 | Who must approve which kind of request? | The person asking chooses from the department heads |
-| What may a helper on a task do? Suggested: read, comment, attach files and log time | A task has one owner and, if wanted, a reviewer |
-| What does Backlog mean, when every task has an owner? | There is no Backlog status |
 | May browser tests be added to the checks? They change a workflow file | Screens are checked by hand |

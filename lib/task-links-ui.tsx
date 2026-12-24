@@ -21,15 +21,15 @@ function Line({ user, t }: { user: SessionUser; t: Row }) {
   );
 }
 
-/** The smaller tasks of a task, the task it belongs to, and what it waits for. The page has already checked access to `task`. */
-export async function TaskLinks({ user, task }: { user: SessionUser; task: { id: string; status: string; parentId: string | null } }) {
+/** The smaller tasks of a task, the task it belongs to, and what it waits for. The page has already checked access to `task`; `manage` is false for a helper, who only reads. */
+export async function TaskLinks({ user, task, manage }: { user: SessionUser; manage: boolean; task: { id: string; status: string; parentId: string | null } }) {
   const [parent, children, waits, choices] = await Promise.all([
     task.parentId ? db.task.findUnique({ where: { id: task.parentId }, select: row }) : null,
     db.task.findMany({ where: { parentId: task.id }, orderBy: { createdAt: "asc" }, take: 50, select: row }),
     db.taskDependency.findMany({ where: { taskId: task.id }, orderBy: { createdAt: "asc" }, take: 20, select: { dependsOn: { select: row } } }),
-    isOpenTask(task.status) ? db.task.findMany({ where: { AND: [visibleTaskWhere(user), { id: { not: task.id }, status: { in: [...OPEN_STATUSES] }, dependents: { none: { taskId: task.id } } }] }, orderBy: { updatedAt: "desc" }, take: 100, select: { id: true, title: true } }) : [],
+    manage && isOpenTask(task.status) ? db.task.findMany({ where: { AND: [visibleTaskWhere(user), { id: { not: task.id }, status: { in: [...OPEN_STATUSES] }, dependents: { none: { taskId: task.id } } }] }, orderBy: { updatedAt: "desc" }, take: 100, select: { id: true, title: true } }) : [],
   ]);
-  const split = canSplitTask(task);
+  const split = manage && canSplitTask(task);
   if (!parent && !children.length && !waits.length && !split && !choices.length) return null;
   return (
     <section className="card" aria-labelledby="links-h">
@@ -40,7 +40,7 @@ export async function TaskLinks({ user, task }: { user: SessionUser; task: { id:
         {waits.length > 0 && (
           <><p className="muted m-0">Waits for</p><ul className="list">{waits.map(({ dependsOn: d }) => (
             <li key={d.id}><Line user={user} t={d} />
-              <form action={removeWait}><input type="hidden" name="taskId" value={task.id} /><input type="hidden" name="dependsOnId" value={d.id} /><ConfirmSubmit label="Remove" title="Stop waiting for that task?" message="Neither task is deleted. The owner is no longer told when the other one is finished." confirmLabel="Remove link" /></form></li>
+              {manage && <form action={removeWait}><input type="hidden" name="taskId" value={task.id} /><input type="hidden" name="dependsOnId" value={d.id} /><ConfirmSubmit label="Remove" title="Stop waiting for that task?" message="Neither task is deleted. The owner is no longer told when the other one is finished." confirmLabel="Remove link" /></form>}</li>
           ))}</ul></>
         )}
         {split && <p><Link className="btn quiet sm" href={`/tasks/new?parentId=${task.id}`}>Add a smaller task</Link></p>}

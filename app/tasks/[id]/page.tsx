@@ -18,6 +18,8 @@ import { SubmitButton } from "@/lib/submit-button";
 
 import { AttachmentsCard } from "@/lib/attachments-ui";
 
+import { isTaskHelper } from "@/lib/task-helpers";
+import { TaskHelpers } from "@/lib/task-helpers-ui";
 import { TaskLinks } from "@/lib/task-links-ui";
 import { splitMentions } from "@/lib/mentions";
 
@@ -35,11 +37,15 @@ export default async function TaskDetail({
       assignee: { select: { displayName: true } },
       reviewer: { select: { displayName: true } },
       department: { select: { name: true } },
+      helpers: { orderBy: { createdAt: "asc" }, select: { userId: true, user: { select: { displayName: true } } } },
       comments: { orderBy: { createdAt: "asc" }, take: 200, include: { author: { select: { displayName: true } } } },
       events: { orderBy: { createdAt: "desc" }, take: 100, include: { actor: { select: { displayName: true } } } },
     },
   });
-  if (!task || !canAccessTask(user, task)) redirect("/tasks");
+  if (!task) redirect("/tasks");
+  // A helper reads, comments, attaches files and logs time. Everything that changes the task is for `involvedHere` only.
+  const involvedHere = canAccessTask(user, task);
+  if (!involvedHere && !isTaskHelper(user, task)) redirect("/tasks");
 
   await db.notification.updateMany({ where: { userId: user.id, taskId: task.id, readAt: null }, data: { readAt: new Date() } });
   // Names for the history only. Who the task may be reassigned to is a separate, department-limited list below.
@@ -79,6 +85,8 @@ export default async function TaskDetail({
       case "edited": return "edited the title, description or due date";
       case "start": return `changed the start date from ${fmtDate(parseDueDate(String(d.fromStart ?? "")))} to ${fmtDate(parseDueDate(String(d.toStart ?? "")))}`;
       case "due": return `changed the due date from ${fmtDate(parseDueDate(String(d.fromDue ?? "")))} to ${fmtDate(parseDueDate(String(d.toDue ?? "")))}`;
+      case "helper_added": return `added ${nm(d.to)} as a helper`;
+      case "helper_removed": return d.from === e.actorId ? "stopped helping" : `removed ${nm(d.from)} as a helper`;
       case "waits_added": return "marked this task as waiting for another one";
       case "waits_removed": return "removed a task this one waited for";
       default: return e.type;
@@ -161,7 +169,7 @@ export default async function TaskDetail({
             </div>
           </section>
 
-          <TaskLinks user={user} task={task} />
+          <TaskLinks user={user} task={task} manage={involvedHere} />
 
           <section className="card" aria-labelledby="comments-h">
             <div className="card-head"><h2 id="comments-h">Comments <span className="muted num">({task.comments.length})</span></h2></div>
@@ -225,7 +233,9 @@ export default async function TaskDetail({
             </div>
           </section>
 
-          <section className="card" aria-labelledby="manage-h">
+          <TaskHelpers user={user} task={task} />
+
+          {involvedHere && <section className="card" aria-labelledby="manage-h">
             <div className="card-head"><h2 id="manage-h">Manage</h2></div>
 
             <details className="disclosure" open>
@@ -303,7 +313,7 @@ export default async function TaskDetail({
                 </div>
               </details>
             )}
-          </section>
+          </section>}
           <AttachmentsCard type="task" id={task.id} userId={user.id} status={task.status} />
         </aside>
       </div>
