@@ -14,7 +14,8 @@ import { endAccess, giveAccess } from "./actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Founders and advisors" };
 
-export default async function CompanyAccessAdmin({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function CompanyAccessAdmin(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await props.searchParams;
   const admin = await requireAdmin(), today = todayStr();
   const [grants, people] = await Promise.all([
     db.companyAccess.findMany({ where: { revokedAt: null }, orderBy: { createdAt: "desc" }, take: 100, include: { user: { select: { displayName: true } }, grantedBy: { select: { displayName: true } } } }),

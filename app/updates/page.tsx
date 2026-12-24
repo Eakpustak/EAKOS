@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Work updates" };
 const PAGE_SIZE = 25;
 
-export default async function Updates({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function Updates(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const head = updateHeadOf(user).length > 0, team = head && param(searchParams.view) === "team", page = pageParam(searchParams.page);
   const where = { AND: [visibleUpdateWhere(user), team ? { userId: { not: user.id } } : { userId: user.id }] };

@@ -20,7 +20,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Meeting" };
 const RESP: Record<string, string> = { PENDING: "Not answered", ACCEPTED: "Will attend", DECLINED: "Cannot attend" };
 
-export default async function MeetingPage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function MeetingPage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const m = await db.meeting.findUnique({
     where: { id: params.id.slice(0, 60) },

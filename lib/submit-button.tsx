@@ -1,7 +1,14 @@
 "use client";
 import { useFormStatus } from "react-dom";
 import { Loader2 } from "lucide-react";
-import type { ButtonHTMLAttributes } from "react";
+import { createContext, useContext, type ButtonHTMLAttributes } from "react";
+
+/**
+ * Pending state for forms that dispatch their action by hand (ActionForm, ImportForm). React 19 resets a form after a
+ * `<form action>` submission, which would wipe what was typed when the server answers with an error; dispatching from
+ * onSubmit avoids the reset, but then useFormStatus never sees the submission, so those forms provide it here.
+ */
+export const FormPendingContext = createContext(false);
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
   /** Text shown while the surrounding form is submitting. Defaults to the normal label. */
@@ -15,7 +22,9 @@ type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type"> & {
  * `aria-disabled` is not used on purpose: a truly disabled button cannot be activated at all.
  */
 export function SubmitButton({ children, pendingLabel, disabled, className, ...rest }: Props) {
-  const { pending } = useFormStatus();
+  const status = useFormStatus();
+  const manual = useContext(FormPendingContext); // always called: hooks never sit behind a condition
+  const pending = status.pending || manual;
   return (
     <button
       {...rest}

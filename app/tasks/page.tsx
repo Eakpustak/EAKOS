@@ -17,7 +17,8 @@ export const metadata = { title: "Tasks" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Tasks({ searchParams }: { searchParams: SP }) {
+export default async function Tasks(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
   const scopes = [["mine", "Assigned to me"], ["created", "Created by me"], ["helping", "Helping"], ["unconfirmed", "Not confirmed"], ...(isHead ? [["team", "My departments"] as [string, string]] : []), ["all", "Everything I can see"]] as [string, string][];

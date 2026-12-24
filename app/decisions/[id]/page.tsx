@@ -12,7 +12,8 @@ import { Alert, PageHeader, Person } from "@/lib/ui";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Decision" };
 
-export default async function DecisionPage({ params }: { params: { id: string } }) {
+export default async function DecisionPage(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const d = await db.decision.findFirst({
     where: { AND: [{ id: params.id }, visibleDecisionWhere(user)] },

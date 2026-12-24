@@ -258,7 +258,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 
 ## Parked
 
-- **Next 15 / React 19 / zod 4:** local branch `upgrade/next-15-main`, not pushed, not verified. Decision 1.
+Nothing is parked. The Next 15 / React 19 / zod 4 upgrade is on branch `upgrade/next-15-security`: written, not merged, and it needs a click through every area in a browser before a release. No migration; roll back with the previous image.
 
 ## Waiting for a decision
 

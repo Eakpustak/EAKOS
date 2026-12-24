@@ -16,7 +16,8 @@ export const metadata = { title: "Audit log" };
 const TZ = process.env.APP_TZ || "Asia/Kolkata";
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function AuditLog({ searchParams }: { searchParams: SP }) {
+export default async function AuditLog(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const f = parseAuditFilters({ category: param(searchParams.category, 30), outcome: param(searchParams.outcome, 10), actor: param(searchParams.actor, 64), from: param(searchParams.from, 10), to: param(searchParams.to, 10), page: param(searchParams.page, 6) });
   const where = auditWhere(f, TZ);

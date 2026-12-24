@@ -20,7 +20,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Team activity" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function TeamActivity({ searchParams }: { searchParams: SP }) {
+export default async function TeamActivity(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   // Everyone who leads nothing has one place to look: their own record. The gate comes before any query.
   if (!can(user, "people.presence.read")) redirect(`/presence/people/${encodeURIComponent(user.id)}`);

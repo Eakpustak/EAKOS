@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Template preview" };
 
 /** The saved template on made-up data, so it can be checked without creating an invoice. Reads only; nothing here is a real document. */
-export default async function TemplatePreview({ searchParams }: { searchParams: { kind?: string } }) {
+export default async function TemplatePreview(props: { searchParams: Promise<{ kind?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.templates.manage")) redirect("/");
   const tpl = await loadTemplate();

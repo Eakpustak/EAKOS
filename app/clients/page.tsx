@@ -20,7 +20,8 @@ export const metadata = { title: "Clients" };
 
 type P = { error?: string; ok?: string; name?: string; email?: string; phone?: string; address?: string; taxId?: string; stateCode?: string };
 
-export default async function Clients({ searchParams }: { searchParams: P }) {
+export default async function Clients(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.records.read")) redirect("/");
   const manage = can(user, "finance.records.manage");

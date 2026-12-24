@@ -12,7 +12,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Requests" };
 const PAGE_SIZE = 25;
 
-export default async function Requests({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function Requests(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const approver = canApproveRequests(user), page = pageParam(searchParams.page), v = param(searchParams.view);
   const view = approver && (v === "decide" || v === "decided") ? v : "mine";

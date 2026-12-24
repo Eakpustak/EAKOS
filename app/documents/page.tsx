@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Documents" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Documents({ searchParams }: { searchParams: SP }) {
+export default async function Documents(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const hr = can(user, "hr.documents.read_all");
   const today = todayStr();

@@ -14,7 +14,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Client" };
 
 /** Edit a client's contact and GST details. Finance managers only; others are sent to the list. */
-export default async function EditClient({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function EditClient(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "finance.records.manage")) redirect("/clients");
   const c = await db.client.findUnique({ where: { id: params.id } });

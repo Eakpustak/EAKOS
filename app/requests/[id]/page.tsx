@@ -15,7 +15,9 @@ import { decide, withdraw } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Request" };
 
-export default async function Request({ params, searchParams }: { params: { id: string }; searchParams: Record<string, string | string[] | undefined> }) {
+export default async function Request(props: { params: Promise<{ id: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await props.params;
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const r = await db.approvalRequest.findFirst({
     where: { AND: [{ id: params.id }, visibleRequestWhere(user)] },

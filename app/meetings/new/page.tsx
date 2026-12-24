@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "New meeting" };
 type P = { error?: string; title?: string; agenda?: string; start?: string; durationMinutes?: string; guests?: string; colleagueIds?: string; clientToken?: string; leadId?: string; projectId?: string };
 
-export default async function NewMeeting({ searchParams }: { searchParams: P }) {
+export default async function NewMeeting(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const v = searchParams;
   const leadId = (v.leadId ?? "").slice(0, 60), projectId = (v.projectId ?? "").slice(0, 60);

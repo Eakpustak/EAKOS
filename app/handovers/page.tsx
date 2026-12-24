@@ -19,7 +19,8 @@ export const metadata = { title: "Handovers" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Handovers({ searchParams }: { searchParams: SP }) {
+export default async function Handovers(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const isHead = user.memberships.some((m) => m.type === "HEAD");
   const scopes: [string, string][] = [["inbox", "Sent to me"], ["sent", "Sent by me"], ...(isHead ? [["oversight", "My departments"] as [string, string]] : [])];

@@ -18,7 +18,8 @@ export const metadata = { title: "Quotations" };
 const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Quotations({ searchParams }: { searchParams: SP }) {
+export default async function Quotations(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.records.read")) redirect("/");
   const views: [string, string][] = [["open", "Awaiting client"], ["draft", "Drafts"], ["accepted", "Accepted"], ["closed", "Closed"], ["all", "All"]];

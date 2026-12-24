@@ -16,7 +16,8 @@ export const metadata = { title: "Enquiry assignment" };
 type SP = Record<string, string | string[] | undefined>;
 
 /** V3 slice 5.2: head of Sales only. Built outside /admin (Administrator-only, RULES 2.7), like /time-limits. */
-export default async function IntakePage({ searchParams }: { searchParams: SP }) {
+export default async function IntakePage(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "sales.intake.manage")) redirect("/");
   const r = await loadIntakeRules();

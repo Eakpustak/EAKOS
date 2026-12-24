@@ -21,7 +21,8 @@ export const metadata = { title: "Leads" };
 type SP = Record<string, string | string[] | undefined>;
 const TZ = process.env.APP_TZ || "Asia/Kolkata";
 
-export default async function Leads({ searchParams }: { searchParams: SP }) {
+export default async function Leads(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "sales.leads.read")) redirect("/");
   const head = can(user, "sales.leads.read_all");

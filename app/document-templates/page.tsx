@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Document template" };
 type SP = Record<string, string | undefined>;
 
-export default async function DocumentTemplate({ searchParams }: { searchParams: SP }) {
+export default async function DocumentTemplate(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.templates.manage")) redirect("/");
   const row = await db.docTemplate.findUnique({ where: { id: "default" } });

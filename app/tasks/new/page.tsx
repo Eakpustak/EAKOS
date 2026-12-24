@@ -21,7 +21,8 @@ type NewTaskParams = {
   departmentId?: string; priority?: string; startAt?: string; dueAt?: string; clientToken?: string; parentId?: string;
 };
 
-export default async function NewTask({ searchParams }: { searchParams: NewTaskParams }) {
+export default async function NewTask(props: { searchParams: Promise<NewTaskParams> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const v = searchParams;
   // Only the departments this person may assign into, each with its own people: nobody from an unrelated department is offered.

@@ -15,7 +15,8 @@ export const metadata = { title: "Manage people" };
 const PAGE_SIZE = 30;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function ManageUsers({ searchParams }: { searchParams: SP }) {
+export default async function ManageUsers(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const page = pageParam(searchParams.page);
   const q = param(searchParams.q, 60);

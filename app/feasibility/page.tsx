@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Feasibility checks" };
 
 /** For the heads of Operations and Engineering. They cannot open deals, so only what Sales wrote for them is loaded: no client, no price. */
-export default async function Feasibility({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function Feasibility(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const kinds = feasibilityKindsFor(user);
   if (!kinds.length) redirect("/");

@@ -13,7 +13,8 @@ export const metadata = { title: "New service request" };
 
 type P = { error?: string; title?: string; description?: string; category?: string; priority?: string; clientToken?: string };
 
-export default async function NewService({ searchParams }: { searchParams: P }) {
+export default async function NewService(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   await requireUser();
   const v = searchParams;
   return (
