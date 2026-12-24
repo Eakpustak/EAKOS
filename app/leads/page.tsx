@@ -7,6 +7,8 @@ import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { Flash } from "@/lib/task-ui";
 import { Field, PageHeader } from "@/lib/ui";
+import { forecastTotals } from "@/lib/deal-forecast";
+import { OPEN_STAGES } from "@/lib/lead-stages";
 import { LEAD_SOURCES, LEAD_STAGES, STAGE_LABEL, SALES_SLUG, visibleLeadWhere } from "@/lib/leads";
 import { PAGE_SIZE, isFiltered, leadFilterWhere, parseLeadFilters } from "@/lib/lead-search";
 import { LeadTable } from "@/lib/lead-ui";
@@ -29,14 +31,16 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
   // Always intersected with what this person may read: a hand-typed owner id cannot widen access.
   const visible = visibleLeadWhere(user);
   const where = { AND: [visible, ...leadFilterWhere(f, user.id, today, TZ)] };
-  const [total, rows, owners] = await Promise.all([
+  const [total, rows, owners, values] = await Promise.all([
     db.lead.count({ where }),
     db.lead.findMany({
       where, orderBy: [{ lastActivityAt: "desc" }], skip: (f.page - 1) * PAGE_SIZE, take: PAGE_SIZE,
       select: { id: true, organizationName: true, contactName: true, stage: true, nextFollowUpAt: true, lastActivityAt: true, owner: { select: { displayName: true } } },
     }),
     head ? db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { department: { slug: SALES_SLUG } } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } }) : Promise.resolve([]),
+    db.lead.groupBy({ by: ["valueCurrency"], where: { AND: [where, { stage: { in: OPEN_STAGES } }] }, _sum: { valueMinor: true } }),
   ]);
+  const forecast = forecastTotals(values.map((v) => ({ currency: v.valueCurrency, minor: v._sum.valueMinor })));
   const keep = { scope: f.scope, stage: f.stage === "open" ? "" : f.stage, fu: f.fu, q: f.q, owner: f.owner, source: f.source, from: f.from, to: f.to };
   return (
     <Shell>
@@ -57,6 +61,7 @@ export default async function Leads({ searchParams }: { searchParams: SP }) {
         <Field id="to" label="Created to"><input id="to" name="to" type="date" defaultValue={f.to} /></Field>
         <div className="btn-row"><SubmitButton className="btn">Apply</SubmitButton>{isFiltered(f) && <Link className="btn quiet" href={listHref("/leads", { scope: f.scope === "all" ? "all" : "" })}>Clear</Link>}</div>
       </form>
+      {forecast && <p className="hint">Expected value of the open leads in this list: <b className="num">{forecast}</b>. Estimates; leads without a value are not counted.</p>}
       <LeadTable rows={rows} emptyAction={!isFiltered(f) && can(user, "sales.leads.create") && <Link className="btn" href="/leads/new"><Plus className="ic" aria-hidden="true" />New lead</Link>} empty={isFiltered(f) ? "No lead matches these filters." : "No leads yet. Add the first one."} />
       <Pager page={f.page} total={total} pageSize={PAGE_SIZE} href={(p) => listHref("/leads", { ...keep, page: p > 1 ? p : null })} />
     </Shell>

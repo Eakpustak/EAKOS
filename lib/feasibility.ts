@@ -1,5 +1,5 @@
 import { DEPT, isHeadOf, type DeptViewer } from "./dept-rules";
-import { canManageLead, type LeadLike, type LeadViewer } from "./lead-stages";
+import { canManageLead, QUOTING_STAGES, type LeadLike, type LeadViewer } from "./lead-stages";
 
 /**
  * "Can we deliver this?" before a deal goes to delivery. Pure: no database, no session.
@@ -16,7 +16,7 @@ export const KIND_LABEL: Record<string, string> = { OPERATIONS: "Operations", EN
 export const KIND_SLUG: Record<FeasibilityKind, string> = { OPERATIONS: DEPT.OPERATIONS, ENGINEERING: DEPT.TECHNOLOGY };
 export const FEASIBILITY_LABEL: Record<string, string> = { PENDING: "Waiting for an answer", FEASIBLE: "Feasible", NOT_FEASIBLE: "Not feasible", WITHDRAWN: "Withdrawn" };
 export const FEASIBILITY_TEXT_MAX = 2000;
-const ASKABLE_STAGES = ["QUALIFIED", "PROPOSAL", "WON"];
+const ASKABLE_STAGES: string[] = [...QUOTING_STAGES, "WON"];
 
 export const canAskFeasibility = (u: LeadViewer, l: LeadLike) => canManageLead(u, l) && ASKABLE_STAGES.includes(l.stage);
 /** The checks this person answers. */

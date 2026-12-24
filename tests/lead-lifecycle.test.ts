@@ -16,10 +16,10 @@ const read = (p: string) => readFileSync(p, "utf8");
 
 // ---- the stage set --------------------------------------------------------------------------------------
 
-test("ten stages, in pipeline order, each with a label", () => {
-  assert.deepEqual([...LEAD_STAGES], ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "ON_HOLD", "WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"]);
+test("thirteen stages, in pipeline order, each with a label", () => {
+  assert.deepEqual([...LEAD_STAGES], ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION", "ON_HOLD", "WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"]);
   for (const s of LEAD_STAGES) assert.ok(STAGE_LABEL[s], s);
-  assert.deepEqual(OPEN_STAGES, ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"], "a paused deal is not an open lead");
+  assert.deepEqual(OPEN_STAGES, ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"], "a paused deal is not an open lead");
   assert.deepEqual(WON_STAGES, ["WON", "DELIVERY", "COMPLETED"]);
   assert.deepEqual(CLOSED_STAGES, ["WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"], "ON_HOLD is not closed: it still needs an owner");
 });
@@ -30,7 +30,9 @@ test("the Prisma enum, the migration and LEAD_STAGES agree", () => {
   assert.deepEqual(body.split("\n").map((l) => l.trim()).filter((l) => l && !l.startsWith("//")), [...LEAD_STAGES]);
   const mig = read("prisma/migrations/20261221000000_lead_stage_values/migration.sql");
   for (const s of ["ON_HOLD", "DELIVERY", "COMPLETED", "CANCELLED"]) assert.ok(mig.includes(`ADD VALUE IF NOT EXISTS '${s}'`), s);
-  assert.ok(!/CREATE|ALTER TABLE|CONSTRAINT/.test(mig), "enum values go in a migration of their own (PostgreSQL cannot use a new value in the same transaction)");
+  const added = read("prisma/migrations/20270117000000_lead_stages_added/migration.sql");
+  for (const s of ["RESEARCHING", "MEETING", "NEGOTIATION"]) assert.ok(added.includes(`ADD VALUE IF NOT EXISTS '${s}'`), s);
+  assert.ok(!/CREATE|ALTER TABLE|CONSTRAINT/.test(mig + added), "enum values go in a migration of their own (PostgreSQL cannot use a new value in the same transaction)");
 });
 
 test("the lifecycle migration backs up the rules in code", () => {
@@ -169,11 +171,11 @@ test("D10: won, in delivery and completed all count as won; cancelled and paused
   assert.deepEqual(closedOutcomes([]), { won: 0, lost: 0 });
 });
 
-test("the breakdown lists every stage, counts only the four open ones as the open pipeline, and sorts ON_HOLD after them", () => {
+test("the breakdown lists every stage, counts only the open ones as the open pipeline, and sorts ON_HOLD after them", () => {
   const rows = stageBreakdown([{ stage: "ON_HOLD", count: 5 }, { stage: "NEW", count: 2 }, { stage: "DELIVERY", count: 3 }]);
-  assert.equal(rows.length, 10);
+  assert.equal(rows.length, 13);
   assert.equal(openLeadTotal(rows), 2);
-  assert.deepEqual(rows.filter((r) => r.open).map((r) => r.stage), ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"]);
+  assert.deepEqual(rows.filter((r) => r.open).map((r) => r.stage), ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"]);
   assert.equal(rows.find((r) => r.stage === "ON_HOLD")?.count, 5);
 });
 

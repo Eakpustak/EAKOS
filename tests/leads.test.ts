@@ -82,7 +82,7 @@ test("a proposal can fall back to qualified", () => {
 });
 
 test("losing a lead requires a reason, from any open stage", () => {
-  for (const s of ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"]) {
+  for (const s of ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"]) {
     assert.equal((decideStage(owner, lead(s), "LOST") as { code: string }).code, "REASON_REQUIRED", s);
     assert.equal((decideStage(owner, lead(s), "LOST", "   ") as { code: string }).code, "REASON_REQUIRED", s);
     const ok = decideStage(owner, lead(s), "LOST", " Budget cut ");

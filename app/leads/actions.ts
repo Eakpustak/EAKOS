@@ -8,6 +8,8 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { setDealForecast } from "@/lib/services/deals";
+import { ServiceError } from "@/lib/services/errors";
 import { insertTask } from "@/lib/services/tasks";
 import { phoneDigits } from "@/lib/lead-search";
 import { parseDueDate, todayStr } from "@/lib/tasks";
@@ -204,6 +206,26 @@ export async function changeStage(formData: FormData) {
   revalidatePath("/leads");
   const flagged = result!.effects.reviewFlags.note ? " The open delivery work was flagged for review." : "";
   back(path, "ok", `Moved to ${stageLabel(result!.to).toLowerCase()}.${flagged}`);
+}
+
+// ---- forecast: what it is worth, when it should close (lib/services/deals.ts) -----------------------------------
+
+export async function setForecast(formData: FormData) {
+  const user = await requireUser();
+  const id = String(formData.get("leadId") ?? "");
+  const path = `/leads/${id}`;
+  let refused: ServiceError | null = null;
+  try {
+    await setDealForecast(user, id, { value: String(formData.get("value") ?? ""), currency: String(formData.get("currency") ?? ""), expectedCloseOn: String(formData.get("expectedCloseOn") ?? "") });
+  } catch (e) {
+    if (!(e instanceof ServiceError)) throw e;
+    refused = e;
+  }
+  if (refused?.code === "NOT_FOUND") redirect("/leads");
+  if (refused) back(path, "error", refused.message);
+  revalidatePath(path);
+  revalidatePath("/leads");
+  back(path, "ok", "Forecast saved.");
 }
 
 // ---- follow-up date ----------------------------------------------------------------------------

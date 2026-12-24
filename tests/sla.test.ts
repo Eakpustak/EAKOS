@@ -73,7 +73,7 @@ test("isStalled: exactly at the limit is stalled, one millisecond short is not; 
 
 test("isStalled: only the four open stages can stall", () => {
   const old = ago(400 * DAY);
-  for (const stage of ["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL"]) assert.equal(isStalled({ stage, lastActivityAt: old }, NOW, { dealStageDays: 14 }), true, stage);
+  for (const stage of ["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"]) assert.equal(isStalled({ stage, lastActivityAt: old }, NOW, { dealStageDays: 14 }), true, stage);
   for (const stage of ["ON_HOLD", "WON", "DELIVERY", "COMPLETED", "LOST", "CANCELLED"]) assert.equal(isStalled({ stage, lastActivityAt: old }, NOW, { dealStageDays: 14 }), false, stage);
 });
 

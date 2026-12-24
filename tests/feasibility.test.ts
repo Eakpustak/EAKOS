@@ -20,7 +20,7 @@ test("only an asked, unanswered or negative check stops the handover; the newest
 
 test("the deal's owner or the Sales head asks; the head of the asked team answers, never the person who asked", () => {
   const deal = (stage: string) => ({ ownerId: "o", createdById: "c", stage });
-  assert.deepEqual(["NEW", "CONTACTED", "QUALIFIED", "PROPOSAL", "WON", "DELIVERY", "LOST"].filter((s) => canAskFeasibility(u("o", SALES), deal(s))), ["QUALIFIED", "PROPOSAL", "WON"]);
+  assert.deepEqual(["NEW", "RESEARCHING", "CONTACTED", "QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION", "WON", "DELIVERY", "LOST"].filter((s) => canAskFeasibility(u("o", SALES), deal(s))), ["QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION", "WON"]);
   assert.equal(canAskFeasibility(u("c", SALES), deal("WON")), false);
   assert.deepEqual(feasibilityKindsFor(u("x", "operations")), [], "a member is not enough");
   assert.deepEqual(feasibilityKindsFor(u("x", "technology", "HEAD")), ["ENGINEERING"]);

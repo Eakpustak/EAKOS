@@ -586,9 +586,12 @@ model ContentVersion {
 /// Pipeline order. DELIVERY and COMPLETED are set by the system only (handover accepted, project completed).
 enum LeadStage {
   NEW
+  RESEARCHING
   CONTACTED
   QUALIFIED
+  MEETING
   PROPOSAL
+  NEGOTIATION
   ON_HOLD
   WON
   DELIVERY
@@ -625,6 +628,11 @@ model Lead {
   clientId         String?
   /// Date-only (midnight UTC), like task due dates.
   nextFollowUpAt   DateTime?
+  /// What Sales expects the deal to be worth: an estimate in minor units, with its currency (both or neither, CHECK). lib/deal-forecast.ts
+  valueMinor       Int?
+  valueCurrency    String?
+  /// Date-only (midnight UTC)
+  expectedCloseOn  DateTime?
   lostReason       String?
   /// V3: why the deal is ON_HOLD or CANCELLED (required by a CHECK). LOST keeps using lostReason.
   closeReason      String?

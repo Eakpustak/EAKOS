@@ -15,8 +15,8 @@ export type StageBarInput = {
   financial?: "none" | "invoiced" | "partially_paid" | "paid" | null;
 };
 
-const BEFORE_QUOTE = ["NEW", "CONTACTED"];
-const QUOTING = ["QUALIFIED", "PROPOSAL"];
+const BEFORE_QUOTE = ["NEW", "RESEARCHING", "CONTACTED"];
+const QUOTING = ["QUALIFIED", "MEETING", "PROPOSAL", "NEGOTIATION"];
 const WON = ["WON", "DELIVERY", "COMPLETED"];
 
 export function buildStageBar(i: StageBarInput): { steps: StageStep[]; note: string | null } {
