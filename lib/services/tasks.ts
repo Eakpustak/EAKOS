@@ -6,6 +6,7 @@ import { parseBlockerReason } from "../blockers";
 import { extractHandles, resolveHandles } from "../mentions";
 import { ackNotifyIds, ackOnAssign, ackPendingWhere, canAcknowledge } from "../task-ack";
 import { canDecideReview, canSendForReview, canSetReviewer, mayBeReviewer, REVIEW_NOTE_MAX, REVIEW_NOTE_MIN } from "../task-review";
+import { isTaskHelper } from "../task-helpers";
 import { canSplitTask, MAX_SUBTASKS, openSubtasksMessage } from "../task-links";
 import { canAccessTask, dueStr, isOpenTask, OPEN_STATUSES, parseDueDate, PRIORITIES, STATUSES, STATUS_LABEL, type SessionUser } from "../tasks";
 import { ServiceError } from "./errors";
@@ -43,6 +44,13 @@ async function write<T>(name: string, message: string, body: (tx: Prisma.Transac
 export async function getTaskFor(actor: SessionUser, taskId: string): Promise<Task> {
   const task = await db.task.findUnique({ where: { id: taskId } });
   if (!task || !canAccessTask(actor, task)) throw new ServiceError("NOT_FOUND", "That task does not exist, or you cannot open it.");
+  return task;
+}
+
+/** For the few things a helper may do too (lib/task-helpers.ts). Everything else uses `getTaskFor`. */
+async function getTaskForHelp(actor: SessionUser, taskId: string) {
+  const task = await db.task.findUnique({ where: { id: taskId }, include: { helpers: { select: { userId: true } } } });
+  if (!task || !(canAccessTask(actor, task) || isTaskHelper(actor, task))) throw new ServiceError("NOT_FOUND", "That task does not exist, or you cannot open it.");
   return task;
 }
 
@@ -216,6 +224,8 @@ export async function reassignTask(actor: SessionUser, taskId: string, assigneeI
   await write("reassignTask", "The owner could not be changed. Nothing was changed.", async (tx) => {
     const res = await tx.task.updateMany({ where: { id: task.id, assigneeId: task.assigneeId, status: task.status }, data: { assigneeId, ...ackOnAssign(actor.id, assigneeId), ...(inReview ? { status: "IN_PROGRESS" as const } : {}) } });
     if (res.count !== 1) throw new ServiceError("STALE", STALE);
+    // The new owner no longer helps: otherwise they would keep access after the task moves on.
+    await tx.taskHelper.deleteMany({ where: { taskId: task.id, userId: assigneeId } });
     await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "reassigned", detail: { from: task.assigneeId, to: assigneeId } } });
     if (inReview) await tx.taskEvent.create({ data: { taskId: task.id, actorId: actor.id, type: "status", detail: { from: "IN_REVIEW", to: "IN_PROGRESS" } } });
     await notifyAboutTask(tx, { taskId: task.id, actorId: actor.id, to: [assigneeId], type: "task.assigned", title: "A task was assigned to you" });
@@ -250,7 +260,7 @@ export async function editTask(actor: SessionUser, taskId: string, input: { titl
 const COMMENT = z.string().trim().min(1, "Write a comment first").max(4000, "Comment is too long (max 4000)");
 
 export async function commentOnTask(actor: SessionUser, taskId: string, text: unknown): Promise<void> {
-  const task = await getTaskFor(actor, taskId);
+  const task = await getTaskForHelp(actor, taskId);
   const body = parse(COMMENT, text ?? "");
   // @mentions (lib/mentions.ts): only colleagues who can already open this task are told; anyone else is silently ignored.
   const handles = extractHandles(body);
@@ -261,7 +271,7 @@ export async function commentOnTask(actor: SessionUser, taskId: string, text: un
       select: { id: true, email: true, systemRole: true, memberships: { select: { departmentId: true, type: true, isPrimary: true, department: { select: { slug: true } } } } },
     });
     const ids = new Set(resolveHandles(handles, people).values());
-    for (const p of people) if (ids.has(p.id) && p.id !== actor.id && canAccessTask(p as unknown as SessionUser, task)) mentioned.add(p.id);
+    for (const p of people) if (ids.has(p.id) && p.id !== actor.id && (canAccessTask(p as unknown as SessionUser, task) || isTaskHelper(p, task))) mentioned.add(p.id);
   }
   await write("commentOnTask", "Your comment could not be saved. Please try again.", async (tx) => {
     await tx.taskComment.create({ data: { taskId: task.id, authorId: actor.id, body } });

@@ -2150,3 +2150,7 @@ User decision: GST is a switch that can be turned on or off.
 ## 118. Task start date (2026-12-24, WRITTEN; NOT OPENED IN A BROWSER)
 
 - `Task.startAt`: optional, never after `dueAt`, checked in `planned()` in `lib/services/tasks.ts`. `editTask` without `startAt` keeps it; an empty string clears it. Nothing is blocked or hidden before that day.
+
+## 119. Task helpers (2026-12-24, WRITTEN; NOT OPENED IN A BROWSER)
+
+- `lib/task-helpers.ts`: `isTaskHelper` is a second, narrower door next to `canAccessTask`. Only reading, commenting, attachments and time logging ask it. Do not add helpers to `canAccessTask` or `visibleTaskWhere`: every task operation relies on those two.
