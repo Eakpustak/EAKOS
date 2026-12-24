@@ -9,8 +9,11 @@ const row = (kind: string, status: string, day = 1) => ({ kind, status, createdA
 const u = (id: string, slug: string, type = "MEMBER") => ({ id, systemRole: "MEMBER", memberships: [{ departmentId: slug, type, department: { slug } }] });
 const SALES = "sales-and-marketing";
 
-test("only an asked, unanswered or negative check stops the handover; the newest answer counts", () => {
-  assert.equal(handoverStop([]), null, "nobody was asked: as before");
+test("a deal is handed over only after a yes, with nothing unanswered or negative; the newest answer counts", () => {
+  assert.match(handoverStop([])!, /Nobody has confirmed/);
+  assert.match(handoverStop([row("OPERATIONS", "WITHDRAWN")])!, /Nobody has confirmed/, "a withdrawn question is not a yes");
+  assert.equal(handoverStop([row("ENGINEERING", "FEASIBLE")]), null, "one team is enough when only one was asked");
+  assert.match(handoverStop([row("OPERATIONS", "FEASIBLE"), row("ENGINEERING", "PENDING")])!, /Engineering has not answered/);
   assert.match(handoverStop([row("OPERATIONS", "PENDING")])!, /Operations has not answered/);
   assert.match(handoverStop([row("OPERATIONS", "FEASIBLE"), row("ENGINEERING", "NOT_FEASIBLE")])!, /Engineering said/);
   assert.equal(handoverStop([row("OPERATIONS", "NOT_FEASIBLE", 1), row("OPERATIONS", "FEASIBLE", 2)]), null);

@@ -110,7 +110,7 @@ export async function createHandover(formData: FormData) {
     // Same reply for missing and forbidden so lead IDs cannot be probed.
     if (!l || !canAccessLead(user, l)) fail("The linked lead could not be found.");
     if (!canHandOverLead(user, l!)) fail("Only the lead's owner or the Sales head can hand it over, and only once the deal is won.");
-    // A feasibility check that was asked for has to be positive first (lib/feasibility.ts).
+    // Operations or Engineering has to have said yes first (lib/feasibility.ts).
     const stop = handoverStop(await db.feasibilityCheck.findMany({ where: { leadId: l!.id }, select: { kind: true, status: true, createdAt: true } }));
     if (stop) fail(stop);
     const fromDept = await db.department.findUnique({ where: { id: d.fromDepartmentId }, select: { slug: true } });

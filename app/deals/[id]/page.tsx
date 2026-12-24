@@ -424,7 +424,7 @@ async function DeliveryTab({ user, deal }: { user: User; deal: Deal }) {
         <section className="card" aria-labelledby="fc-h">
           <div className="card-head"><h2 id="fc-h">Can we deliver this?</h2></div>
           <div className="card-body">
-            {checks.length === 0 ? <p className="muted">Nobody has been asked yet. Winning a deal does not mean it can be delivered: ask Operations or Engineering before promising dates.</p> : (
+            {checks.length === 0 ? <p className="muted">Nobody has been asked yet. Operations or Engineering has to confirm it before this deal can be handed over. Ask before promising dates.</p> : (
               <ul className="list">{checks.map((c) => (
                 <li key={c.id}>
                   <div className="grow"><b>{KIND_LABEL[c.kind]}</b> <span className={c.status === "FEASIBLE" ? "badge ok" : c.status === "NOT_FEASIBLE" ? "badge pr-urgent" : "badge off"}>{FEASIBILITY_LABEL[c.status]}</span>

@@ -168,7 +168,7 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 - **Tests:** `tests/feasibility.test.ts`, `tests/db/feasibility.test.ts`.
 - **Limits:** not opened in a browser. A handover already sent is not affected by a later answer.
 - **Rollback:** previous image; the table is ignored, and handovers are no longer stopped.
-- **Decision needed:** should a check be compulsory for every deal? Today a deal nobody asked about can still be handed over.
+- **Decided 2026-12-24:** every deal needs a yes from Operations or Engineering before it is handed over. This also applies to deals already won but not handed over. A team without a department head cannot be asked.
 
 ### CRM stages and deal forecast
 - **Status:** written, not merged.
@@ -235,7 +235,6 @@ See `IMPLEMENTATION_BASELINE.md` A8 for the first list. Added since:
 
 | Question | How it works until then |
 |---|---|
-| Must every deal have a feasibility check before it is handed over? | Only a check that was asked for holds a deal back |
 | Who must approve which kind of request? | The person asking chooses from the department heads |
 | What may a helper on a task do? Suggested: read, comment, attach files and log time | A task has one owner and, if wanted, a reviewer |
 | What does Backlog mean, when every task has an owner? | There is no Backlog status |
