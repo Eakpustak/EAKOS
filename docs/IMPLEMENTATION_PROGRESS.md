@@ -231,4 +231,12 @@ One entry per piece of work under the Master Implementation Directive. "Done" me
 
 ## Waiting for a decision
 
-See `IMPLEMENTATION_BASELINE.md` A8.
+See `IMPLEMENTATION_BASELINE.md` A8 for the first list. Added since:
+
+| Question | How it works until then |
+|---|---|
+| Must every deal have a feasibility check before it is handed over? | Only a check that was asked for holds a deal back |
+| Who must approve which kind of request? | The person asking chooses from the department heads |
+| What may a helper on a task do? Suggested: read, comment, attach files and log time | A task has one owner and, if wanted, a reviewer |
+| What does Backlog mean, when every task has an owner? | There is no Backlog status |
+| May browser tests be added to the checks? They change a workflow file | Screens are checked by hand |
