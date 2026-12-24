@@ -18,7 +18,8 @@ export const metadata = { title: "Discord" };
 
 const On = ({ on, yes = "On", no = "Off" }: { on: boolean; yes?: string; no?: string }) => <span className={on ? "badge ok" : "badge off"}>{on ? yes : no}</span>;
 
-export default async function DiscordSettings({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function DiscordSettings(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   // Only whether each part is set. The values themselves never reach a page.
   const cfg = loadDiscordConfig();

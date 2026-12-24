@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Payment reminders" };
 
 /** Payment reminder settings. Finance managers only. */
-export default async function ReminderSettingsPage({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function ReminderSettingsPage(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.records.manage")) redirect("/sales-invoices");
   const s = await loadReminderSettings();

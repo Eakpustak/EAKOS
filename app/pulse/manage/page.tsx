@@ -35,7 +35,10 @@ function ActionButton({ id, action, label, quiet = true }: { id: string; action:
 }
 
 /** The writer's workspace. The Administrator sees every update and controls contributors; a contributor sees only their own. */
-export default async function ManagePulse({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function ManagePulse(
+  props: { searchParams: Promise<Record<string, string | string[] | undefined>> }
+) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const contributor = await isPulseContributor(user.id);
   if (!canWritePulse(user, contributor)) redirect("/pulse");

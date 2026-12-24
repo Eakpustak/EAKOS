@@ -18,7 +18,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Payslip" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function PayslipPage({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
+export default async function PayslipPage(props: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const p = await db.payslip.findUnique({
     where: { id: params.id },

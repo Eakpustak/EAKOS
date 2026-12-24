@@ -13,7 +13,11 @@ import { actOnEquipment } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Equipment item" };
 
-export default async function EquipmentItem({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function EquipmentItem(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "people.equipment.manage")) redirect("/equipment");
   const e = await db.equipment.findUnique({

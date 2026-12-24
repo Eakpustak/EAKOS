@@ -10,7 +10,7 @@ import { ServiceError } from "./errors";
 type Admin = { id: string; systemRole: string };
 const schema = z.object({
   userId: z.string().min(1, "Choose a person").max(60),
-  kind: z.enum(ACCESS_KINDS, { errorMap: () => ({ message: "Choose founder or advisor" }) }),
+  kind: z.enum(ACCESS_KINDS, { error: "Choose founder or advisor" }),
   areas: z.array(z.enum(COMPANY_AREAS)).max(3),
   endsOn: z.string().max(10),
   reason: z.string().trim().min(3, "Say why this person needs it").max(REASON_MAX, `That is too long (max ${REASON_MAX})`),

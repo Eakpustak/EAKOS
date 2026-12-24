@@ -25,7 +25,7 @@ export async function runForm(body: () => Promise<void>): Promise<FormState> {
 }
 
 /** Field name of the first zod issue, so a validation message lands on the right input. */
-export function issueField(issues: { path: (string | number)[] }[]): string | null {
+export function issueField(issues: readonly { path: readonly PropertyKey[] }[]): string | null { // zod 4 paths may hold symbols; only string keys name a field
   const p = issues[0]?.path[0];
   return typeof p === "string" ? p : null;
 }

@@ -19,7 +19,11 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Hub item" };
 const ACTION_LABEL: Record<ContentAction, string> = { publish: "Publish", unpublish: "Unpublish", archive: "Archive", restore: "Restore to draft" };
 
-export default async function HubItemPage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function HubItemPage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const item = await db.contentItem.findUnique({
     where: { id: params.id },

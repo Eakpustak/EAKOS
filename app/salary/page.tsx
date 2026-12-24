@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Salary & payslips" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Salary({ searchParams }: { searchParams: SP }) {
+export default async function Salary(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   // Everyone but the HR head has exactly one place to look: their own record.
   if (!can(user, "hr.salary.manage")) redirect(`/salary/people/${encodeURIComponent(user.id)}`);

@@ -15,7 +15,10 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Equipment" };
 
 /** Managers see the whole register; everyone else sees what they hold. */
-export default async function EquipmentPage({ searchParams }: { searchParams: { error?: string; ok?: string; status?: string; q?: string } }) {
+export default async function EquipmentPage(
+  props: { searchParams: Promise<{ error?: string; ok?: string; status?: string; q?: string }> }
+) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const manage = can(user, "people.equipment.manage");
   const status = (EQUIPMENT_STATUSES as readonly string[]).includes(searchParams.status ?? "") ? searchParams.status! : "";

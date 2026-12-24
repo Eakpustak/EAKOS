@@ -16,7 +16,8 @@ import { saveInvoice } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New invoice" };
 
-export default async function NewSalesInvoice({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+export default async function NewSalesInvoice(props: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "finance.records.manage")) redirect("/");
   const clients = await db.client.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" }, take: 300, select: { id: true, name: true } });

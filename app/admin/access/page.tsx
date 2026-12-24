@@ -11,7 +11,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Access" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Access({ searchParams }: { searchParams: SP }) {
+export default async function Access(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const wanted = param(searchParams.user, 64);
   const [people, target] = await Promise.all([

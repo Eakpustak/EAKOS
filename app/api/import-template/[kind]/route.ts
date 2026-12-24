@@ -5,7 +5,8 @@ import { COLUMNS, isImportKind } from "@/lib/csv-import";
 export const dynamic = "force-dynamic";
 
 /** An empty template with one example row. Holds no data, so any signed-in person may download it. */
-export async function GET(_req: Request, { params }: { params: { kind: string } }) {
+export async function GET(_req: Request, props: { params: Promise<{ kind: string }> }) {
+  const params = await props.params;
   await requireUser();
   if (!isImportKind(params.kind)) return new Response("Not found", { status: 404 });
   const c = COLUMNS[params.kind];

@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Report incident" };
 type P = { error?: string; title?: string; severity?: string; assetId?: string; clientToken?: string };
 
-export default async function NewIncident({ searchParams }: { searchParams: P }) {
+export default async function NewIncident(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "tech.incidents.report")) redirect("/");
   const v = searchParams;

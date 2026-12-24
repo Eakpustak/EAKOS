@@ -18,7 +18,8 @@ const PAGE_SIZE = 25;
 type SP = Record<string, string | string[] | undefined>;
 const UNRESOLVED = ["OPEN", "INVESTIGATING", "IDENTIFIED", "MONITORING"] as const;
 
-export default async function Incidents({ searchParams }: { searchParams: SP }) {
+export default async function Incidents(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "tech.incidents.read")) redirect("/");
   const views: [string, string][] = [["open", "Open"], ["mine", "Assigned to me"], ["resolved", "Resolved"], ["all", "All"]];

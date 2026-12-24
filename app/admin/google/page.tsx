@@ -14,7 +14,8 @@ import { disconnectGoogle, resendFailedMeetings } from "./actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Google Calendar" };
 
-export default async function GoogleSettings({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function GoogleSettings(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   await requireAdmin();
   const client = loadOAuthClient();
   const [row, active, waiting] = await Promise.all([

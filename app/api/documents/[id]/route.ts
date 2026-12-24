@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 const notFound = () => new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
 
 /** Authorized download. A missing document and a forbidden one look the same to the caller; a forbidden attempt is audited. */
-export async function GET(req: Request, { params }: { params: { id: string } }) {
+export async function GET(req: Request, props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   const preview = new URL(req.url).searchParams.get("inline") === "1";
   const doc = await db.employeeDocument.findUnique({ where: { id: params.id } });

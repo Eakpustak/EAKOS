@@ -8,7 +8,7 @@ import { ServiceError } from "./errors";
 /** Asking for approval and deciding (lib/approval-requests.ts). Same contract as lib/services/tasks.ts. */
 
 const schema = z.object({
-  type: z.enum(REQUEST_TYPES, { errorMap: () => ({ message: "Choose what you are asking for" }) }),
+  type: z.enum(REQUEST_TYPES, { error: "Choose what you are asking for" }),
   title: z.string().trim().min(3, "Say what you are asking for in a few words").max(MAX_REQUEST_TITLE, `Title is too long (max ${MAX_REQUEST_TITLE})`),
   details: z.string().trim().min(10, "Explain what you need and why, so the approver can decide").max(MAX_REQUEST_TEXT, `That is too long (max ${MAX_REQUEST_TEXT})`),
   projectId: z.string().max(60),

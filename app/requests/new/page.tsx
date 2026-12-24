@@ -14,7 +14,8 @@ import { createRequest } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "New request" };
 
-export default async function NewRequest({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function NewRequest(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const [heads, projects] = await Promise.all([
     db.user.findMany({

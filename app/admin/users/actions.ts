@@ -36,7 +36,7 @@ function backToPerson(id: string, kind: "error" | "ok", msg: string): never {
 const createSchema = z.object({
   email: z.string().trim().email("Enter a valid email address").transform((s) => s.toLowerCase()),
   displayName: z.string().trim().min(1, "Full name is required").max(120, "Name is too long (max 120)"),
-  password: z.string().min(10, "Temporary password must be at least 10 characters").max(200),
+  password: z.string().min(10, "Temporary password must be at least 10 characters").max(200, "Temporary password is too long (max 200)"),
 });
 
 export async function createUser(formData: FormData) {

@@ -19,7 +19,7 @@ export async function sendEnquiry(_prev: EnquiryFormState, formData: FormData): 
     return { error, field, token: next, values };
   };
 
-  const h = headers();
+  const h = await headers();
   if (Number(h.get("content-length") ?? 0) > MAX_BODY_BYTES) return fail(MESSAGES.tooBig, "message", false);
 
   let outcome: EnquiryResult;

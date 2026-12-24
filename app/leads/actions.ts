@@ -46,8 +46,8 @@ async function loadManageable(id: string) {
 const createSchema = z.object({
   organizationName: z.string().trim().min(1, "Organisation name is required").max(200, "Organisation name is too long (max 200)"),
   contactName: z.string().trim().min(1, "Contact name is required").max(120, "Contact name is too long (max 120)"),
-  contactEmail: z.string().trim().max(254).optional(),
-  contactPhone: z.string().trim().max(25).optional(),
+  contactEmail: z.string().trim().max(254, "Email address is too long (max 254)").optional(),
+  contactPhone: z.string().trim().max(25, "Phone number is too long (max 25)").optional(),
   source: z.string(),
   nextFollowUpAt: z.string().optional(),
   clientToken: z.string().min(8).max(80),

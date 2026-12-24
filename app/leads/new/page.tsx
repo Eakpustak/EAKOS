@@ -18,7 +18,8 @@ type P = {
   source?: string; nextFollowUpAt?: string; clientToken?: string;
 };
 
-export default async function NewLead({ searchParams }: { searchParams: P }) {
+export default async function NewLead(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const crumbs = [{ label: "Leads", href: "/leads" }, { label: "New lead" }];
   if (!can(user, "sales.leads.create")) {

@@ -31,7 +31,8 @@ function Fields({ v, idp }: { v: { name?: string; url?: string; description?: st
   );
 }
 
-export default async function ManageApplications({ searchParams }: { searchParams: SP }) {
+export default async function ManageApplications(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "admin.apps.manage")) redirect("/apps");
   const rows = await db.appLink.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }], take: 500, select: { id: true, name: true, url: true, description: true, category: true } });

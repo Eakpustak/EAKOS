@@ -15,7 +15,8 @@ export const metadata = { title: "Directory" };
 const PAGE_SIZE = 30;
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Directory({ searchParams }: { searchParams: SP }) {
+export default async function Directory(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const viewer = await requireUser();
   const seeInactive = can(viewer, "people.inactive.read");
   const q = param(searchParams.q, 60);

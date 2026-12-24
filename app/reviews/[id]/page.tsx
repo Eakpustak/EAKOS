@@ -20,7 +20,11 @@ const Rating = ({ name, value, required }: { name: string; value?: number | null
   </fieldset>
 );
 
-export default async function ReviewPage({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function ReviewPage(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const r = await db.performanceReview.findUnique({
     where: { id: params.id },

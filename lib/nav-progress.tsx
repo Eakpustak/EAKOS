@@ -7,7 +7,7 @@ function Bar() {
   const [active, setActive] = useState(false);
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   // The new page arrived: finish.
   useEffect(() => { setActive(false); clearTimeout(timer.current); }, [pathname, search]);

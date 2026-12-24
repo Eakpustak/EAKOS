@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Invoice" };
 
 /** Print view: a clean A4 page for the browser's print dialog. The downloadable PDF is built on the server (`/api/sales-invoices/[id]/pdf`, lib/pdf-document.ts) and mirrors this page. */
-export default async function PrintInvoice({ params }: { params: { id: string } }) {
+export default async function PrintInvoice(props: { params: Promise<{ id: string }> }) {
+  const params = await props.params;
   const user = await requireUser();
   if (!can(user, "finance.records.read")) redirect("/");
   const x = await db.salesInvoice.findUnique({

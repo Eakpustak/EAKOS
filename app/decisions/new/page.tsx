@@ -17,7 +17,8 @@ import { saveDecision } from "../actions";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Record a decision" };
 
-export default async function NewDecision({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function NewDecision(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const replacesId = param(searchParams.replaces, 60), meetingId = param(searchParams.meetingId, 60), wanted = param(searchParams.place, 80);
   const [places, old, meeting] = await Promise.all([

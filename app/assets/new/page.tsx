@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Add asset" };
 type P = { error?: string; name?: string; assetType?: string; environment?: string; ownerId?: string; clientToken?: string };
 
-export default async function NewAsset({ searchParams }: { searchParams: P }) {
+export default async function NewAsset(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "tech.assets.manage")) redirect("/");
   const owners = await db.user.findMany({ where: { status: "ACTIVE", memberships: { some: { department: { slug: TECHNOLOGY_SLUG } } } }, orderBy: { displayName: "asc" }, select: { id: true, displayName: true } });

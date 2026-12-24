@@ -15,7 +15,9 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Change meeting" };
 type P = { error?: string; title?: string; agenda?: string; start?: string; durationMinutes?: string; guests?: string; colleagueIds?: string };
 
-export default async function EditMeeting({ params, searchParams }: { params: { id: string }; searchParams: P }) {
+export default async function EditMeeting(props: { params: Promise<{ id: string }>; searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const m = await db.meeting.findUnique({
     where: { id: params.id.slice(0, 60) },

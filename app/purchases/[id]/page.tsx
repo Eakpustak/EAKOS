@@ -19,7 +19,11 @@ export const metadata = { title: "Purchase request" };
 
 const EVENT_LABEL: Record<string, string> = { submit: "Submitted", approve: "Approved", reject: "Rejected", cancel: "Cancelled", order: "Order recorded", receive: "Marked as received" };
 
-export default async function PurchaseDetail({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function PurchaseDetail(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const x = await db.purchaseRequest.findUnique({
     where: { id: params.id },

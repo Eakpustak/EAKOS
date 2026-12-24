@@ -14,7 +14,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Performance reviews" };
 
 /** Your own reviews, the ones you write, and (head of HR) the cycles. */
-export default async function Reviews({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function Reviews(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const hr = can(user, "hr.reviews.manage");
   const [mine, toWrite, cycles] = await Promise.all([

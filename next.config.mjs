@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 // bodySizeLimit: the document register accepts files up to 5 MB, and server actions default to 1 MB.
-// instrumentationHook: lets instrumentation.ts start the notification email worker (Next 14.2 needs the flag).
+// instrumentation.ts (the notification email worker) is on by default since Next 15; no flag needed.
 
 // Security headers from the app itself, so they do not depend on the proxy in front of it (EAKOS-PLAN S1, S2).
 // The content policy is REPORT-ONLY: browsers log what it would block and block nothing. Enforce it only after a browser run of the
@@ -21,4 +21,4 @@ const securityHeaders = [
   { key: "Content-Security-Policy-Report-Only", value: contentPolicy },
 ];
 
-export default { headers: async () => [{ source: "/:path*", headers: securityHeaders }], poweredByHeader: false, reactStrictMode: true, experimental: { instrumentationHook: true, serverActions: { bodySizeLimit: "6mb" } } };
+export default { headers: async () => [{ source: "/:path*", headers: securityHeaders }], poweredByHeader: false, reactStrictMode: true, experimental: { serverActions: { bodySizeLimit: "6mb" } } };

@@ -17,7 +17,11 @@ import { ConfirmSubmit } from "@/lib/confirm";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Person" };
 
-export default async function ManagePerson({ params, searchParams }: { params: { id: string }; searchParams: { error?: string; ok?: string } }) {
+export default async function ManagePerson(
+  props: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; ok?: string }> }
+) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const admin = await requireAdmin();
   const [person, departments] = await Promise.all([
     db.user.findUnique({

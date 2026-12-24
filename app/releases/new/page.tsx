@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Plan release" };
 type P = { error?: string; version?: string; assetId?: string; commitRef?: string; clientToken?: string };
 
-export default async function NewRelease({ searchParams }: { searchParams: P }) {
+export default async function NewRelease(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   if (!can(user, "tech.releases.create")) redirect("/");
   const v = searchParams;

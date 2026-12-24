@@ -1,5 +1,5 @@
 /**
- * Result of a form server action used with <ActionForm> (useFormState). No imports on purpose: this file is shared by
+ * Result of a form server action used with <ActionForm> (useActionState). No imports on purpose: this file is shared by
  * server actions and client components.
  *
  * - `error`: what went wrong, in words the person can act on.

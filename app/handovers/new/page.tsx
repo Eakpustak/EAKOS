@@ -20,7 +20,8 @@ type P = {
   receiver?: string; dueAt?: string; linkedTaskId?: string; clientToken?: string; taskId?: string; leadId?: string;
 };
 
-export default async function NewHandover({ searchParams }: { searchParams: P }) {
+export default async function NewHandover(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const v = searchParams;
 

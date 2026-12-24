@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Recurring tasks" };
 
 /** Recurring tasks this person created, owns, or whose department they head. */
-export default async function Recurring({ searchParams }: { searchParams: { error?: string; ok?: string } }) {
+export default async function Recurring(props: { searchParams: Promise<{ error?: string; ok?: string }> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const heads = user.memberships.filter((m) => m.type === "HEAD").map((m) => m.departmentId);
   const rows = await db.taskSchedule.findMany({

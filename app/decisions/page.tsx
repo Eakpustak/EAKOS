@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Decisions" };
 const PAGE_SIZE = 25;
 
-export default async function Decisions({ searchParams }: { searchParams: Record<string, string | string[] | undefined> }) {
+export default async function Decisions(props: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const q = param(searchParams.q, 80), all = param(searchParams.show) === "all", page = pageParam(searchParams.page);
   const where: Prisma.DecisionWhereInput = { AND: [

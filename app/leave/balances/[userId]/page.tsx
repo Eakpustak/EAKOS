@@ -19,7 +19,9 @@ export const metadata = { title: "Leave balance" };
 type SP = Record<string, string | string[] | undefined>;
 
 /** One person's balances and adjustment history. The person themselves, or the HR head. Same redirect for missing and forbidden. */
-export default async function PersonBalance({ params, searchParams }: { params: { userId: string }; searchParams: SP }) {
+export default async function PersonBalance(props: { params: Promise<{ userId: string }>; searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const hr = can(user, "hr.leave_balances.manage");
   const self = params.userId === user.id;

@@ -538,6 +538,6 @@ Also brings in **Phase 7b**: its PR (#34) was merged into `ui-ux-phase-7` after 
 
 **Follow-up — branch `feature/task-acknowledge`:** the first step of `EAKOS-PLAN.md` D-7. The owner of a task given by someone else **confirms they have seen it** (task page, and "New: confirm you have seen it" in My work); the assigner is told. Tasks has a **Not confirmed** view. Changing the status counts as confirming; reassigning asks the new owner again. Additive migration `20270105000000_task_acknowledge`; older tasks are not asked about. Not included: reminders for unconfirmed tasks, review and evidence steps.
 
-**Postponed:** the Next 15 / React 19 (#36) and zod 4 (#37) upgrades. Those PRs show as merged but went into other branches, so **`main` is still on Next 14.2.35 and zod 3**.
+**Dependency upgrades — branch `upgrade/next-15-security` (2026-12-24):** Next 15 / React 19 (#36) and zod 4 (#37) had been merged into other branches, so `main` stayed on Next 14.2.35 and zod 3. This branch brings both to `main`. To roll back, revert its merge commit; there is no migration.
 
 **Not verified:** not checked in a browser or against a database.

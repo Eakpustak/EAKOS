@@ -17,7 +17,9 @@ export const metadata = { title: "Revise salary" };
 type SP = Record<string, string | string[] | undefined>;
 const ROWS = 5; // blank lines offered per kind; the limit is MAX_LINES
 
-export default async function NewRevision({ params, searchParams }: { params: { id: string }; searchParams: SP }) {
+export default async function NewRevision(props: { params: Promise<{ id: string }>; searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
+  const params = await props.params;
   const user = await requireUser();
   const id = params.id;
   if (!mayManageSalaryOf(user, id)) redirect("/salary");

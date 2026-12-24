@@ -15,7 +15,8 @@ export const metadata = { title: "Applications" };
 type SP = Record<string, string | string[] | undefined>;
 
 /** Every signed-in person sees every application. Opening one is a plain link in a new tab; the application asks for its own sign-in. */
-export default async function Applications({ searchParams }: { searchParams: SP }) {
+export default async function Applications(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const all = await db.appLink.findMany({ orderBy: [{ category: "asc" }, { name: "asc" }], take: 500, select: { id: true, name: true, url: true, description: true, category: true } });
   const categories = [...new Set(all.map((a) => a.category))].sort((a, b) => a.localeCompare(b));

@@ -16,7 +16,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Holidays" };
 type SP = Record<string, string | string[] | undefined>;
 
-export default async function Holidays({ searchParams }: { searchParams: SP }) {
+export default async function Holidays(props: { searchParams: Promise<SP> }) {
+  const searchParams = await props.searchParams;
   const user = await requireUser();
   const manage = can(user, "hr.holidays.manage");
   const today = todayStr();

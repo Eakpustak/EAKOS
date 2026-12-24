@@ -15,7 +15,8 @@ export const metadata = { title: "New purchase request" };
 
 type P = { title?: string; justification?: string; category?: string; quantity?: string; amount?: string; currency?: string; neededBy?: string; clientToken?: string };
 
-export default async function NewPurchase({ searchParams }: { searchParams: P }) {
+export default async function NewPurchase(props: { searchParams: Promise<P> }) {
+  const searchParams = await props.searchParams;
   await requireUser();
   const v = searchParams;
   const today = todayStr();
